@@ -2166,6 +2166,156 @@ public class T {
         check("off: 7000 is free", Math.abs(b.next(7001, -1) - Band.WX) > 1e-6 || b.clearAt(7000.1));
     }
 
+    // ---- F4: the regulars, the QRS net, straight key night ----
+    static boolean anyOver(java.util.List<Qso.Tx> l, String part) { for (Qso.Tx t : l) if (t.text.contains(part)) return true; return false; }
+    static void regulars() {
+        Qso.Scene sc = new Qso.Scene(5, 18, 50, 20, false, false);
+        Regulars g = new Regulars(77, sc), g2 = new Regulars(77, sc), g3 = new Regulars(78, sc);
+        java.util.Set<String> calls = new java.util.HashSet<>();
+        boolean same = true, portable = false, apart = true;
+        for (int i = 0; i < Regulars.COUNT; i++) {
+            calls.add(g.ops[i].call);
+            same &= g.ops[i].call.equals(g2.ops[i].call) && g.ops[i].name.equals(g2.ops[i].name) && g.khz[i] == g2.khz[i];
+            portable |= g.ops[i].call.contains("/");
+            for (int k = 0; k < i; k++) if (Math.abs(g.khz[i] - g.khz[k]) < 0.5) apart = false;
+            if (i > 1 && (Math.abs(g.khz[i] - Band.NEWS) < 0.6 || Math.abs(g.khz[i] - Band.STORY) < 0.6 || Math.abs(g.khz[i] - Band.WX) < 0.6)) apart = false;
+        }
+        eq("twenty regulars, all different", calls.size(), Regulars.COUNT);
+        check("the same seed makes the same regulars", same);
+        check("another seed makes others", !g3.ops[2].call.equals(g.ops[2].call));
+        check("none is portable", !portable);
+        check("homes are apart and off the special stations", apart);
+        Qso.Op ot = g.ops[Regulars.OLD_TIMER];
+        check("the old-timer: chatty, on a bug, 72 or older, on 7023", ot.style == Qso.CHATTY && ot.key.equals("BUG") && ot.age >= 72 && g.khz[0] == 7023.0);
+        eq("old-timer's evenings: six days a week", Integer.bitCount(g.days[0]), 6);
+        check("net control lives on the net frequency and is on on Wednesdays", g.khz[1] == Net.KHZ && (g.days[1] & (1 << Net.DOW)) != 0);
+        int day0 = 0; while ((g.days[0] & (1 << day0)) == 0) day0++;
+        check("the old-timer is on at 20 local on his days", g.onAir(0, day0, 20 - ot.utcOff));
+        check("and not at 9 in the morning", !g.onAir(0, day0, 9 - ot.utcOff));
+        // Memory: saved and loaded; unknown calls and bad text are ignored.
+        check("no memory before a contact", g.memory(3) == null && g.worked() == 0);
+        g.remember(3, 1000, "JACEK", "KRAKOW", "FT891", "RAIN 5 C");
+        g.remember(3, 2000, "", "", "IC-705", "");
+        Regulars.Memory m = g.memory(3);
+        check("remembered", m != null && m.times == 2 && m.name.equals("JACEK") && m.rig.equals("IC-705") && m.wx.equals("RAIN 5 C") && m.last == 2000);
+        g2.loadMemory(g.memoryJson());
+        Regulars.Memory m2 = g2.memory(3);
+        check("memory saved and loaded", m2 != null && m2.times == 2 && m2.name.equals("JACEK") && m2.qth.equals("KRAKOW") && g2.worked() == 1);
+        g3.loadMemory(g.memoryJson());
+        eq("another seed's regulars do not know the user", g3.worked(), 0);
+        g3.loadMemory("not json"); eq("bad memory is ignored", g3.worked(), 0);
+        check("the list for the Log tab", g.listJson().contains("\"role\":\"the old-timer\"") && g.listJson().contains("\"worked\":2"));
+
+        // A regular answers your CQ: the first time a stranger, the next time they know you.
+        Qso.Op reg = g.ops[5];
+        Partner p = Partner.answering(new Dsp.Rng(5), new Qso.Scene(5, 18), ME, 0, Partner.STANDARD, reg, null);
+        check("the regular answers with their own call", p.first().text.contains(reg.call) && p.call().equals(reg.call));
+        Qso.Tx t = over(p, reg.call + " DE SP0CWN <BT> GE <BT> UR RST 579 579 <BT> NAME JACEK <BT> QTH KRAKOW <BT> RIG FT891 <BT> WX RAIN 5 C K");
+        check("a first contact: no reunion", t != null && !t.text.contains("AGN"));
+        Partner.Contact c = p.result();
+        check("the regular is themselves in the log", c.name.equals(reg.name) && c.qth.equals(reg.city));
+        check("and learned the user's name, rig and weather", c.yourName.equals("JACEK") && c.yourRig.equals("FT891") && c.yourWx.startsWith("RAIN"));
+        Regulars r2 = new Regulars(77, sc);
+        r2.remember(5, 1000, c.yourName, c.yourQth, c.yourRig, c.yourWx);
+        p = Partner.answering(new Dsp.Rng(6), new Qso.Scene(5, 18), ME, 0, Partner.STANDARD, reg, r2.memory(5));
+        p.first();
+        t = over(p, reg.call + " DE SP0CWN <BT> GE <BT> UR RST 579 579 K");
+        check("they greet you by name: " + t.text, t.text.contains("JACEK GUD TO CU AGN") || t.text.contains("JACEK NICE TO HR U AGN") || t.text.contains("JACEK GUD TO WRK U AGN"));
+        check("remember your rig", t.text.contains("FT891?"));
+        check("ask about the weather you had", t.text.contains("LAST TIME U HAD RAIN 5 C") && t.text.contains("HW IS UR WX NW?"));
+        check("and do not ask your name or QTH again", !t.text.contains("UR NAME?") && !t.text.contains("UR QTH?"));
+        check("the suggested text answers the weather question", p.suggest().contains("WX HR"));
+
+        // On the band: the old-timer turns up on 7023 in his evening.
+        Band b = new Band(R, 91, 5, null);
+        b.setActivity(1); b.setSpeed(25, 25);
+        b.setPlace(50, 20);
+        b.setRegulars(g);
+        b.setClock(5, 10, day0, ((20 - ot.utcOff) % 24 + 24) % 24);
+        run(b, 7020, 120, Rx.NORMAL, 1);
+        check("the old-timer is on the band: " + b.slotCalls(), b.slotCalls().contains(ot.call));
+        boolean at7023 = false; for (double k : b.slotKhz()) if (Math.abs(k - 7023.0) < 0.01) at7023 = true;
+        check("on 7023", at7023);
+        check("a regular calling CQ can be answered as themselves", g.index(ot.call) == 0);
+
+        // Straight key night: first Saturday evening; keys are straight keys and bugs, and the CQ is CQ SKN.
+        Band k = new Band(R, 92, 5, null);
+        k.setPlace(50, 20);
+        k.setClock(5, 3, 6, 18);
+        check("off without regulars", !k.skn());
+        k.setRegulars(g);
+        check("on the first Saturday at 19 local", k.skn() && k.scene().skn);
+        k.setClock(5, 10, 6, 18); check("not on the second Saturday", !k.skn());
+        k.setClock(5, 3, 6, 12); check("not in the afternoon", !k.skn());
+        Qso.Scene skn = new Qso.Scene(5, 18, 50, 20, false, false); skn.skn = true;
+        boolean keys = true, cq = false;
+        for (int i = 0; i < 60; i++) {
+            Qso q = Qso.generate(new Dsp.Rng(i), skn, null);
+            for (int f : q.key) if (f != Fist.STRAIGHT && f != Fist.BUG) keys = false;
+            cq |= anyOver(q.tx, "CQ SKN CQ SKN DE");
+        }
+        check("everyone on a straight key or a bug", keys);
+        check("CQ SKN", cq);
+    }
+
+    static void net() {
+        Qso.Scene sc = new Qso.Scene(5, 18, 50, 20, false, false);
+        Regulars g = new Regulars(77, sc);
+        Band b = new Band(R, 93, 5, null);
+        b.setActivity(0); b.setSpeed(25, 25);
+        b.setPlace(50, 20);
+        b.setClock(5, 10, 1, 9);
+        b.setRegulars(g);
+        check("no net on Monday morning", b.net() == null);
+        check("the net starts when asked", b.startNet() && b.net() != null);
+        Net n = b.net();
+        String nc = n.control().call;
+        check("net control is regular 1", nc.equals(g.ops[1].call));
+        check("three to five regulars check in", n.ops.size() >= 4 && n.ops.size() <= 6);
+        check("next() finds the net", Math.abs(b.next(7035, 1) - Net.KHZ) < 1e-9);
+        check("no CQ on the net frequency", !b.clearAt(Net.KHZ + 0.2));
+        run(b, Net.KHZ, 40, Rx.NORMAL, 1);
+        check("the net opens: " + b.copy(Net.KHZ), b.copy(Net.KHZ).contains(nc + ": QST QST QST DE " + nc));
+        check("at 12 WPM, taking check-ins", b.canCheckIn(Net.KHZ) && !b.canCheckIn(7020));
+        Net joined = b.joinNet(Net.KHZ, ME);
+        check("the user joins", joined == n && b.hasLive() && b.liveJson().contains("\"net\":true"));
+        check("the suggestion is a check-in", n.suggest().equals("DE SP0CWN SP0CWN") && n.hint().contains("QNI"));
+        b.userOver(Heard.parse("DE SP0CWN SP0CWN", n.expect()), 3, 12, Net.KHZ);
+        for (int k = 0; k < 120 && !b.liveJson().contains("UR NR 1 <BT> WELCOME TO THE NET <BT> QNI? K\""); k++) run(b, Net.KHZ, 1, Rx.NORMAL, 1);
+        check("the check-in is acknowledged: " + b.liveJson(), b.liveJson().contains("SP0CWN R ") && b.liveJson().contains("UR NR") && n.checkedIn());
+        check("hint: wait to be called", n.hint().contains("PSE GA"));
+        // Until net control calls the user for comments.
+        double waited = 0;
+        while (!(n.hint().startsWith("Your turn") && b.liveJson().contains("SP0CWN PSE GA\"")) && waited < 900) { run(b, Net.KHZ, 1, Rx.NORMAL, 1); waited++; }
+        check("net control calls the user: " + waited, n.hint().startsWith("Your turn") && b.liveJson().contains("SP0CWN PSE GA"));
+        check("the suggested comment", n.suggest().startsWith(nc + " DE SP0CWN <BT>") && n.suggest().endsWith(" K"));
+        b.userOver(Heard.parse(n.suggest(), n.expect()), 20, 12, Net.KHZ);
+        for (int k = 0; k < 60 && !b.liveJson().contains("FER UR COMMENTS"); k++) run(b, Net.KHZ, 1, Rx.NORMAL, 1);
+        check("thanks for the comments: " + b.liveJson(), b.liveJson().contains("FER UR COMMENTS"));
+        waited = 0;
+        while (!n.done() && waited < 900) { run(b, Net.KHZ, 1, Rx.NORMAL, 1); waited++; }
+        for (int k = 0; k < 90 && !b.liveJson().contains("73 DE " + nc + " <SK>\""); k++) run(b, Net.KHZ, 1, Rx.NORMAL, 1);
+        check("the net closes with SK: " + waited, n.done() && b.liveJson().contains("QRS NET IS QRT") && n.stage() == Partner.DONE);
+        Partner.Contact c = n.result();
+        check("logged as a contact with net control", c.call.equals(nc) && c.complete && c.overs == 2 && c.yourName.equals("JACEK"));
+        b.endLive();
+        check("ended: the net is gone", b.net() == null && !b.hasLive());
+        // A net nobody joins runs by itself and is gone when it closes.
+        Band q = new Band(R, 94, 5, null);
+        q.setActivity(0); q.setSpeed(25, 25); q.setPlace(50, 20); q.setRegulars(g);
+        q.startNet();
+        Net qn = q.net();
+        waited = 0;
+        while (q.net() != null && waited < 1500) { run(q, 7020, 1, Rx.NORMAL, 1); waited++; }
+        check("an unjoined net closes by itself: " + waited, q.net() == null && qn.done() && !qn.checkedIn());
+        // It starts by itself on Wednesday at 19 local.
+        Band w = new Band(R, 95, 5, null);
+        w.setActivity(0); w.setPlace(50, 20); w.setRegulars(g);
+        w.setClock(5, 10, Net.DOW, 19 - 20 / 15.0 + 0.05);
+        run(w, 7020, 3, Rx.NORMAL, 1);
+        check("the net starts at its time", w.net() != null);
+    }
+
     static void paddle() {
         int A = Paddle.IAMBIC_A, B = Paddle.IAMBIC_B, r = 8000;
         eq("20 WPM dit is 60 ms at 48 kHz", new Paddle(48000, 20).dotSamples(), 2880);
@@ -2239,7 +2389,7 @@ public class T {
     }
 
     public static void main(String[] a) throws Exception {
-        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); wx(); if (a.length == 0) { audio(); receiver(); noise(); }
+        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); wx(); regulars(); net(); if (a.length == 0) { audio(); receiver(); noise(); }
         if (a.length == 1 && a[0].equals("targets")) learnerTargets();
         if (a.length > 1) { FeedParser.Feed f = FeedParser.parse(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(a[1])), "https://x.example/"); System.out.println("real feed: " + f.title + ", " + f.items.size() + " items, first: " + TextNorm.story(f.title, f.items.get(0).title, f.items.get(0).summary, 1, true)); }
         System.out.println(ok + " passed, " + bad + " failed");

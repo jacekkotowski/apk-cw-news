@@ -34,6 +34,8 @@ final class Qso {
         final int month, hourUtc; final boolean here, weekend, contest; final double lat, lon;
         /** Static on the band, 0 to 1, and whether an aurora is on: operators may mention them. */
         double qrn; boolean aurora;
+        /** Straight key night: everyone keys with a straight key or a bug, and calls CQ SKN. */
+        boolean skn;
         Scene(int month, int hourUtc) { this(month, hourUtc, false, 0, 0, false, false); }
         Scene(int month, int hourUtc, double lat, double lon, boolean weekend, boolean contest) { this(month, hourUtc, true, lat, lon, weekend, contest); }
         private Scene(int month, int hourUtc, boolean here, double lat, double lon, boolean weekend, boolean contest) {
@@ -156,6 +158,8 @@ final class Qso {
 
     static final class Op {
         int id, style, hour, temp, power, age, years;
+        /** The country's index and the city's offset from UTC in hours, kept so a regular can be put into another scene. */
+        int ci, utcOff;
         Country c;
         String call, name, city, rig, ant, wx, hobby, key, job, site, ref;
         boolean qrp, yl, storm, snow, chirp, rough, drift;
@@ -226,7 +230,21 @@ final class Qso {
     static Qso generate(Dsp.Rng r, int month, int hourUtc, String headline) { return generate(r, new Scene(month, hourUtc), headline); }
 
     /** @param scene when and where the band is heard; with a place, who is on and how strong follows propagation */
-    static Qso generate(Dsp.Rng r, Scene scene, String headline) {
+    static Qso generate(Dsp.Rng r, Scene scene, String headline) { return generate(r, scene, headline, null); }
+
+    /**
+     * As above; with a regular, the contact is theirs: a CQ or a ragchew in which they are the first operator made.
+     * Without one, the random draws are exactly those of the plain generator.
+     */
+    static Qso generate(Dsp.Rng r, Scene scene, String headline, Op regular) {
+        if (regular != null) {
+            Qso q = new Qso(r.chance(regular.style == CHATTY ? 0.45 : 0.6) ? CQ : RAGCHEW);
+            Gen g = new Gen(r, scene, headline, q.tx);
+            g.fixed = regular;
+            if (q.kind == CQ) { Op a = g.op(regular.style); g.zone = g.home(a); g.callCq(a, 2 + r.nextInt(4)); }
+            else g.ragchew(false);
+            return q.fill(g);
+        }
         double k = r.uniform();
         // On a contest weekend most of the band is contest stations.
         int kind = scene.contest ? (k < 0.7 ? QUICK : k < 0.82 ? RAGCHEW : k < 0.92 ? CQ : k < 0.96 ? SKED : TUNE)
@@ -237,13 +255,47 @@ final class Qso {
         else if (q.kind == TUNE) g.tuneUp();
         else if (q.kind == QUICK) g.quick();
         else g.ragchew(q.kind == SKED);
-        q.zone = g.zone;
-        int n = g.ops.size();
+        return q.fill(g);
+    }
+
+    /**
+     * The band's regulars, made once from a seed: n operators with fixed calls, names, places, rigs and keys, all
+     * different. Regular 0 is the old-timer (chatty, on a bug, 70 and more); regular 1 is the net control of the QRS
+     * net (patient, on a paddle). None is portable. With a place in the scene they are stations the listener can hear.
+     */
+    static Op[] regulars(long seed, Scene scene, int n) {
+        Dsp.Rng r = new Dsp.Rng(seed * 0x9E3779B97F4A7C15L + 0x2545F4914F6CDD1DL);
+        for (int i = 0; i < 4; i++) r.uniform();
+        Gen g = new Gen(r, scene, null, new ArrayList<Tx>());
+        Op[] out = new Op[n];
+        for (int i = 0; i < n; i++) {
+            int st = i == 0 ? CHATTY : i == 1 ? CASUAL : g.style();
+            if (st == OUTDOOR) st = CASUAL;
+            Op o = g.op(st);
+            if (i == 0) {
+                o.age = 72 + r.nextInt(15); o.years = Math.max(30, o.age - 16 - r.nextInt(10)); o.key = "BUG"; o.speed = 0.95 + 0.1 * r.uniform();
+                o.baseDb = Math.min(o.baseDb, 10);
+            }
+            if (i == 1) { o.key = "PADDLE"; o.baseDb = Math.min(o.baseDb, 12); o.yl = false; o.name = o.c.om[r.nextInt(o.c.om.length)]; }
+            if (st == NOVICE && i > 1) o.years = 1 + r.nextInt(3);
+            out[i] = o;
+        }
+        return out;
+    }
+
+    /** A group of operators sending in turn on one frequency, such as a net; overs are added later. */
+    static Qso group(List<Op> ops) { Qso q = new Qso(STORY); return q.fill(ops); }
+
+    /** Copies the generator's operators into the contact's per-operator arrays. */
+    private Qso fill(Gen g) { zone = g.zone; return fill(g.ops); }
+    private Qso fill(List<Op> ops) {
+        Qso q = this;
+        int n = ops.size();
         q.call = new String[n]; q.qrp = new boolean[n]; q.yl = new boolean[n]; q.style = new int[n]; q.hour = new int[n]; q.lossDb = new double[n]; q.qsbDb = new double[n];
         q.key = new int[n]; q.chirp = new boolean[n]; q.rough = new boolean[n]; q.drift = new boolean[n];
         q.lat = new double[n]; q.lon = new double[n]; q.baseDb = new double[n];
         for (int i = 0; i < n; i++) {
-            Op o = g.ops.get(i);
+            Op o = ops.get(i);
             q.call[i] = o.call; q.qrp[i] = o.qrp; q.yl[i] = o.yl; q.style[i] = o.style; q.hour[i] = o.hour; q.lossDb[i] = o.lossDb; q.qsbDb[i] = o.qsbDb;
             q.key[i] = o.key.equals("BUG") ? Fist.BUG : o.key.equals("STRAIGHT KEY") ? Fist.STRAIGHT : o.key.equals("SIDESWIPER") ? Fist.SIDESWIPER : Fist.KEYER;
             q.chirp[i] = o.chirp; q.rough[i] = o.rough; q.drift[i] = o.drift;
@@ -262,7 +314,7 @@ final class Qso {
         final List<Op> ops = new ArrayList<>();
         final double[] temp = new double[COUNTRIES.length];
         /** Current sending speed of each operator, and a slower speed they were asked for (0 if none). */
-        final double[] spd = new double[8], want = new double[8];
+        final double[] spd = new double[32], want = new double[32];
 
         Gen(Dsp.Rng r, Scene scene, String headline, List<Tx> tx) {
             this.r = r; this.scene = scene; this.month = scene.month; this.hourUtc = scene.hourUtc; this.headline = headline; this.tx = tx;
@@ -322,6 +374,7 @@ final class Qso {
 
         Op op(int style) { return op(style, null); }
         Op op(int style, Op near) {
+            if (fixed != null) { Op f = fixed; fixed = null; return materialize(f); }
             Op o = new Op();
             int[] where = place(near);
             int ci = where[0];
@@ -334,6 +387,7 @@ final class Qso {
             o.name = o.yl ? c.yl[r.nextInt(c.yl.length)] : c.om[r.nextInt(c.om.length)];
             int city = where[1];
             o.city = c.city[city]; o.lat = c.lat[city]; o.lon = c.lon[city];
+            o.ci = ci; o.utcOff = c.utc[city];
             o.hour = ((hourUtc + c.utc[city]) % 24 + 24) % 24;
 
             double qrpOdds = style == OUTDOOR ? 0.9 : style == TERSE ? 0.15 : 0.42;
@@ -360,22 +414,12 @@ final class Qso {
                 o.ant = a + (high && r.chance(0.7) ? " UP ABT " + (c.us ? Math.round(m * 3.3) + " FT" : m + " M") : "");
             }
 
-            if (Double.isNaN(temp[ci])) {
-                double m = c.south ? (month + 6) % 12 : month;
-                double swing = Math.max(5, Math.min(15, 13 - c.warm));   // warm places have milder seasons
-                temp[ci] = 11 + c.warm - swing * Math.cos((m + 0.5) * 2 * Math.PI / 12) + r.gauss() * 3;
-            }
-            o.temp = (int) Math.round(temp[ci] + r.gauss() * 1.5 + (o.hour < 6 || o.hour >= 21 ? -4 : 0));
-            boolean night = o.hour < 6 || o.hour >= 20;
-            String sky = (night ? NIGHT_SKY : DAY_SKY)[r.nextInt(DAY_SKY.length)];
-            if (o.temp <= 0 && sky.contains("RAIN")) { sky = sky.replace("RAIN", "SNOW"); o.snow = true; }
-            if (o.temp >= 16 && sky.equals("FOG")) sky = "CLOUDY";
-            if (o.temp >= 20 && !night && r.chance(0.1)) { sky = "STORM COMING"; o.storm = true; }
-            o.wx = sky + pick(" ES ", " TEMP ", " ") + (c.us ? Math.round(o.temp * 1.8 + 32) + " F" : o.temp + " C");
+            weather(o);
 
             o.hobby = HOBBIES[r.nextInt(HOBBIES.length)];
             o.job = JOBS[r.nextInt(JOBS.length)];
             o.key = style == NOVICE ? pick("STRAIGHT KEY", "PADDLE") : KEYS[r.nextInt(KEYS.length)];
+            sknKey(o);
             o.age = style == CHATTY ? 55 + r.nextInt(30) : style == NOVICE ? 16 + r.nextInt(50) : 22 + r.nextInt(55);
             o.years = style == NOVICE ? 1 : 1 + r.nextInt(Math.max(1, o.age - 15));
 
@@ -386,6 +430,54 @@ final class Qso {
             // What the listener hears: the station's own strength less the path to the listener.
             o.lossDb = Math.min(60, o.baseDb + (scene.here ? Prop.pathLossDb(scene.lat, scene.lon, o.lat, o.lon, month, hourUtc) : 0));
             o.qsbDb = 2 + 12 * r.uniform();
+            spd[o.id] = o.speed;
+            ops.add(o);
+            return o;
+        }
+
+        /** The operator's weather now: temperature and sky, from the country's season and the local hour. */
+        void weather(Op o) {
+            Country c = o.c;
+            int ci = o.ci;
+            if (Double.isNaN(temp[ci])) {
+                double m = c.south ? (month + 6) % 12 : month;
+                double swing = Math.max(5, Math.min(15, 13 - c.warm));   // warm places have milder seasons
+                temp[ci] = 11 + c.warm - swing * Math.cos((m + 0.5) * 2 * Math.PI / 12) + r.gauss() * 3;
+            }
+            o.temp = (int) Math.round(temp[ci] + r.gauss() * 1.5 + (o.hour < 6 || o.hour >= 21 ? -4 : 0));
+            boolean night = o.hour < 6 || o.hour >= 20;
+            String sky = (night ? NIGHT_SKY : DAY_SKY)[r.nextInt(DAY_SKY.length)];
+            o.snow = false; o.storm = false;
+            if (o.temp <= 0 && sky.contains("RAIN")) { sky = sky.replace("RAIN", "SNOW"); o.snow = true; }
+            if (o.temp >= 16 && sky.equals("FOG")) sky = "CLOUDY";
+            if (o.temp >= 20 && !night && r.chance(0.1)) { sky = "STORM COMING"; o.storm = true; }
+            o.wx = sky + pick(" ES ", " TEMP ", " ") + (c.us ? Math.round(o.temp * 1.8 + 32) + " F" : o.temp + " C");
+        }
+
+        /** On straight key night a paddle stays in the drawer: a straight key or a bug, chosen by the call (no random draw). */
+        void sknKey(Op o) {
+            if (!scene.skn || o.key.equals("STRAIGHT KEY") || o.key.equals("BUG")) return;
+            o.key = (o.call.hashCode() & 3) == 0 ? "BUG" : "STRAIGHT KEY";
+        }
+
+        /** A regular in this contact. The first operator the contact asks for is the regular instead of a new one. */
+        Op fixed;
+
+        /**
+         * A regular as an operator of this contact: who they are stays (call, name, place, rig, key, speed, strength),
+         * what changes with the day is made new (local hour, weather, the path to the listener).
+         */
+        Op materialize(Op f) {
+            Op o = new Op();
+            o.id = ops.size(); o.style = f.style; o.c = f.c; o.ci = f.ci; o.utcOff = f.utcOff;
+            o.call = f.call; o.yl = f.yl; o.name = f.name; o.city = f.city; o.lat = f.lat; o.lon = f.lon;
+            o.rig = f.rig; o.power = f.power; o.qrp = f.qrp; o.chirp = f.chirp; o.rough = f.rough; o.drift = f.drift;
+            o.ant = f.ant; o.site = f.site; o.ref = f.ref; o.hobby = f.hobby; o.job = f.job; o.key = f.key; o.age = f.age; o.years = f.years;
+            o.speed = f.speed; o.baseDb = f.baseDb; o.qsbDb = f.qsbDb;
+            o.hour = ((hourUtc + o.utcOff) % 24 + 24) % 24;
+            weather(o);
+            sknKey(o);
+            o.lossDb = Math.min(60, o.baseDb + (scene.here ? Prop.pathLossDb(scene.lat, scene.lon, o.lat, o.lon, month, hourUtc) : 0));
             spd[o.id] = o.speed;
             ops.add(o);
             return o;
@@ -607,6 +699,7 @@ final class Qso {
 
         String cqText(Op a) {
             String A = a.call;
+            if (scene.skn) return "CQ SKN CQ SKN DE " + A + " " + A + " K";
             if (a.site != null && !a.site.equals("FIELD") && r.chance(0.7)) return "CQ " + a.site + " CQ " + a.site + " DE " + A + " " + A + " K";
             if (a.qrp && r.chance(0.3)) return "CQ QRP CQ QRP DE " + A + " " + A + " K";
             if (a.style == TERSE) return r.chance(0.3) ? "CQ DX CQ DX DE " + A + " " + A + " DX K" : "CQ CQ DE " + A + " " + A + " K";

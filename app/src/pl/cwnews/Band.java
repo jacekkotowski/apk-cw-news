@@ -51,7 +51,7 @@ final class Band {
         String[] words = new String[0];
         final StringBuilder log = new StringBuilder();
         /** The user's partner when this is a live contact, the words of the over being sent, finished lines, and frames waiting for the user. */
-        Partner live;
+        Live live;
         final StringBuilder partial = new StringBuilder();
         final List<String> lines = new ArrayList<>();
         long idle;
@@ -96,9 +96,18 @@ final class Band {
     private String wxPlace = "";
     private double wxLat = Double.NaN;
     private boolean wxTuned;
+    // The regulars (null: none, the default), their own random source, the date, and the QRS net with its station.
+    private Regulars regs;
+    private final Dsp.Rng regRng;
+    private int day = 1, dow = 3;
+    private Station netSt;
+    private Net net;
+    private int netDay = -1;
+    private boolean netTuned;
 
     Band(int rate, long seed, int month, Headlines headlines) {
         this.rate = rate; this.rng = new Dsp.Rng(seed); this.month = month; this.headlines = headlines;
+        regRng = new Dsp.Rng(seed * 0x2545F4914F6CDD1DL + 0x1234567L);
         sky = new Sky(seed * 31 + 7);
         setActivity(1);
     }
@@ -127,6 +136,7 @@ final class Band {
     /** As above with the date: day of the month and day of the week (0 Sunday to 6 Saturday), for weekends and contests. */
     synchronized void setClock(int month, int day, int dow, double hourUtc) {
         setClock(month, hourUtc);
+        this.day = day; this.dow = dow;
         weekend = dow == 0 || dow == 6;
         contest = Prop.contest(month, day, dow);
     }
@@ -154,7 +164,7 @@ final class Band {
             // Most stations go where their kind gathers; some do not care, and a full corner spills over.
             double[] z = zoneRange(tries < 12 && rng.chance(0.85) ? zone : Qso.ANYWHERE);
             double f = z[0] + (z[1] - z[0]) * rng.uniform();
-            boolean ok = Math.abs(f - NEWS) > 0.4 && (st == null || Math.abs(f - STORY) > 0.4);
+            boolean ok = Math.abs(f - NEWS) > 0.4 && (st == null || Math.abs(f - STORY) > 0.4) && (netSt == null || Math.abs(f - Net.KHZ) > 0.5);
             for (Station s : slots) if (s.qso != null && Math.abs(s.khz - f) < MIN_GAP_KHZ) ok = false;
             if (ok) return f;
         }
@@ -168,8 +178,10 @@ final class Band {
         String h = headlines == null ? null : headlines.next();
         Qso.Scene scene = placed ? new Qso.Scene(month, hourNow(), lat, lon, weekend, contest != null) : new Qso.Scene(month, hourNow());
         scene.qrn = sky.noise(); scene.aurora = sky.aurora() > 0.3;
-        Qso q = s.qso = Qso.generate(rng, scene, h == null ? null : Qso.shortHeadline(h));
-        s.khz = freeFrequency(q.zone);
+        scene.skn = skn();
+        int reg = pickRegular();
+        Qso q = s.qso = Qso.generate(rng, scene, h == null ? null : Qso.shortHeadline(h), reg < 0 ? null : regs.ops[reg]);
+        s.khz = reg >= 0 && homeFree(regs.khz[reg], s) ? regs.khz[reg] : freeFrequency(q.zone);
         s.next = 0; s.who = 0; s.key = null; s.log.setLength(0);
         // The generator decides how strong each operator is, so the reports they exchange match what is heard.
         s.op = new Op[q.call.length];
@@ -256,6 +268,7 @@ final class Band {
     private void endTx(Station s) {
         if (s == st) { storyEnd(s); return; }
         if (s == wx) { wxEnd(s); return; }
+        if (s == netSt) { netEnd(s); return; }
         s.key = null;
         s.next++;
         if (s.live != null) {
@@ -332,6 +345,20 @@ final class Band {
             int on0 = wx.onFrames;
             renderStation(wx, lr, frames, dialKhz, toneHz, loHz, hiHz, sign, slow, dt, chirpKeep);
             if (in) { contactHere = true; if (wx.onFrames > on0) keyedHere = true; }
+        }
+        if (regs != null && blocks % 100 == 0) maybeStartNet();
+        if (netSt != null) {
+            Station n = netSt;
+            if (n.key == null && n.next >= n.qso.tx.size()) {
+                if (n.live == null) n.idle += frames;   // with the user in the net, renderStation counts the quiet
+                queue(n, net.silence(n.idle / (double) rate));
+            }
+            Op no = n.op[n.who];
+            boolean in = Rx.gain(loHz, hiHz, toneHz + sign * (n.khz + no.offsetKhz - dialKhz) * 1000) > 0.25;
+            netTuned = in;
+            int on0 = n.onFrames;
+            renderStation(n, lr, frames, dialKhz, toneHz, loHz, hiHz, sign, slow, dt, chirpKeep);
+            if (in) { contactHere = true; if (n.onFrames > on0) keyedHere = true; }
         }
         quietFrames = keyedHere ? 0 : quietFrames + frames;
         busyHere = contactHere;
@@ -587,8 +614,8 @@ final class Band {
     synchronized String activityJson() {
         StringBuilder b = new StringBuilder("[");
         boolean first = true;
-        for (int k = 0; k <= slots.size() + 1; k++) {
-            Station s = k < slots.size() ? slots.get(k) : k == slots.size() ? st : wx;
+        for (int k = 0; k <= slots.size() + 2; k++) {
+            Station s = k < slots.size() ? slots.get(k) : k == slots.size() ? st : k == slots.size() + 1 ? wx : netSt;
             if (s == null || s.qso == null) continue;
             Op o = s.op[s.who];
             if (!first) b.append(',');
@@ -605,8 +632,8 @@ final class Band {
     synchronized String waterfallJson() {
         StringBuilder b = new StringBuilder("[");
         boolean first = true;
-        for (int k = 0; k <= slots.size() + 1; k++) {
-            Station s = k < slots.size() ? slots.get(k) : k == slots.size() ? st : wx;
+        for (int k = 0; k <= slots.size() + 2; k++) {
+            Station s = k < slots.size() ? slots.get(k) : k == slots.size() ? st : k == slots.size() + 1 ? wx : netSt;
             if (s == null || s.qso == null) continue;
             Op o = s.op[s.who];
             double duty = s.allFrames == 0 ? 0 : s.onFrames / (double) s.allFrames;
@@ -623,8 +650,8 @@ final class Band {
 
     private Station tuned(double dialKhz, boolean withStory) {
         Station best = null; double bestKhz = Double.MAX_VALUE;
-        for (int k = 0; k <= slots.size() + 1; k++) {
-            Station s = k < slots.size() ? slots.get(k) : !withStory ? null : k == slots.size() ? st : wx;
+        for (int k = 0; k <= slots.size() + 2; k++) {
+            Station s = k < slots.size() ? slots.get(k) : !withStory ? null : k == slots.size() ? st : k == slots.size() + 1 ? wx : netSt;
             if (s == null || s.qso == null) continue;
             double away = Math.abs(s.khz - dialKhz);
             if (away < bestKhz && Rx.gain(lo, hi, tone + sign * (s.khz - dialKhz) * 1000) > 0.1) { bestKhz = away; best = s; }
@@ -649,6 +676,7 @@ final class Band {
         f.add(NEWS);
         if (st != null) f.add(STORY);
         if (wx != null) f.add(WX);
+        if (netSt != null) f.add(Net.KHZ);
         for (Station s : slots) if (s.qso != null && heard(s)) f.add(s.khz);
         double best = Double.NaN, wrap = Double.NaN;
         for (double x : f) {
@@ -671,6 +699,7 @@ final class Band {
         if (st != null && storyTuned) return Double.NaN;
         // So is the weather station, also in the silence between its bulletins.
         if (wx != null && wxTuned) return Double.NaN;
+        if (netSt != null && netTuned) return Double.NaN;
         if (!(quietFrames >= quietS * rate && !busyHere) && quietFrames < deadS * rate) return Double.NaN;
         Station best = null; double bestScore = 0;
         for (Station s : slots) {
@@ -686,12 +715,149 @@ final class Band {
         return best.khz;
     }
 
+    // ---- the regulars, the QRS net and straight key night ----
+
+    /** Turns the regulars on (with their memory) or off with null. Off is the default, and leaves the band as it was. */
+    synchronized void setRegulars(Regulars r) { regs = r; if (r == null) { netSt = null; net = null; } }
+    synchronized Regulars regulars() { return regs; }
+
+    /** The day of the week, the hour and the day of the month where the listener is (UTC without a place). */
+    private double localHour() { return hourUtcNow() + (placed ? lon / 15 : 0); }
+    private int localDow() { double h = localHour(); return h >= 24 ? (dow + 1) % 7 : h < 0 ? (dow + 6) % 7 : dow; }
+    private int localDay() { double h = localHour(); return h >= 24 ? day + 1 : h < 0 ? day - 1 : day; }
+    private double localHourOfDay() { double h = localHour(); return h >= 24 ? h - 24 : h < 0 ? h + 24 : h; }
+
+    /** Straight key night: the first Saturday of the month, from 18:00 to midnight local time, with the regulars on. */
+    synchronized boolean skn() {
+        if (regs == null) return false;
+        double h = localHourOfDay();
+        return localDow() == 6 && localDay() <= 7 && h >= 18;
+    }
+
+    /**
+     * Which regular, if any, makes the next contact: one on the air now and not already on the band. The old-timer
+     * comes first in his evenings; otherwise about one contact in five is a regular's. Draws only from the regulars'
+     * own random source.
+     */
+    private int pickRegular() {
+        if (regs == null) return -1;
+        int dowUtc = hourUtcNow() < hourUtc ? (dow + 1) % 7 : dow;
+        double h = hourUtcNow();
+        List<Integer> on = new ArrayList<>();
+        for (int i = 0; i < Regulars.COUNT; i++) {
+            if (i == Regulars.NET_CONTROL && netSt != null) continue;
+            if (!regs.onAir(i, dowUtc, h) || onBand(regs.ops[i].call)) continue;
+            on.add(i);
+        }
+        if (on.isEmpty()) return -1;
+        double u = regRng.uniform();
+        if (on.contains(Regulars.OLD_TIMER) && u < 0.7) return Regulars.OLD_TIMER;
+        if (u > 0.2) return -1;
+        return on.get(regRng.nextInt(on.size()));
+    }
+
+    private boolean onBand(String call) {
+        for (Station s : slots) if (s.qso != null) for (String c : s.qso.call) if (c.equals(call)) return true;
+        if (netSt != null) for (String c : netSt.qso.call) if (c.equals(call)) return true;
+        return false;
+    }
+
+    /** Whether a regular's home frequency is clear for them. */
+    private boolean homeFree(double f, Station self) {
+        if (Math.abs(f - NEWS) <= 0.4 || st != null && Math.abs(f - STORY) <= 0.4 || wx != null && Math.abs(f - WX) <= 0.4 || netSt != null && Math.abs(f - Net.KHZ) <= 0.5) return false;
+        for (Station s : slots) if (s != self && s.qso != null && Math.abs(s.khz - f) < MIN_GAP_KHZ) return false;
+        return true;
+    }
+
+    /** The net starts by itself on its day at its hour, once. */
+    private void maybeStartNet() {
+        if (netSt != null || month * 100 + day == netDay) return;
+        double h = localHourOfDay();
+        if (localDow() == Net.DOW && h >= Net.HOUR && h < Net.HOUR + 0.5) startNet();
+    }
+
+    /** Starts the QRS net now (it also starts by itself at its time). Three to five regulars check in. */
+    synchronized boolean startNet() {
+        if (regs == null || netSt != null) return false;
+        netDay = month * 100 + day;
+        List<Qso.Op> in = new ArrayList<>();
+        List<Integer> pool = new ArrayList<>();
+        for (int i = 2; i < Regulars.COUNT; i++) if (!onBand(regs.ops[i].call)) pool.add(i);
+        int n = Math.min(pool.size(), 3 + regRng.nextInt(3));
+        for (int k = 0; k < n; k++) in.add(regs.ops[pool.remove(regRng.nextInt(pool.size()))]);
+        Dsp.Rng r = new Dsp.Rng(regRng.nextInt(1 << 30) * 0x9E3779B97F4A7C15L + 99);
+        net = new Net(r, scene(), regs.ops[Regulars.NET_CONTROL], in);
+        Station x = new Station();
+        x.khz = Net.KHZ; x.own = r; x.fixedWpm = Net.WPM;
+        x.qso = Qso.group(net.ops);
+        x.op = new Op[net.ops.size()];
+        for (int i = 0; i < x.op.length; i++) x.op[i] = netOp(x.qso, i, r);
+        x.next = 0; x.who = 0; x.wait = 1 << 30;
+        netSt = x;
+        for (Station s : slots) if (s.qso != null && s.live == null && Math.abs(s.khz - Net.KHZ) <= 0.5) { s.qso = null; s.key = null; s.wait = 5 * rate; }
+        return true;
+    }
+
+    /** One station of the net: its strength from the path, gentle fading, a small offset, and its own key. */
+    private Op netOp(Qso q, int i, Dsp.Rng r) {
+        Op o = new Op();
+        o.offsetKhz = i == 0 ? 0 : r.gauss() * 0.03;
+        double loss = Math.min(30, q.lossDb[i]);
+        o.strength = PEAK * Math.pow(10, -0.8 * loss / 20);
+        o.depthDb = 2 + 4 * r.uniform();
+        o.p1 = 2 * Math.PI * r.uniform(); o.p2 = 2 * Math.PI * r.uniform();
+        o.w1 = 2 * Math.PI / (15 + 30 * r.uniform()); o.w2 = 2 * Math.PI / (4 + 8 * r.uniform());
+        o.wander = o.wanderTarget = r.uniform();
+        o.g0 = o.g1 = gain(o);
+        o.fist = Fist.of(q.key[i], false, r);
+        return o;
+    }
+
+    private void netEnd(Station s) {
+        s.key = null;
+        Qso.Tx t = s.qso.tx.get(s.next);
+        if (s.live != null) s.lines.add(s.qso.call[t.who] + ": " + t.text);
+        s.partial.setLength(0);
+        s.next++;
+        s.idle = 0;
+        if (s.next < s.qso.tx.size()) s.wait = Math.max(1, (int) (s.qso.tx.get(s.next).pause * rate));
+        else s.wait = 1 << 30;
+        // A net nobody joined is gone when it closes; one the user is in stays until they end it.
+        if (net.done() && s.next >= s.qso.tx.size() && s.live == null) netSt = null;
+    }
+
+    /** Whether the user can check in to the net from rx: tuned to it while it takes check-ins. */
+    synchronized boolean canCheckIn(double rxKhz) {
+        return netSt != null && netSt.live == null && net.takingCheckIns() && Math.abs(rxKhz - Net.KHZ) <= 0.3 && liveStation() == null;
+    }
+
+    /** The user joins the net: from now on it is the live contact, and the user's overs go to it. */
+    synchronized Net joinNet(double rxKhz, Profile me) {
+        if (!canCheckIn(rxKhz)) return null;
+        net.join(me);
+        netSt.live = net;
+        netSt.lines.clear(); netSt.partial.setLength(0);
+        return net;
+    }
+
+    /** For the page: the net and straight key night. */
+    synchronized String eventsJson() {
+        return "{\"skn\":" + skn() + ",\"net\":" + (netSt != null) + ",\"netKhz\":" + num(Net.KHZ) + ",\"checkIn\":" + (netSt != null && net.takingCheckIns()) + "}";
+    }
+
+    /** For the tests: the net, or null. */
+    synchronized Net net() { return netSt == null ? null : net; }
+
+    /** For the tests: the calls on the band now, one entry per busy slot (the first operator's call). */
+    synchronized List<String> slotCalls() { List<String> c = new ArrayList<>(); for (Station s : slots) if (s.qso != null) c.add(s.qso.call[0]); return c; }
+
     // ---- a live contact with the user ----
 
     /** The scene the stations are generated in right now, for building a live partner that fits the band. */
     synchronized Qso.Scene scene() {
         Qso.Scene sc = placed ? new Qso.Scene(month, hourNow(), lat, lon, weekend, contest != null) : new Qso.Scene(month, hourNow());
         sc.qrn = sky.noise(); sc.aurora = sky.aurora() > 0.3;
+        sc.skn = skn();
         return sc;
     }
 
@@ -706,6 +872,7 @@ final class Band {
         if (Math.abs(khz - NEWS) <= 0.4) return false;
         if (st != null && Math.abs(khz - STORY) <= 0.4) return false;
         if (wx != null && Math.abs(khz - WX) <= 0.4) return false;
+        if (netSt != null && Math.abs(khz - Net.KHZ) <= 0.5) return false;
         for (Station s : slots) if (s.qso != null && Math.abs(s.khz - khz) < MIN_GAP_KHZ) return false;
         return true;
     }
@@ -717,9 +884,12 @@ final class Band {
     synchronized double liveKhz() { Station s = liveStation(); return s == null ? Double.NaN : s.khz; }
 
     /** Whether a live contact is running. */
-    synchronized boolean hasLive() { for (Station s : slots) if (s.live != null) return true; return false; }
+    synchronized boolean hasLive() { return liveStation() != null; }
 
-    private Station liveStation() { for (Station s : slots) if (s.live != null) return s; return null; }
+    private Station liveStation() {
+        for (Station s : slots) if (s.live != null) return s;
+        return netSt != null && netSt.live != null ? netSt : null;
+    }
 
     /**
      * Turns the CQ station near the dial into a live one. It keeps its frequency, strength and fist; what it still has to
@@ -789,6 +959,7 @@ final class Band {
     synchronized void endLive() {
         Station s = liveStation();
         if (s == null) return;
+        if (s == netSt) { net.leave(); s.live = null; s.lines.clear(); s.partial.setLength(0); if (net.done()) netSt = null; return; }
         s.live = null; s.qso = null; s.key = null; s.lines.clear(); s.partial.setLength(0);
         s.wait = (int) ((6 + 34 * rng.uniform()) * rate);
     }
@@ -801,8 +972,8 @@ final class Band {
         int from = Math.max(0, s.lines.size() - 14);
         for (int i = from; i < s.lines.size(); i++) { if (i > from) l.append(','); l.append(quote(s.lines.get(i))); }
         l.append(']');
-        Partner p = s.live;
-        return "{\"on\":true,\"call\":" + quote(p.call()) + ",\"stage\":" + p.stage() + ",\"done\":" + p.done() + ",\"sending\":" + (s.key != null)
+        Live p = s.live;
+        return "{\"on\":true,\"net\":" + (s == netSt) + ",\"call\":" + quote(p.call()) + ",\"stage\":" + p.stage() + ",\"done\":" + p.done() + ",\"sending\":" + (s.key != null)
             + ",\"khz\":" + num(s.khz) + ",\"hint\":" + quote(p.hint()) + ",\"suggest\":" + quote(p.suggest()) + ",\"lines\":" + l + ",\"partial\":" + quote(s.partial.toString().trim()) + "}";
     }
 
@@ -812,6 +983,6 @@ final class Band {
         return b.append('"').toString();
     }
 
-    /** The finished live contact's result for the log, or null. */
-    synchronized Partner livePartner() { Station s = liveStation(); return s == null ? null : s.live; }
+    /** Who the user is in a contact with (a partner or the net), or null. */
+    synchronized Live livePartner() { Station s = liveStation(); return s == null ? null : s.live; }
 }

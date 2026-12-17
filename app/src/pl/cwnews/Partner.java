@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
  * it asks for one thing at a time, slows down instead of the user, and signs off kindly. Its words come from the same
  * phrase code as the stations already on the band. No Android imports.
  */
-final class Partner {
+final class Partner implements Live {
     static final int CALL = 0, EXCHANGE = 1, CHAT = 2, BYE = 3, DONE = 4;
     static final int ACTIVATOR = 0, STANDARD = 1, CHATTY = 2;
     private static final int I_CALL = 0, I_REPORT = 1, I_NAME = 2, I_QTH = 3;
@@ -22,6 +22,10 @@ final class Partner {
     static final class Contact {
         String call = "", name = "", qth = "", rstSent = "", rstRcvd = "";
         boolean complete; int overs;
+        /** The other station's power in watts (0 unknown), and its SOTA or POTA reference ("" if none). */
+        int power; String site = "", ref = "";
+        /** What the user told this time (for a regular's memory), "" when not told. */
+        String yourName = "", yourQth = "", yourRig = "", yourWx = "";
     }
 
     private final Dsp.Rng r;
@@ -50,17 +54,31 @@ final class Partner {
     private final List<String> asks = new ArrayList<>();
     private final Set<String> told = new HashSet<>(), askedTopics = new HashSet<>();
 
-    private Partner(Dsp.Rng r, Qso.Scene scene, Profile me, int manners, int kind, boolean answering, Qso.Op existing) {
+    /** The regular this partner is, and what they remember of the user (null for a stranger or a first contact). */
+    private final Qso.Op regular;
+    private final Regulars.Memory known;
+
+    private Partner(Dsp.Rng r, Qso.Scene scene, Profile me, int manners, int kind, boolean answering, Qso.Op existing) { this(r, scene, me, manners, kind, answering, existing, null, null); }
+    private Partner(Dsp.Rng r, Qso.Scene scene, Profile me, int manners, int kind, boolean answering, Qso.Op existing, Qso.Op regular, Regulars.Memory known) {
         this.r = r; this.me = me; this.manners = manners; this.kind = kind; this.answeringFlow = answering;
+        this.regular = regular; this.known = known;
         g = new Qso.Gen(r, scene, null, sink);
         g.clean = true;
         int style = kind == ACTIVATOR ? Qso.OUTDOOR : kind == CHATTY ? Qso.CHATTY : answering ? (r.chance(0.5) ? Qso.CASUAL : Qso.CHATTY) : Qso.CASUAL;
         if (existing != null) style = existing.style;
-        self = g.op(style);
-        if (existing != null) { self.call = existing.call; self.hour = existing.hour; }
+        if (regular != null) self = g.materialize(regular);
+        else {
+            self = g.op(style);
+            if (existing != null) { self.call = existing.call; self.hour = existing.hour; }
+        }
         g.plan(self, false);
         you = Qso.userOp(me, scene);
         you.name = "OM"; you.city = ""; you.rig = null; you.ant = null;   // nothing is known about the user until they say it
+        if (known != null) {
+            // A regular who has worked the user knows their name and QTH, so does not ask for them again.
+            if (!known.name.isEmpty()) { you.name = known.name; gotName = true; }
+            if (!known.qth.isEmpty()) { you.city = known.qth; gotQth = true; }
+        }
         wpm = Math.max(5, Math.min(me.sendWpm, baseWpm * self.speed));
         chatTarget = 6 + r.nextInt(3);
         if (answering) gotCall = true;
@@ -74,30 +92,38 @@ final class Partner {
     }
 
     /** The partner answers the user's CQ. */
-    static Partner answering(Dsp.Rng r, Qso.Scene scene, Profile me, int manners, int kind) {
-        Partner p = new Partner(r, scene, me, manners, kind, true, null);
+    static Partner answering(Dsp.Rng r, Qso.Scene scene, Profile me, int manners, int kind) { return answering(r, scene, me, manners, kind, null, null); }
+    /** A regular answers the user's CQ; known is what they remember (null the first time). */
+    static Partner answering(Dsp.Rng r, Qso.Scene scene, Profile me, int manners, int kind, Qso.Op regular, Regulars.Memory known) {
+        if (regular != null) kind = regular.style == Qso.CHATTY ? CHATTY : STANDARD;
+        Partner p = new Partner(r, scene, me, manners, kind, true, null, regular, known);
         p.pendingFirst = p.make(me.call + " DE " + p.self.call + " " + p.self.call + " K", p.g.reply(p.self));
         return p;
     }
 
     /** Takes over a station already on the band that is calling CQ; its CQ has been heard, so there is no first over. */
     static Partner from(Qso contact, int operator, Profile me, int manners) { return from(contact, operator, new Qso.Scene(5, contact.hour[operator]), new Dsp.Rng(31L * contact.call[operator].hashCode() + 7), me, manners); }
-    static Partner from(Qso contact, int operator, Qso.Scene scene, Dsp.Rng r, Profile me, int manners) {
+    static Partner from(Qso contact, int operator, Qso.Scene scene, Dsp.Rng r, Profile me, int manners) { return from(contact, operator, scene, r, me, manners, null, null); }
+    /** As above, for a regular calling CQ: they are themselves (name, QTH, rig), and remember the user if known is given. */
+    static Partner from(Qso contact, int operator, Qso.Scene scene, Dsp.Rng r, Profile me, int manners, Qso.Op regular, Regulars.Memory known) {
         Qso.Op o = new Qso.Op();
         o.style = contact.style[operator]; o.call = contact.call[operator]; o.hour = contact.hour[operator];
         int kind = o.style == Qso.OUTDOOR ? ACTIVATOR : o.style == Qso.CHATTY ? CHATTY : STANDARD;
-        return new Partner(r, scene, me, manners, kind, false, o);
+        return new Partner(r, scene, me, manners, kind, false, o, regular, known);
     }
+
+    /** The regular behind this partner, or null. */
+    Qso.Op regular() { return regular; }
 
     /** The partner's first over, once; null when there is none. */
     Qso.Tx first() { Qso.Tx t = pendingFirst; pendingFirst = null; if (t != null) lastText = t.text; return t; }
-    boolean done() { return stage == DONE; }
-    int stage() { return stage; }
-    String call() { return self.call; }
+    public boolean done() { return stage == DONE; }
+    public int stage() { return stage; }
+    public String call() { return self.call; }
     /** The operator behind the partner, for tests. */
     Qso.Op op() { return self; }
     double wpm() { return wpm; }
-    Heard.Expect expect() { return Heard.Expect.of(self.call, self.name, self.city, me); }
+    public Heard.Expect expect() { return Heard.Expect.of(self.call, self.name, self.city, me); }
 
     private Qso.Tx make(String text, double pause) {
         sink.clear();
@@ -121,7 +147,7 @@ final class Partner {
     private static final String[] ITEM_ASK = {"CALL?", "UR RST?", "UR NAME?", "UR QTH?"};
 
     /** The user's over has ended. Returns the partner's reply, or null when it does not answer (not heard). */
-    Qso.Tx hear(Heard h, double seconds, double offsetHz, double userWpm) {
+    public Qso.Tx hear(Heard h, double seconds, double offsetHz, double userWpm) {
         if (stage == DONE) return null;
         if (manners == Profile.REALISTIC && Math.abs(offsetHz) > 200) return null;
         overs++; silencePrompts = 0;
@@ -174,6 +200,7 @@ final class Partner {
         if (!greeted) {
             greeted = true; basicsOver = overs; stage = EXCHANGE;
             if (kind == ACTIVATOR) seg.add(Qso.greeting(you.hour) + " " + g.report(self, you));
+            else if (known != null) seg.addAll(reunion());
             else seg.add(g.basics(self, you, h.report == null));
         } else {
             String nm = you.name;
@@ -232,6 +259,21 @@ final class Partner {
         return make(turn(Qso.Gen.join(seg), self.style == Qso.TERSE ? "K" : "<KN>"), g.reply(self));
     }
 
+    /**
+     * A regular greets a user they have worked before: by name, glad to hear them again, a report, and a word about
+     * what they remember: the rig, and the weather the user had last time, which they ask about.
+     */
+    private List<String> reunion() {
+        List<String> seg = new ArrayList<>();
+        String nm = known.name.isEmpty() ? "OM" : known.name;
+        seg.add(Qso.greeting(you.hour) + " " + nm + " " + g.pick("GUD TO CU AGN", "NICE TO HR U AGN", "GUD TO WRK U AGN") + (known.times >= 3 ? " OM" : ""));
+        seg.add(g.report(self, you));
+        if (!known.rig.isEmpty()) seg.add(g.pick("STILL ON THE ", "IS THAT THE ", "SOUNDS LIKE THE ") + known.rig + "?");
+        if (!known.wx.isEmpty() && !told.contains("WX")) { seg.add("LAST TIME U HAD " + known.wx + " <BT> HW IS UR WX NW?"); asks.add("WX"); askedTopics.add("WX"); }
+        if (known.times >= 2) seg.add("THIS IS OUR QSO NR " + (known.times + 1) + " HI");
+        return seg;
+    }
+
     private String answer(String topic) {
         switch (topic) {
             case "WX": return g.say(Qso.WX, self, you, said);
@@ -271,7 +313,7 @@ final class Partner {
     }
 
     /** Called with the seconds of silence since the user's last over, or since the partner stopped. Null means keep waiting. */
-    Qso.Tx silence(double seconds) {
+    public Qso.Tx silence(double seconds) {
         if (stage == DONE || stage == CALL && !answeringFlow && !greeted) return null;
         double wait = manners == Profile.PATIENT ? 25 : manners == Profile.NORMAL ? 15 : 12;
         if (seconds < wait * (silencePrompts + 1)) return null;
@@ -288,7 +330,7 @@ final class Partner {
      * A ready text to send now, built from the user's own station and from what the partner asked, to be keyed or typed as
      * it stands or edited first. Empty when the contact is over.
      */
-    String suggest() {
+    public String suggest() {
         String t = self.call, y = me.call;
         if (stage == DONE) return "";
         if (stage == CALL && !answeringFlow) return t + " DE " + y + " " + y + " K";
@@ -323,7 +365,7 @@ final class Partner {
     }
 
     /** What would be natural to send now, in plain words. */
-    String hint() {
+    public String hint() {
         String t = self.call;
         if (stage == DONE) return "The contact is over. Thank you for the contact.";
         if (stage == CALL && !answeringFlow) return "Answer " + t + ". Send their call, then yours, then K.";
@@ -335,11 +377,16 @@ final class Partner {
         return "Say thanks and 73 to finish.";
     }
 
-    Contact result() {
+    public Contact result() {
         Contact c = new Contact();
         c.call = self.call; c.name = self.name; c.qth = self.city;
         c.rstSent = reportFromUser; c.rstRcvd = reportToUser;
         c.complete = gotCall && gotReport && !signedOff; c.overs = userOvers;
+        c.power = self.power; c.site = self.site == null ? "" : self.site; c.ref = self.ref == null ? "" : self.ref;
+        if (told.contains("NAME") && you.name != null) c.yourName = you.name;
+        if (told.contains("QTH") && you.city != null) c.yourQth = you.city;
+        if (you.rig != null) c.yourRig = you.rig;
+        if (you.wx != null) c.yourWx = you.wx;
         return c;
     }
 }
