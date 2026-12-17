@@ -7,6 +7,8 @@ final class Profile {
     static final Pattern CALL = Pattern.compile("[A-Z0-9]{1,3}[0-9][A-Z0-9]{0,3}[A-Z](/[A-Z0-9]+)?");
     static final int CALL_MAX = 10, TEXT_MAX = 20;
     static final int PATIENT = 0, NORMAL = 1, REALISTIC = 2;
+    /** How the user sends: typing, a real key heard through the microphone, or the paddle on the screen. */
+    static final int TYPING = 0, MY_KEY = 1, PADDLE = 2;
 
     final String call, name, qth, rig, ant;
     final int power, sendWpm, manners, sendWith;
@@ -16,11 +18,11 @@ final class Profile {
         this.power = power;
         this.sendWpm = Math.max(5, Math.min(30, sendWpm));
         this.manners = Math.max(PATIENT, Math.min(REALISTIC, manners));
-        this.sendWith = sendWith == 1 ? 1 : 0;
+        this.sendWith = sendWith == MY_KEY || sendWith == PADDLE ? sendWith : TYPING;
     }
 
-    /** A made-up but valid station, so that contacts work before anything is entered. */
-    static Profile defaults() { return new Profile("SP0CWN", "JACEK", "KRAKOW", "FT891", "DIPOLE", 10, 15, PATIENT, 0); }
+    /** A made-up but valid station, so that contacts work before anything is entered. A new install sends with the paddle. */
+    static Profile defaults() { return new Profile("SP0CWN", "JACEK", "KRAKOW", "FT891", "DIPOLE", 10, 15, PATIENT, PADDLE); }
 
     /** Upper-case, only characters that Morse can send (and single spaces), cut to the limit for that field. */
     static String clean(String key, String raw) {

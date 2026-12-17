@@ -9,6 +9,7 @@ import android.graphics.Color;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioRecord;
+import android.media.AudioTrack;
 import android.media.MediaRecorder;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -40,6 +41,8 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
         prefs = getSharedPreferences("cw", MODE_PRIVATE);
+        // A new install sends with the paddle on the screen; an install from before 2.13 keeps typing unless changed.
+        if (!prefs.contains("sendwith") && !prefs.getAll().isEmpty()) prefs.edit().putInt("sendwith", Profile.TYPING).apply();
         CwService.dial = prefs.getFloat("dial", (float) Band.NEWS);
         CwService.rit = 0;   // RIT is no longer offered: Net puts the dial on the station
         prefs.edit().putInt("realwx", 0).apply();
@@ -246,7 +249,161 @@ public class MainActivity extends Activity {
     private Mic mic;
     private Mic mic() { if (mic == null) mic = new Mic(); return mic; }
 
-    @Override protected void onPause() { if (mic != null) mic.stop(); super.onPause(); }
+    // ---- the paddle on the screen ----
+
+    /**
+     * Two paddles on the screen and an iambic keyer (Paddle) with its own small, low-latency sound output, so the
+     * sidetone follows your fingers. The keyer runs inside the audio loop, so dits and dahs are exact; touch and
+     * output latency only delay the start. It runs only while the page asks for it (Band tab, a contact, "Paddle").
+     * The audio thread never waits on a lock: key events go through a queue to a second thread that reads them,
+     * like the microphone key, and gives the over to the partner when it ends.
+     */
+    private final class Keyer implements Runnable {
+        private AudioTrack track;
+        private Thread audio, reader;
+        private volatile boolean run;
+        private volatile Paddle paddle;
+        private int rate, burst;
+        private KeyDecoder decoder;
+        private final java.util.concurrent.ConcurrentLinkedQueue<double[]> events = new java.util.concurrent.ConcurrentLinkedQueue<>();
+        volatile String heard = "", sent = "";
+        volatile boolean keyDown;
+        volatile int latencyMs;
+        private volatile double pitch = 600, gain = 0.2;
+        private volatile boolean vibrate = true;
+        private android.os.Vibrator vib;
+        private android.os.Handler haptic;
+        private android.os.HandlerThread hapticThread;
+        private final Runnable buzz = () -> {
+            android.os.Vibrator v = vib;
+            if (v != null) try { v.vibrate(android.os.VibrationEffect.createOneShot(8, android.os.VibrationEffect.DEFAULT_AMPLITUDE)); } catch (RuntimeException ignored) { }
+        };
+
+        boolean running() { return run; }
+
+        /** Reads speed, mode, paddle side, pitch, volume and vibration from the settings; also while running. */
+        void apply() {
+            Paddle p = paddle;
+            if (p != null) { p.setWpm(profile().sendWpm); p.setMode(prefs.getInt("kmode", Paddle.IAMBIC_B)); p.setSwap(prefs.getInt("kswap", 0) == 1); }
+            pitch = prefs.getInt("pitch", 600);
+            // As loud as the sidetone of typed text in the band's mix.
+            gain = Engine.CW_PEAK * Engine.SIDETONE * prefs.getInt("volume", 80) / 100.0;
+            vibrate = prefs.getInt("kvib", 1) == 1;
+        }
+
+        synchronized void start() {
+            if (run) return;
+            try {
+                AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+                rate = AudioTrack.getNativeOutputSampleRate(AudioManager.STREAM_MUSIC);
+                String fpb = am.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER);
+                burst = fpb == null ? 192 : Math.max(32, Math.min(1024, Integer.parseInt(fpb)));
+                int min = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT);
+                track = new AudioTrack.Builder()
+                    .setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_GAME)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                    .setAudioFormat(new AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                    .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+                    .setBufferSizeInBytes(Math.max(min, 4 * burst * 4))
+                    .setTransferMode(AudioTrack.MODE_STREAM).build();
+                if (track.getState() != AudioTrack.STATE_INITIALIZED) { track.release(); track = null; return; }
+                // Start with two bursts queued and grow only if the sound breaks up (as low-latency audio libraries do).
+                track.setBufferSizeInFrames(2 * burst);
+                track.play();
+            } catch (RuntimeException e) { if (track != null) { track.release(); track = null; } return; }
+            vib = (android.os.Vibrator) getSystemService(VIBRATOR_SERVICE);
+            if (vib != null && !vib.hasVibrator()) vib = null;
+            hapticThread = new android.os.HandlerThread("keyer-haptic"); hapticThread.start();
+            haptic = new android.os.Handler(hapticThread.getLooper());
+            paddle = new Paddle(rate, profile().sendWpm);
+            decoder = new KeyDecoder(profile().sendWpm, null);
+            events.clear(); heard = ""; keyDown = false;
+            apply();
+            run = true;
+            audio = new Thread(this, "keyer-audio"); audio.setPriority(Thread.MAX_PRIORITY); audio.start();
+            reader = new Thread(this::read, "keyer-read"); reader.start();
+        }
+
+        synchronized void stop() {
+            run = false;
+            Paddle p = paddle;
+            if (p != null) p.releaseAll();
+            if (audio != null) { try { audio.join(500); } catch (InterruptedException ignored) { } audio = null; }
+            if (reader != null) { try { reader.join(500); } catch (InterruptedException ignored) { } reader = null; }
+            if (track != null) { try { track.stop(); } catch (RuntimeException ignored) { } track.release(); track = null; }
+            if (hapticThread != null) { hapticThread.quitSafely(); hapticThread = null; haptic = null; }
+            CwService.Engine_key(false);
+            keyDown = false;
+        }
+
+        void press(boolean left, boolean down) { Paddle p = paddle; if (p != null && run) p.press(left, down); }
+
+        @Override public void run() {
+            float[] buf = new float[burst];
+            final Paddle p = paddle;
+            final int r = rate;
+            Paddle.Listener l = (down, sample) -> {
+                keyDown = down;
+                CwService.Engine_key(down);
+                events.add(new double[]{down ? 1 : 0, sample * 1000.0 / r});
+                android.os.Handler h = haptic;
+                if (down && vibrate && h != null) h.post(buzz);
+            };
+            int under = 0;
+            while (run) {
+                p.render(buf, buf.length, pitch, gain, l);
+                int off = 0;
+                while (off < buf.length && run) {
+                    int n = track.write(buf, off, buf.length - off, AudioTrack.WRITE_BLOCKING);
+                    if (n < 0) { run = false; break; }
+                    off += n;
+                }
+                int u = track.getUnderrunCount();
+                if (u > under) {
+                    under = u;
+                    int now = track.getBufferSizeInFrames();
+                    if (now + burst <= track.getBufferCapacityInFrames()) track.setBufferSizeInFrames(now + burst);
+                }
+                latencyMs = (int) Math.round(1000.0 * track.getBufferSizeInFrames() / r);
+            }
+            if (keyDown) { keyDown = false; CwService.Engine_key(false); }
+        }
+
+        /** Reads the key events, shows what was read, and gives a finished over to the partner. */
+        private void read() {
+            KeyDecoder d = decoder;
+            while (run) {
+                try { Thread.sleep(50); } catch (InterruptedException e) { break; }
+                Band b = CwService.band;
+                boolean partnerSending = b != null && b.liveSending();
+                double[] e;
+                boolean changed = false;
+                while ((e = events.poll()) != null) {
+                    boolean down = e[0] == 1;
+                    // While the partner is sending, what you key is not an answer: it only mutes the receiver.
+                    if (down && partnerSending) continue;
+                    d.key(down, e[1]);
+                    changed = true;
+                }
+                if (changed) heard = d.text();
+                Paddle p = paddle;
+                double now = p == null ? 0 : p.sample() * 1000.0 / rate;
+                if (d.marks() == 0 || !d.overEnded(now, prefs.getInt("manners", 0))) continue;
+                Partner partner = b == null ? null : b.livePartner();
+                String text = d.text();
+                if (partner != null) b.userOver(Heard.parse(d.letters(), partner.expect()), (d.lastUpMs() - d.markStartMs(0)) / 1000.0, profile().sendWpm, CwService.dial, 0);
+                d.reset();
+                heard = "";
+                sent = text;
+            }
+        }
+    }
+    private Keyer keyer;
+    private Keyer keyer() { if (keyer == null) keyer = new Keyer(); return keyer; }
+
+    @Override protected void onPause() { if (mic != null) mic.stop(); if (keyer != null) keyer.stop(); super.onPause(); }
+    /** The microphone and the paddle were stopped in onPause; the page asks for them again on its next tick. */
+    @Override protected void onResume() { super.onResume(); if (web != null) web.evaluateJavascript("typeof padWanted!=='undefined'&&(padWanted=false,micWanted=false)", null); }
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] results) { super.onRequestPermissionsResult(code, perms, results); }
 
     class Bridge {
@@ -281,7 +438,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String panel() {
             Band b = CwService.band;
             int all = CwService.newsAll.getAndSet(0), on = CwService.newsOn.getAndSet(0);
-            return String.format(java.util.Locale.ROOT, "{\"s\":%.4f,\"n\":%.2f,\"w\":", CwService.meter, all == 0 ? 0 : Math.min(1, on / (double) all)) + (b == null ? "[]" : b.waterfallJson()) + "}";
+            int tAll = CwService.txAll.getAndSet(0), tOn = CwService.txOn.getAndSet(0);
+            Keyer k = keyer;
+            // Your own signal: the share of the time your key was down, at your transmit frequency (the dial).
+            double tx = tAll == 0 ? 0 : Math.min(1, tOn / (double) tAll);
+            if (k != null && k.keyDown) tx = Math.max(tx, 0.5);
+            return String.format(java.util.Locale.ROOT, "{\"s\":%.4f,\"n\":%.2f,\"t\":[%.3f,%.2f],\"w\":", CwService.meter, all == 0 ? 0 : Math.min(1, on / (double) all), CwService.dial, tx) + (b == null ? "[]" : b.waterfallJson()) + "}";
         }
         @JavascriptInterface public void setRit(int hz) {
             int v = Math.max(-500, Math.min(500, hz));
@@ -320,6 +482,7 @@ public class MainActivity extends Activity {
                 o.put("mycall", prefs.getString("mycall", d.call)); o.put("myname", prefs.getString("myname", d.name)); o.put("myqth", prefs.getString("myqth", d.qth));
                 o.put("myrig", prefs.getString("myrig", d.rig)); o.put("myant", prefs.getString("myant", d.ant));
                 o.put("power", prefs.getInt("power", d.power)); o.put("sendwpm", prefs.getInt("sendwpm", d.sendWpm)); o.put("manners", prefs.getInt("manners", d.manners)); o.put("sendwith", prefs.getInt("sendwith", d.sendWith));
+                o.put("kmode", prefs.getInt("kmode", Paddle.IAMBIC_B)); o.put("kswap", prefs.getInt("kswap", 0)); o.put("kvib", prefs.getInt("kvib", 1));
                 o.put("story", prefs.getString("story", ""));
                 o.put("hint", prefs.getInt("hint", 1)); o.put("showtext", prefs.getInt("showtext", 0)); o.put("ckind", prefs.getInt("ckind", Partner.STANDARD));
                 return o.toString();
@@ -333,6 +496,7 @@ public class MainActivity extends Activity {
             if (key.equals("sleep")) e.putLong("sleepAt", value > 0 ? System.currentTimeMillis() + value * 60000L : 0);
             e.commit();
             if (key.equals("refresh")) RefreshJob.schedule(MainActivity.this, value);
+            if (keyer != null && keyer.running()) keyer.apply();
             if (!CwService.status.equals(CwService.STOPPED)) service(CwService.APPLY, -1);
         }
         /** Stores one text of "Your station". Returns "" when accepted, otherwise a message for the page and nothing is stored. */
@@ -461,6 +625,24 @@ public class MainActivity extends Activity {
             Band b = CwService.band;
             finishContact();
             if (b != null) b.endLive();
+        }
+
+        // ---- the paddle on the screen ----
+
+        /** The page says whether the paddle is wanted (Band tab visible, a contact open, "Paddle" chosen). */
+        @JavascriptInterface public void paddleOn(boolean on) { if (on) keyer().start(); else if (keyer != null) keyer.stop(); }
+        /** A paddle goes down or up: left (dits, unless swapped) or right. */
+        @JavascriptInterface public void paddle(boolean left, boolean down) { Keyer k = keyer; if (k != null) k.press(left, down); }
+        /** What the paddle has sent so far in this over, the last over, and whether the key is down. */
+        @JavascriptInterface public String paddleState() {
+            try {
+                Keyer k = keyer;
+                JSONObject o = new JSONObject();
+                o.put("running", k != null && k.running());
+                o.put("heard", k == null ? "" : k.heard); o.put("sent", k == null ? "" : k.sent);
+                o.put("key", k != null && k.keyDown); o.put("ms", k == null ? 0 : k.latencyMs);
+                return o.toString();
+            } catch (Exception e) { return "{}"; }
         }
 
         // ---- the key through the microphone ----

@@ -1166,6 +1166,8 @@ public class T {
         eq("digit prefix", Profile.country("9A1A"), "9A");
         Profile p = new Profile("SP0CWN", "A", "B", "C", "D", 5, 99, 7, 5);
         eq("wpm clamped", p.sendWpm, 30); eq("manners clamped", p.manners, 2); eq("unknown send-with falls back to typing", p.sendWith, 0);
+        eq("paddle is a way of sending", new Profile("SP0CWN", "A", "B", "C", "D", 5, 15, 0, Profile.PADDLE).sendWith, Profile.PADDLE);
+        eq("a new install sends with the paddle", Profile.defaults().sendWith, Profile.PADDLE);
     }
 
     static Heard.Expect expectFor(String userCall) {
@@ -2043,8 +2045,122 @@ public class T {
         eq("quote escapes", Script.quote("a\"b\\c\nd"), "\"a\\\"b\\\\c d\"");
     }
 
+
+    // ---- the paddle on the screen ----
+
+    /** Runs a keyer through timed paddle events {ms, 0 left or 1 right, 1 down or 0 up}; returns the marks as dots and dashes. */
+    static String keyer(int mode, int wpm, int rate, double[][] ev, double totalMs, List<long[]> marks) {
+        Paddle p = new Paddle(rate, wpm); p.setMode(mode);
+        StringBuilder b = new StringBuilder();
+        long[] st = {-1};
+        int dot = p.dotSamples();
+        Paddle.Listener l = (down, at) -> {
+            if (down) st[0] = at;
+            else { long len = at - st[0]; b.append(len < 2 * dot ? '.' : '-'); if (marks != null) marks.add(new long[]{st[0], at}); }
+        };
+        int k = 0;
+        long n = Math.round(totalMs * rate / 1000);
+        for (long i = 0; i < n; i++) {
+            while (k < ev.length && Math.round(ev[k][0] * rate / 1000) <= i) { p.press(ev[k][1] == 0, ev[k][2] == 1); k++; }
+            p.step(l);
+        }
+        return b.toString();
+    }
+
+    /** Presses that key a text on the paddles at the keyer's own rhythm, letter gaps of 3 dots and word gaps of 7. */
+    static double[][] script(String text, int wpm) {
+        double dot = 1200.0 / wpm, t = 0;
+        List<double[]> ev = new java.util.ArrayList<>();
+        for (List<String> word : Morse.parse(text)) {
+            for (String c : word) {
+                for (char e : c.toCharArray()) {
+                    double len = e == '.' ? dot : 3 * dot;
+                    int side = e == '.' ? 0 : 1;
+                    ev.add(new double[]{t, side, 1}); ev.add(new double[]{t + len / 2, side, 0});
+                    t += len + dot;
+                }
+                t += 2 * dot;
+            }
+            t += 4 * dot;
+        }
+        ev.add(new double[]{t + 3000, 0, 0});
+        return ev.toArray(new double[0][]);
+    }
+
+    static void paddle() {
+        int A = Paddle.IAMBIC_A, B = Paddle.IAMBIC_B, r = 8000;
+        eq("20 WPM dit is 60 ms at 48 kHz", new Paddle(48000, 20).dotSamples(), 2880);
+        List<long[]> m = new java.util.ArrayList<>();
+        eq("dit held 300 ms at 20 WPM: three dits", keyer(B, 20, 48000, new double[][]{{0, 0, 1}, {300, 0, 0}}, 1000, m), "...");
+        eq("dit length exact", m.get(0)[1] - m.get(0)[0], 2880L);
+        eq("space between dits is one dit", m.get(1)[0] - m.get(0)[1], 2880L);
+        m.clear();
+        eq("dah held 400 ms: two dahs", keyer(B, 20, 48000, new double[][]{{0, 1, 1}, {400, 1, 0}}, 1000, m), "--");
+        eq("dah is three dits", m.get(0)[1] - m.get(0)[0], 3 * 2880L);
+        eq("first dit starts at once", m.isEmpty() ? -1L : m.get(0)[0], 0L);
+        // Squeeze: dit first, then dah 10 ms later, both held: alternation.
+        eq("squeeze alternates", keyer(B, 20, r, new double[][]{{0, 0, 1}, {10, 1, 1}, {590, 0, 0}, {590, 1, 0}}, 1500, null).startsWith(".-.-"), true);
+        // Dah first, dit 10 ms later; let go during the second dah (360-540 ms). B adds one dit, A does not.
+        double[][] rel = {{0, 1, 1}, {10, 0, 1}, {400, 0, 0}, {400, 1, 0}};
+        eq("mode B: releasing a squeeze adds the opposite element", keyer(B, 20, r, rel, 1500, null), "-.-.");
+        eq("mode A: releasing a squeeze stops after the element", keyer(A, 20, r, rel, 1500, null), "-.-");
+        eq("C by a squeeze in mode B", keyer(B, 20, r, new double[][]{{0, 1, 1}, {5, 0, 1}, {420, 1, 0}, {420, 0, 0}}, 1500, null), "-.-.");
+        // Dot memory: a dit tapped during a dah follows it, in both modes.
+        double[][] mem = {{0, 1, 1}, {50, 0, 1}, {70, 0, 0}, {100, 1, 0}};
+        eq("mode B: dot memory", keyer(B, 20, r, mem, 1000, null), "-.");
+        eq("mode A: dot memory", keyer(A, 20, r, mem, 1000, null), "-.");
+        double[][] dmem = {{0, 0, 1}, {20, 1, 1}, {30, 1, 0}, {40, 0, 0}};
+        eq("mode A: dash memory", keyer(A, 20, r, dmem, 1000, null), ".-");
+        eq("mode B: dash memory", keyer(B, 20, r, dmem, 1000, null), ".-");
+        // Mode B remembers a paddle held from before; mode A needs a fresh press.
+        double[][] held = {{0, 1, 1}, {0, 0, 1}, {1, 1, 0}, {170, 0, 0}};
+        check("mode B remembers a held paddle", keyer(B, 20, r, held, 1000, null).startsWith(".-"));
+        // A quick second dit, let go before the space ends, is not lost.
+        eq("quick second dit", keyer(B, 20, r, new double[][]{{0, 0, 1}, {20, 0, 0}, {80, 0, 1}, {95, 0, 0}}, 1000, null), "..");
+        eq("quick second dit, mode A", keyer(A, 20, r, new double[][]{{0, 0, 1}, {20, 0, 0}, {80, 0, 1}, {95, 0, 0}}, 1000, null), "..");
+        // A tap that goes down and up between two samples still sends a dit.
+        Paddle t = new Paddle(r, 20);
+        t.press(true, true); t.press(true, false);
+        int on = 0; for (int i = 0; i < r; i++) if (t.step(null)) on++;
+        eq("a tap shorter than a block is one dit", on, t.dotSamples());
+        // Swap: the left paddle sends dahs.
+        Paddle sw = new Paddle(r, 20); sw.setSwap(true); sw.press(true, true);
+        int s2 = 0; for (int i = 0; i < 3 * sw.dotSamples(); i++) if (sw.step(null)) s2++;
+        eq("swapped paddles: left is dah", s2, 3 * sw.dotSamples());
+        // Idle when nothing is pressed; letting go mid-element finishes the element.
+        Paddle q = new Paddle(r, 20);
+        boolean any = false; for (int i = 0; i < r; i++) any |= q.step(null);
+        check("idle keyer stays up", !any && q.idle());
+        // Text keyed on the paddles reads back through the key decoder, at several speeds and in both modes.
+        for (int mode : new int[]{B, A}) for (int wpm : new int[]{15, 20, 25, 30}) {
+            String text = "CQ CQ DE SP0CWN SP0CWN K";
+            List<long[]> mk = new java.util.ArrayList<>();
+            double[][] ev = script(text, wpm);
+            keyer(mode, wpm, r, ev, ev[ev.length - 1][0], mk);
+            KeyDecoder d = new KeyDecoder(wpm, null);
+            for (long[] x : mk) { d.key(true, x[0] * 1000.0 / r); d.key(false, x[1] * 1000.0 / r); }
+            eq("paddle " + (mode == A ? "A" : "B") + " at " + wpm + " WPM reads back", d.text(), text);
+            check("over ends after K at " + wpm, d.overEnded(mk.get(mk.size() - 1)[1] * 1000.0 / r + 1600, Profile.REALISTIC));
+        }
+        // Sidetone: silent when idle, click-free edges, the keyer runs inside the render.
+        Paddle st = new Paddle(48000, 25);
+        float[] buf = new float[4800];
+        st.render(buf, buf.length, 600, 0.5, null);
+        double mx = 0; for (float f : buf) mx = Math.max(mx, Math.abs(f));
+        eq("sidetone silent when idle", mx, 0.0);
+        st.press(true, true);
+        long[] ups = {0};
+        st.render(buf, buf.length, 600, 0.5, (down, at) -> { if (!down) ups[0]++; });
+        double step = 0, peak = 0;
+        for (int i = 1; i < buf.length; i++) { step = Math.max(step, Math.abs(buf[i] - buf[i - 1])); peak = Math.max(peak, Math.abs(buf[i])); }
+        near("sidetone peak", peak, 0.5, 0.01);
+        check("sidetone steps no bigger than a 600 Hz sine allows (no click)", step <= 0.5 * 2 * Math.PI * 600 / 48000 * 1.05);
+        check("first sample of a dit is near silent", Math.abs(buf[0]) < 0.01);
+        eq("keyer sent one dit inside a 0.1 s render at 25 WPM", ups[0], 1L);
+    }
+
     public static void main(String[] a) throws Exception {
-        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); if (a.length == 0) { audio(); receiver(); noise(); }
+        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); if (a.length == 0) { audio(); receiver(); noise(); }
         if (a.length == 1 && a[0].equals("targets")) learnerTargets();
         if (a.length > 1) { FeedParser.Feed f = FeedParser.parse(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(a[1])), "https://x.example/"); System.out.println("real feed: " + f.title + ", " + f.items.size() + " items, first: " + TextNorm.story(f.title, f.items.get(0).title, f.items.get(0).summary, 1, true)); }
         System.out.println(ok + " passed, " + bad + " failed");

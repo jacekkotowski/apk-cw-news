@@ -1,6 +1,6 @@
 # The future: what a telegraphy fan would add
 
-Proposed on 2026-12-17, after 2.12.1. Nothing here is built. The owner set the order: **the paddle first**. The owner also asked for three things: your own signal on the waterfall, a weather station at 7000 kHz with today's real weather, and a further declutter by folding. Each package below says what it reuses from projects that already solved the problem, and what their licence allows.
+Proposed on 2026-12-17, after 2.12.1. **F1 (the iambic paddle) is built in 2.13.0**; see its status below. The owner agreed to the three decisions (weather station off by default, four tabs, paddle as the default for new installs) and to F3, the old-time weather station with today's real weather, which comes next after the phone test of the paddle. The owner set the order: **the paddle first**. The owner also asked for three things: your own signal on the waterfall, a weather station at 7000 kHz with today's real weather, and a further declutter by folding. Each package below says what it reuses from projects that already solved the problem, and what their licence allows.
 
 ## Order
 
@@ -23,6 +23,9 @@ Proposed on 2026-12-17, after 2.12.1. Nothing here is built. The owner set the o
 The app is MIT. Code may be copied only from MIT, BSD, Apache, Unlicense or public-domain sources, with the notice in `THIRD_PARTY.md`. From GPL, AGPL, CPAL, EUPL and "source-available" projects we take behaviour only, from their published documents, the way `THIRD_PARTY.md` already does for Morse News and Dust. Each package records which was which.
 
 ## F1. Paddle and key on the screen (first)
+
+**Status, 2.13.0.** Built: the iambic paddle (B and A, dot and dash memory, paddles swappable, vibration switchable), its own low-latency sidetone (`PERFORMANCE_MODE_LOW_LATENCY`, two bursts queued and grown on underrun), key times queued to a reader thread so the audio thread never waits, the over given to the partner through `KeyDecoder` and `Heard`, your signal on the waterfall in green for every way of sending, and the contact-card folding (items 1 to 6, 8 and 9 below; item 7 in part: Learn my fist and Warm up moved under More, but Set up stays a button). The contest line is a tag on the waterfall all the time, not once per session. Not built: the straight key on the screen, Ultimatic, single lever and bug, and step 0 (measuring the delay). The bridge reports the sidetone buffer in ms (`paddleState().ms`) for a later check. Known limit: the band's mute goes through the band's 150 ms buffer, so the band may be heard for up to 150 ms at the start of an over.
+
 
 ### What works elsewhere (researched 2026-12-17)
 

@@ -4,7 +4,7 @@ import json, pathlib
 from playwright.sync_api import sync_playwright
 FAKE = """
 window.calls=[];window.mst={running:true,perm:true,calibrated:false,fist:false,key:true,heard:'CQ DE',sent:'',have0:false,have1:false,have2:false,warming:false,warm:'',pitch:812};window.fake={status:'stopped',title:'',source:'',word:0,words:0,error:'',id:'-1',refreshing:false,news:{state:'no_feeds',failed:0}};
-window.slist=[{id:'asset:a.txt',title:'Hail Mary Net',added:false,total:600,episodes:[{t:'WAKING UP',first:0},{t:'THE BLIP',first:100},{t:'ROCKY',first:300}]},{id:'file:mine.txt',title:'My Book',added:true,total:50,episodes:[{t:'',first:0}]}];window.sline=250;window.sCalls=[];window.fs=[];window.st={wpm:20,eff:12,pitch:600,volume:80,mode:0,abbr:1,band:1,activity:1,bed:1,bedDb:-24,width:1,agc:1,span:40,region:0,auto:1,announce:1,age:0,refresh:30,filter:0,follow:0,sleep:0,mycall:'SP0CWN',myname:'JACEK',myqth:'KRAKOW',myrig:'FT891',myant:'DIPOLE',power:10,sendwpm:15,manners:0,sendwith:0,hint:1,showtext:0,ckind:1,side:0,shift:0,apf:0,nb:0,weather:0,realwx:0};
+window.slist=[{id:'asset:a.txt',title:'Hail Mary Net',added:false,total:600,episodes:[{t:'WAKING UP',first:0},{t:'THE BLIP',first:100},{t:'ROCKY',first:300}]},{id:'file:mine.txt',title:'My Book',added:true,total:50,episodes:[{t:'',first:0}]}];window.sline=250;window.sCalls=[];window.fs=[];window.st={wpm:20,eff:12,pitch:600,volume:80,mode:0,abbr:1,band:1,activity:1,bed:1,bedDb:-24,width:1,agc:1,span:40,region:0,auto:1,announce:1,age:0,refresh:30,filter:0,follow:0,sleep:0,mycall:'SP0CWN',myname:'JACEK',myqth:'KRAKOW',myrig:'FT891',myant:'DIPOLE',power:10,sendwpm:15,manners:0,sendwith:0,hint:1,showtext:0,ckind:1,side:0,shift:0,apf:0,nb:0,weather:0,realwx:0,kmode:0,kswap:0,kvib:1};window.pst={running:true,heard:'',sent:'',key:false,ms:8};
 window.Android={state:()=>JSON.stringify(fake),settings:()=>JSON.stringify(st),feeds:()=>JSON.stringify(fs),
 recent:()=>JSON.stringify([{id:'5',title:'<b>Not markup</b>',source:'HN',heard:false}]),
 set:(k,v)=>{calls.push(['set',k,v]);st[k]=v;if(k==='wpm'&&st.eff>v)st.eff=v;},command:c=>calls.push([c]),playStory:i=>calls.push(['story',i]),
@@ -17,7 +17,7 @@ liveState:()=>JSON.stringify(window.live||{on:false,canAnswer:true,canCall:true,
 callCq:()=>{calls.push(['cq']);return 'Another station is on this frequency. Tune to a clear one.';},sendText:t=>{calls.push(['send',t]);return '';},net:()=>calls.push(['net']),endContact:()=>{calls.push(['end']);window.live={on:false,canAnswer:true,canCall:true,tx:7015,summary:'Contact with DL1ABC. Thank you for the contact.'};},setText:(k,v)=>{calls.push(['text',k,v]);if(k==='mycall'&&!/^[A-Z0-9]{1,3}[0-9][A-Z0-9]{0,3}[A-Z]$/.test(v.toUpperCase()))return 'That is not a callsign. A call looks like SP9ABC.';st[k]=v.toUpperCase();return '';},
 log:()=>JSON.stringify([{id:'2',at:1700000000000,call:'DL1XYZ',name:'HANS',qth:'BERLIN',sent:'579',rcvd:'599',khz:7012.3,complete:true,overs:6},{id:'1',at:1699990000000,call:'OH2BH',name:'',qth:'',sent:'',rcvd:'',khz:7031,complete:false,overs:2}]),logSummary:()=>JSON.stringify({contacts:2,countries:2}),
 band:()=>JSON.stringify({story:{on:true,khz:7010,title:'Hail Mary Net',ep:2,eps:3,epTitle:'THE BLIP',line:window.sline,total:600,call:'RKY',now:'Rocky, Eridian engineer',sending:true,waiting:false},on:true,dial:window.dialV||7020,rit:window.ritV||0,passLo:-200,passHi:200,low:7000,high:7040,news:7020,contest:'CQ WW CW',sky:'Thunderstorms in the distance: crackling static.',act:[{k:7012.3,l:.8,on:true},{k:7031.1,l:.3,on:false}]}),
-panel:()=>JSON.stringify({s:0.3,n:1,w:[[7012.3,.8,1],[7031.1,.3,0]]}),setRit:v=>{window.ritV=v;calls.push(['rit',v]);},tick:()=>calls.push(['tick']),bandCopy:()=>'DL1ABC: CQ CQ',setDial:v=>{window.dialV=v;calls.push(['dial',v]);},nextSignal:d=>{calls.push(['next',d]);return 7012.3;},stories:()=>JSON.stringify(slist),chooseStory:i=>{calls.push(['chooseStory',i]);st.story=i;return '';},pickStory:()=>{calls.push(['pick']);st.story='file:mine.txt';setTimeout(()=>window.onStoryPicked({id:'file:mine.txt',title:'My Book'}),10);},removeStory:i=>{calls.push(['rmStory',i]);slist.pop();st.story='';return '';},storyFrom:l=>{calls.push(['storyFrom',l]);window.sline=l;},abbrevs:()=>JSON.stringify([{a:'ES',m:'and',l:1},{a:'CQ',m:'calling any station',l:0}])};
+panel:()=>JSON.stringify({s:0.3,n:1,t:[window.txK||7015,window.txD||0],w:[[7012.3,.8,1],[7031.1,.3,0]]}),paddleOn:o=>calls.push(['padOn',o]),paddle:(l,d)=>calls.push(['pad',l,d]),paddleState:()=>JSON.stringify(window.pst),setRit:v=>{window.ritV=v;calls.push(['rit',v]);},tick:()=>calls.push(['tick']),bandCopy:()=>'DL1ABC: CQ CQ',setDial:v=>{window.dialV=v;calls.push(['dial',v]);},nextSignal:d=>{calls.push(['next',d]);return 7012.3;},stories:()=>JSON.stringify(slist),chooseStory:i=>{calls.push(['chooseStory',i]);st.story=i;return '';},pickStory:()=>{calls.push(['pick']);st.story='file:mine.txt';setTimeout(()=>window.onStoryPicked({id:'file:mine.txt',title:'My Book'}),10);},removeStory:i=>{calls.push(['rmStory',i]);slist.pop();st.story='';return '';},storyFrom:l=>{calls.push(['storyFrom',l]);window.sline=l;},abbrevs:()=>JSON.stringify([{a:'ES',m:'and',l:1},{a:'CQ',m:'calling any station',l:0}])};
 """
 page_url = pathlib.Path('app/assets/index.html').resolve().as_uri()
 with sync_playwright() as p:
@@ -56,10 +56,14 @@ with sync_playwright() as p:
     g.evaluate("window.dialV=7010"); g.wait_for_timeout(700); assert g.is_visible('#sline') and not g.is_visible('#spos'), 'panel stays closed when tuning back'
     g.evaluate("window.dialV=7020"); g.wait_for_timeout(700)
     g.click('#dnext'); assert calls()[-1] == ['next',1]
+    assert g.is_visible('#cans') and not g.is_visible('#ccq'), 'one button: Answer when a CQ is in the filter'
+    assert g.is_visible('#cnudge') and 'Demo call SP0CWN' in g.inner_text('#cnudge')
     g.click('#cans'); g.wait_for_timeout(100); assert calls()[-1] == ['answer']
     g.wait_for_timeout(700); assert g.is_visible('#clive') and 'DL1ABC' in g.inner_text('#ccall')
     assert 'DL1ABC: CQ CQ' in g.inner_text('#ctrans') and 'R GM' not in g.inner_text('#ctrans')
     assert g.is_visible('#cnet')  # the partner is 120 Hz off, so Net is offered
+    assert g.evaluate("document.getElementById('cbuild').open"), 'Build my own over is open when typing'
+    assert not g.is_visible('#pad') and not any(c[0] == 'padOn' and c[1] for c in calls()), 'no paddle when typing'
     assert 'UR RST 579 579' in g.inner_text('#csugt'); g.click('#cuse'); assert 'UR RST 579 579' in g.input_value('#ctext')
     g.click('#clive [data-f=call]'); assert g.input_value('#ctext') == 'DL1ABC DE SP0CWN SP0CWN K'
     for f in ['rst','name','qth']: g.click('#clive [data-f=%s]' % f)
@@ -76,12 +80,38 @@ with sync_playwright() as p:
     g.click('#cend'); g.wait_for_timeout(700); assert not g.is_visible('#clive') and 'Thank you' in g.inner_text('#csum')
     g.evaluate("window.live={on:false,canAnswer:false,canCall:false,tx:7015,summary:''}"); g.wait_for_timeout(700); assert g.is_disabled('#cans') and g.is_disabled('#ccq')
     g.evaluate("window.live={on:false,canAnswer:false,canCall:true,tx:7015,summary:''}"); g.wait_for_timeout(700)
+    assert g.is_visible('#ccq') and not g.is_visible('#cans')
     g.click('#ccq'); assert calls()[-1] == ['cq'] and 'clear one' in g.inner_text('#cerr')
+    # The paddle: in a contact with Send with Paddle, the pads appear, the keyer is switched on, the builder folds away.
+    g.click('#cans') if g.is_visible('#cans') else None
+    g.evaluate("S.sendwith=2;window.live={on:true,call:'DL1ABC',stage:1,done:false,sending:false,khz:7015,tx:7015,hint:'',suggest:'DL1ABC DE SP0CWN K',lines:['DL1ABC: CQ CQ DE DL1ABC K'],partial:'',canAnswer:false,canCall:false}"); g.wait_for_timeout(700)
+    assert g.is_visible('#pad') and ['padOn', True] in calls(), calls()[-5:]
+    assert not g.evaluate("document.getElementById('cbuild').open"), 'the builder is folded with the paddle'
+    assert not g.is_visible('#cnet'), 'on frequency: no Net'
+    box = g.locator('#pdl').bounding_box(); boxr = g.locator('#pdr').bounding_box()
+    assert box['height'] >= 100 and boxr['x'] > box['x'] + box['width'] - 1, (box, boxr)
+    g.dispatch_event('#pdl', 'pointerdown', {'pointerId': 1}); assert calls()[-1] == ['pad', True, True] and 'on' in g.get_attribute('#pdl', 'class')
+    g.dispatch_event('#pdr', 'pointerdown', {'pointerId': 2}); assert calls()[-1] == ['pad', False, True]
+    g.dispatch_event('#pdl', 'pointerup', {'pointerId': 1}); assert calls()[-1] == ['pad', True, False] and 'on' not in g.get_attribute('#pdl', 'class')
+    g.dispatch_event('#pdr', 'pointerup', {'pointerId': 2}); assert calls()[-1] == ['pad', False, False]
+    g.dispatch_event('#pdr', 'pointerup', {'pointerId': 2}); assert calls()[-1] == ['pad', False, False] and sum(1 for c in calls() if c[0] == 'pad') == 4, 'a second up is ignored'
+    g.evaluate("pst.heard='CQ DE SP'"); g.wait_for_timeout(700); assert 'You sent: CQ DE SP' in g.inner_text('#psent')
+    g.evaluate("pst.running=false"); g.wait_for_timeout(700); assert 'could not start' in g.inner_text('#psent'); g.evaluate("pst.running=true")
+    # Your own signal on the waterfall: a green trace at the transmit frequency.
+    g.evaluate("fake.status='playing';window.txK=7015;window.txD=1"); g.wait_for_timeout(400)
+    px = g.evaluate("(()=>{const c=document.getElementById('wf'),d=c.getContext('2d').getImageData(Math.round(c.width*15/40),0,1,1).data;return [d[0],d[1],d[2]]})()")
+    assert px[1] > 180 and px[1] > px[0] + 40 and px[1] > px[2] + 20, px
+    g.evaluate("window.txD=0;fake.status='stopped'")
+    g.evaluate("S.kswap=1;padLabels()"); assert g.inner_text('#pdl small').lower() == 'dah'; g.evaluate("S.kswap=0;padLabels()")
+    g.click('nav button[data-t=log]'); g.wait_for_timeout(700); assert ['padOn', False] in calls(), 'leaving the Band tab switches the paddle off'
+    g.click('nav button[data-t=band]'); g.wait_for_timeout(700)
+    g.evaluate("window.live={on:false,canAnswer:false,canCall:true,tx:7015,summary:''};S.sendwith=0"); g.wait_for_timeout(700)
     g.evaluate("S.sendwith=1"); g.wait_for_timeout(700)
     assert g.is_visible('#keybox') and 'You sent: CQ DE' in g.inner_text('#ksent') and g.locator('.klight.on').count() == 1
     g.evaluate("fake.status='playing'"); g.click('#ksetup'); assert 'Hold your key' in g.inner_text('#kstep')
     g.wait_for_timeout(2600)
     assert '812 Hz' in g.inner_text('#kres') and 'headphones' in g.inner_text('#kres')
+    assert g.is_visible('#kfist'), 'More is open'
     g.click('#kfist'); g.click('#kgo'); g.click('#kgo'); assert '2.4 dots' in g.inner_text('#kres')
     g.click('#kwarm'); g.evaluate("mst.warming=true;mst.warm='CQ CQ DE SP0CWN SP0CWN K'"); g.wait_for_timeout(700); assert '100%' in g.inner_text('#kres')
     g.click('#kgo'); g.fill('#kmeant','cq de sp0cwn'); g.click('#kwrong'); assert calls()[-1][0] == 'wrong'
@@ -106,6 +136,11 @@ with sync_playwright() as p:
     g.click('.seg[data-k=power] button[data-v="50"]'); assert calls()[-1] == ['set','power',50]
     g.click('.seg[data-k=manners] button[data-v="2"]'); assert calls()[-1] == ['set','manners',2]
     g.click('.seg[data-k=sendwith] button[data-v="1"]'); assert calls()[-1] == ['set','sendwith',1]
+    assert not g.is_visible('#kpset')
+    g.click('.seg[data-k=sendwith] button[data-v="2"]'); assert calls()[-1] == ['set','sendwith',2] and g.is_visible('#kpset')
+    g.click('.seg[data-k=kmode] button[data-v="1"]'); assert calls()[-1] == ['set','kmode',1]
+    g.click('.seg[data-k=kswap] button[data-v="1"]'); assert calls()[-1] == ['set','kswap',1]
+    g.click('.seg[data-k=kvib] button[data-v="0"]'); assert calls()[-1] == ['set','kvib',0]
     g.evaluate("(()=>{const e=document.getElementById('sendwpm');e.value=22;e.dispatchEvent(new Event('input'));e.dispatchEvent(new Event('change'))})()"); assert calls()[-1] == ['set','sendwpm',22]
     g.click('.seg[data-k=bed] button[data-v="2"]'); assert calls()[-1] == ['set','bed',2]
     g.click('.seg[data-k=sleep] button[data-v="30"]'); assert calls()[-1] == ['set','sleep',30]

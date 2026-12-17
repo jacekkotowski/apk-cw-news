@@ -30,7 +30,8 @@ final class Engine {
     /** 0 for CW (listening on the upper side of a signal), 1 for CW-R (the lower side). */
     volatile int side;
     private volatile Band band;
-    private volatile boolean txKey;
+    private volatile boolean txKey, txSeen;
+    private int txOn, txAll;
     private volatile Keying sendKeying;
     private Keying sidetone;
     private int sideRun, sidePos, duckHold;
@@ -69,11 +70,13 @@ final class Engine {
     void setBedInstance(Bed b) { bed = b; bedType = wantBed = -1; }
     int bed() { return wantBed; }
     /** The user's key goes down or up (a real key, or the microphone hearing one). No sidetone: the buzzer is the sidetone. */
-    void key(boolean down) { txKey = down; }
+    void key(boolean down) { txKey = down; if (down) txSeen = true; }
     /** Plays typed text as a sidetone at the CW pitch, and ducks the receiver while it goes. */
     void send(Keying k) { sendKeying = k; }
     /** Whether the receiver is being ducked for the user's own transmission. */
     boolean transmitting() { return txKey || sidetone != null || duckHold > 0; }
+    /** For the waterfall: the share of the time the user's own key was down since the last call (typed, paddle or a real key). */
+    double takeTxDuty() { double d = txAll == 0 ? 0 : txOn / (double) txAll; txOn = txAll = 0; return d; }
 
     /** While false, the mix fades to silence. */
     void setAudible(boolean a) { audible = a; }
@@ -200,6 +203,8 @@ final class Engine {
         Keying nk = sendKeying;
         if (nk != null) { sendKeying = null; sidetone = nk; sideRun = 0; sidePos = 0; }
         double duckStep = (1 - DUCK_GAIN) / (DUCK_RAMP_S * rate), sideStep = 2 * Math.PI * toneHz / rate;
+        // A key-down that came and went between two blocks still counts for this block (a fast dit from the paddle).
+        boolean latch = txSeen; txSeen = false;
         for (int i = 0; i < frames; i++) {
             double l = sig[2 * i], r = sig[2 * i + 1];
             if (bedOn) {
@@ -211,7 +216,7 @@ final class Engine {
                 r += a * br;
             }
             // The user's own transmission: duck what was received, then add the sidetone for typed text.
-            boolean down = txKey;
+            boolean down = txKey || latch;
             double st = 0;
             if (sidetone != null) {
                 int run = sidetone.runs[sideRun];
@@ -227,6 +232,8 @@ final class Engine {
             sidePhase += sideStep;
             if (sidePhase > 2 * Math.PI) sidePhase -= 2 * Math.PI;
             if (down) duckHold = (int) (DUCK_HOLD_S * rate); else if (duckHold > 0) duckHold--;
+            if (down) txOn++;
+            txAll++;
             double want = down || duckHold > 0 ? DUCK_GAIN : 1;
             duck = want < duck ? Math.max(want, duck - duckStep) : Math.min(want, duck + duckStep);
             out[2 * i] = (float) Dsp.softLimit((l * duck + st) * scale);

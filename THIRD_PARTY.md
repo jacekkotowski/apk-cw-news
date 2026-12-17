@@ -10,6 +10,8 @@ The app has no third-party libraries. It uses only the Android framework.
 | [Morse Runner](https://github.com/VE3NEA/MorseRunner) by Alex Shovkoplyas VE3NEA | MPL-2.0 | The idea of Rayleigh fading and static only. No code was read or copied.
 | [WebMorseRunner](https://github.com/fritzsche/WebMorseRunner) by Fritz Schmid | Unlicense | The receiver model of the Band background: noise and static pass together through a narrow filter at the CW pitch, then an AGC. Code reviewed and rewritten in Java. |
 | [Dust](https://github.com/mashu/dust) by mashu | GPL-3.0 | Compared only, for 2.12.1: its band noise was read to see what ours lacked. No code was copied or translated. `Lightning.java` is written from published lightning measurements (return strokes per flash, their spacing, the train of in-cloud discharges, crash levels), which are facts, not code. |
+| [Keyers: Iambic and Ultimatic](https://morsecode.world/iambic.html) (morsecode.world) | Article | The rules of Iambic A and B (dot and dash memory, the extra element of B), for `Paddle` and its tests. Written from the description. |
+| [MorseTraining](https://github.com/lquesada/MorseTraining) by Luis Quesada Torres | Source-available, non-commercial | The idea from its README of a keyer driven by the audio loop, so element lengths are sample-exact. No code was read or copied. |
 | CW abbreviation lists (CWops, amateurradio.com, giangrandi.org) | n/a | Which abbreviations are common. The table in `Abbrev.java` is our own. | |
 
 ## cwtool licence notice

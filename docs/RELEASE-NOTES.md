@@ -1,6 +1,6 @@
 # CW News {{VERSION}}
 
-An Android app that turns the news into Morse code, and a practice band where you can make Morse contacts with made-up stations, by typing, by tapping buttons, or with your own key and buzzer.
+An Android app that turns the news into Morse code, and a practice band where you can make Morse contacts with made-up stations, by typing, by tapping buttons, with paddles on the screen, or with your own key and buzzer.
 
 ## Install
 
@@ -17,10 +17,15 @@ An Android app that turns the news into Morse code, and a practice band where yo
 **The practice band**
 1. Settings > *Your station*: enter your callsign (a made-up one works), name and QTH. Settings > *Band*: choose your region.
 2. Band tab: tap *Play*. Turn the knob, tap the waterfall, or use the *Signal* buttons to find a station. The button under the left Signal button switches the filter between Wide and Narrow. The text window under the knob shows what the station you are tuned to sends, to check what you copied by ear (Settings > Show their text turns it off).
-3. When a station calls CQ, tap **Answer**. Or find a clear spot and tap **Call CQ**.
-4. Build your over with the coloured buttons: **Tell** (RST, Name, QTH, Weather and temperature, Rig, Ant), **Ask** (Name?, QTH?, Weather?, Rig?) and **Say** (Call, R, AGN?, QRS, 73), then **Send**. Or tap **Send this** to send the suggested text. **Net** puts the dial on the other station. **End contact** logs it in the Log tab.
+3. When a station calls CQ, tap **Answer the CQ**. On a clear spot the same button says **Call CQ**.
+4. Tap **Send this** to send the suggested text, or key it on the paddles (see below). To build your own over, open *Build my own over* and use the coloured buttons: **Tell** (RST, Name, QTH, Weather and temperature, Rig, Ant), **Ask** (Name?, QTH?, Weather?, Rig?) and **Say** (Call, R, AGN?, QRS, 73), then **Send**. **Net** puts the dial on the other station. **End** logs the contact in the Log tab.
 
 The other station is patient. It asks again kindly, slows down when you ask, and never fails you. A contact needs only both callsigns and one report.
+
+**With the paddles on the screen**
+1. Settings > *Your station* > *Send with* > **Paddle** (already chosen on a new install).
+2. Answer a CQ. Two paddles appear: dits on the left, dahs on the right. Key the suggested text and end with K or KN.
+3. Settings > *Paddle keyer*: Iambic B or A, dits on the left or right, vibration on or off. *Sending speed* sets the keyer's speed.
 
 **With your own key and buzzer**
 1. Settings > *Your station* > *Send with* > **My key (microphone)**. Allow the microphone when asked. The sound is analysed on the phone while the Band tab is on screen and is never stored or sent.
@@ -32,13 +37,16 @@ The other station is patient. It asks again kindly, slows down when you ask, and
 2. Band tab: tune to 7010 kHz. The stations talk to each other, each at its own pitch. The story waits while you are tuned away and resumes where you stopped.
 3. Tap the *Story:* line to pick an episode, move along the story, or hear the last over again. How the files work, and a prompt for making new nets: docs/STORIES.md.
 
-## New in {{VERSION}}: the static
+## New in {{VERSION}}: an iambic paddle on the screen
 
-- **Crashes are lightning now.** In summer static and in a storm nearby you hear separate flashes: a sharp first stroke, a few weaker strokes about 60 ms apart, and a rattle that lasts a third of a second. About half of the flashes are the soft cloud-to-cloud kind, with a rattle but no strokes. A storm nearby is much louder than before.
-- **Distant thunderstorms crackle** instead of ticking: each tick is a small cluster of pops, quiet in calm weather and sharp in a storm. A storm nearby has twice as many (80 a second).
-- **The noise no longer pumps in the gaps between letters.** At a slow effective speed, the hiss used to swell back in every letter gap. The AGC now holds its gain a little longer than the letter gap, so it only recovers in the longer gaps between words.
-- **A very quiet hiss across the whole audio range**, also where the filter cuts everything, so the Narrow filter no longer sounds like a dead line.
-- Not tried by ear on a phone yet: how loud a storm nearby feels with the Narrow filter, and how the flashes sound on headphones.
+- **Key your contacts with two paddles on the screen.** Settings > *Your station* > *Send with* > **Paddle**. In a contact two large paddles appear on the Band tab: dits on the left, dahs on the right. Hold one for a row of dits or dahs, squeeze both to alternate.
+- **Iambic B or A.** B (the default) adds one more element, the opposite of the last, when you let go of a squeeze; A does not. Both remember a tap of the other paddle during an element, so a dit tapped during a dah follows it. You can put the dits on the right, and switch off the short vibration on each element.
+- **Exact timing.** The keyer runs inside the sound output, so every dit and dah is exactly as long as your speed says (Settings > *Sending speed*). The phone's touch and sound delay only shift the start. The paddle has its own small low-latency sound output for the sidetone, and the band is muted while you send.
+- **The partner reads what you key.** The line *You sent* fills in as you key. End your over with K, KN, BK or SK and a short pause, as on the air.
+- **Your signal on the waterfall.** While you send (paddle, typing or your own key), a green trace shows your signal at your frequency. The partner's trace appears beside it when it answers.
+- **A tidier contact card.** The suggested text comes first, with *Send this*. The Tell / Ask / Say buttons and the typing line fold into *Build my own over*: open when you type, closed with the paddle, and it remembers how you leave it. *End* and *Net* sit next to the callsign. *Answer* and *Call CQ* are one button that says what you can do. A contest weekend is a small tag on the waterfall. *Learn my fist* and *Warm up* moved under *More*.
+- **New installs send with the paddle.** If you update from an older version, your choice stays as it was (typing unless you changed it).
+- Not tried on a phone yet: how the paddle feels, the delay from touch to sound, the vibration, and whether the pads are big enough. Please report how it goes.
 
 ## Good to know
 

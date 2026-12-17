@@ -4,7 +4,9 @@ What is built, what comes next, and how each step will be designed and checked. 
 
 ## Start here (next session)
 
-**Next, proposed on 2026-12-17: `docs/PLAN-FUTURE.md`.** The owner's order is the paddle first (F1: paddle and straight key on the screen, your own signal on the waterfall, and the contact card folded so the paddle fits), then the rest of the declutter (F2), then the weather station at 7000 kHz with today's real weather (F3). Nothing in it is built yet.
+**State on 2026-12-17: version 2.13.0 is on `main`.** The iambic paddle on the screen (F1 in `docs/PLAN-FUTURE.md`): `Paddle` (Iambic B and A), its own low-latency sidetone output in `MainActivity`, the over read by `KeyDecoder`, your own signal on the waterfall in green, and the folded contact card. New installs send with the paddle; older installs keep their choice. Tested: `tests/run.sh` (the keyer rules, exact element lengths, text keyed at 15 to 30 WPM reads back in both modes, a click-free sidetone), `tests/ui.py`, and the Android sources compiled against the API 36 framework classes; the APK was built by GitHub Actions. **Not tested on a phone:** how the paddle feels, the touch-to-sound delay, the vibration, the size of the pads, and whether the band's mute (which comes through the band's 150 ms buffer) lets the start of the first element through. **Next:** the owner's phone test of the paddle; then F3, the weather station at 7000 kHz with today's real weather (approved: off by default), then F2 (approved: four tabs).
+
+**Proposed on 2026-12-17: `docs/PLAN-FUTURE.md`** (F1 to F11, in the owner's order).
 
 **State on 2026-11-27: version 2.12.1 is on the branch `claude/loving-feynman-07o32d`, not yet on `main`.** Band noise reworked (plan: `docs/PLAN-NOISE.md`): lightning flashes and crackle (`Lightning`), an AGC hang (slow AGC only) set from the letter gap, and a faint audio-stage floor. **Not tested on a phone:** how it sounds, above all how loud a storm nearby is with the fast AGC and the Narrow filter.
 
@@ -80,9 +82,9 @@ None of these blocks P1 to P5.
 4. **Headphones.** With the phone's speaker, the microphone may hear the band and mistake it for your key. The set-up screen checks this; headphones are the sure fix.
 5. **Real space weather (P5).** It makes one small request to NOAA when feeds refresh. Off unless you turn it on.
 6. **Filter controls (P3).** Four new controls is a lot for one screen. Say if you want fewer.
-7. **Weather station at 7000 kHz (F3).** One request an hour to open-meteo.com with your place rounded to about 10 km (or the town name once, to look it up). Proposed: off by default, with made-up weather when off.
-8. **Four tabs (F2).** Feeds would move into the Listen tab as a fold. Say if you want to keep a Feeds tab.
-9. **Default way of sending (F1).** Proposed: Paddle on the screen for a new install. Your own settings stay as they are.
+7. **Weather station at 7000 kHz (F3). Agreed on 2026-12-17:** an old-time weather station with today's real weather. One request an hour to open-meteo.com with your place rounded to about 10 km (or the town name once, to look it up). Off by default, with made-up weather when off.
+8. **Four tabs (F2). Agreed on 2026-12-17:** Feeds moves into the Listen tab as a fold.
+9. **Default way of sending (F1). Agreed and built in 2.13.0:** Paddle on the screen for a new install; an older install keeps its choice.
 
 ## Later
 

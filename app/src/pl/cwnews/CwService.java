@@ -46,6 +46,8 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
     /** For the front panel: the receiver's meter, and how much of the time the bulletin was keyed since last read. */
     static volatile double meter;
     static final java.util.concurrent.atomic.AtomicInteger newsOn = new java.util.concurrent.atomic.AtomicInteger(), newsAll = new java.util.concurrent.atomic.AtomicInteger();
+    /** The same for the user's own key, for the trace of your signal on the waterfall. */
+    static final java.util.concurrent.atomic.AtomicInteger txOn = new java.util.concurrent.atomic.AtomicInteger(), txAll = new java.util.concurrent.atomic.AtomicInteger();
     /** When the user last turned the knob or moved RIT, and whether the receiver follows the strongest station (the "follow" setting). */
     static volatile long lastUserTune;
     static volatile int follow;
@@ -415,6 +417,7 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
                 engine.render(buf, BLOCK);
                 meter = engine.meter();
                 newsAll.addAndGet(BLOCK); newsOn.addAndGet((int) Math.round(engine.takeNewsDuty() * BLOCK));
+                txAll.addAndGet(BLOCK); txOn.addAndGet((int) Math.round(engine.takeTxDuty() * BLOCK));
                 int off = 0;
                 while (off < buf.length && alive) {
                     int n = track.write(buf, off, buf.length - off, AudioTrack.WRITE_BLOCKING);
