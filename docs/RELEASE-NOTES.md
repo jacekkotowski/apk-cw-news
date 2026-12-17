@@ -32,12 +32,23 @@ The other station is patient. It asks again kindly, slows down when you ask, and
 2. Band tab > **Set up my key**: it takes about eight seconds (hold the key, stay quiet, let the band play). Repeat it whenever the noise changes, for example when a generator starts.
 3. Key the suggested text. The line *You sent* shows what the phone read; if it is wrong, type what you meant and tap *That's not what I sent*.
 
+**The weather station**
+1. Band tab: tune to 7000 kHz (the Signal buttons stop there). A bulletin, then a minute of quiet.
+2. For real weather: Settings > *Weather station, 7000 kHz* > **Real**, type your town, tap **Find**.
+
 **Stories**
 1. Settings > *Story station, 7010 kHz*: choose one of the five nets, or **Add a .txt file** of your own.
 2. Band tab: tune to 7010 kHz. The stations talk to each other, each at its own pitch. The story waits while you are tuned away and resumes where you stopped.
 3. Tap the *Story:* line to pick an episode, move along the story, or hear the last over again. How the files work, and a prompt for making new nets: docs/STORIES.md.
 
-## New in {{VERSION}}: an iambic paddle on the screen
+## New in {{VERSION}}: the weather station at 7000 kHz
+
+- **An old-time weather broadcast.** Tune to 7000 kHz, the bottom of the band, and QWX sends a weather bulletin the way the old marine and aviation stations did: VVV, CQ, the place and time, BAR with its trend, WIND in Beaufort, VIS, SKY, the weather, TEMP, tomorrow's forecast and AR. A tape machine keys it at an exact 18 WPM with a faint hum on the note. After each bulletin it is quiet for a minute, then it starts again.
+- **Made-up or real weather.** By default the weather is made up, new each hour, from the season, the time of day and where you are; a storm on the band is a thunderstorm in the bulletin. In Settings > *Weather station, 7000 kHz* choose **Real**, type a town and tap **Find** (or type a position such as 52.2, 21.0), and the bulletin carries today's real weather for that place.
+- **What leaves the phone.** With real weather on, the app asks open-meteo.com for the weather once an hour and sends only the place, rounded to about 10 km. *Find* sends the town name once. Nothing else is sent, and nothing at all with real weather off (the default). Weather data by Open-Meteo.com, CC BY 4.0. QWX is a made-up call: no real station has a Q call.
+- Not tried on a phone yet: the fetch from Open-Meteo, the town lookup, and how the station sounds. The bulletin text was tested on a PC with real Open-Meteo answers for Berlin and Krakow.
+
+## Earlier, in 2.13.0: an iambic paddle on the screen
 
 - **Key your contacts with two paddles on the screen.** Settings > *Your station* > *Send with* > **Paddle**. In a contact two large paddles appear on the Band tab: dits on the left, dahs on the right. Hold one for a row of dits or dahs, squeeze both to alternate.
 - **Iambic B or A.** B (the default) adds one more element, the opposite of the last, when you let go of a squeeze; A does not. Both remember a tap of the other paddle during an element, so a dit tapped during a dah follows it. You can put the dits on the right, and switch off the short vibration on each element.

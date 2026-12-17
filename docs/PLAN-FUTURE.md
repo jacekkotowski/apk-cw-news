@@ -1,6 +1,6 @@
 # The future: what a telegraphy fan would add
 
-Proposed on 2026-12-17, after 2.12.1. **F1 (the iambic paddle) is built in 2.13.0**; see its status below. The owner agreed to the three decisions (weather station off by default, four tabs, paddle as the default for new installs) and to F3, the old-time weather station with today's real weather, which comes next after the phone test of the paddle. The owner set the order: **the paddle first**. The owner also asked for three things: your own signal on the waterfall, a weather station at 7000 kHz with today's real weather, and a further declutter by folding. Each package below says what it reuses from projects that already solved the problem, and what their licence allows.
+Proposed on 2026-12-17, after 2.12.1. **F1 (the iambic paddle) is built in 2.13.0 and F3 (the weather station) in 2.14.0**; see its status below. The owner agreed to the three decisions (weather station off by default, four tabs, paddle as the default for new installs) and to F3, the old-time weather station with today's real weather, which comes next after the phone test of the paddle. The owner set the order: **the paddle first**. The owner also asked for three things: your own signal on the waterfall, a weather station at 7000 kHz with today's real weather, and a further declutter by folding. Each package below says what it reuses from projects that already solved the problem, and what their licence allows.
 
 ## Order
 
@@ -94,6 +94,8 @@ Result: in a contact, the waterfall, knob, text window, suggestion and either th
 Tests: `tests/ui.py` opens each fold and checks the summary text. This changes ids that the existing test clicks, so update it in the same commit. **On the phone:** whether the summaries are readable and the accordion is not annoying.
 
 ## F3. The weather station at 7000 kHz (easter egg)
+
+**Status: built in 2.14.0** as described below, with these choices: the call is QWX; Find takes a town (looked up once) or a typed position; a real report older than 12 hours is not sent (made-up weather instead); with real weather on, the fetch runs at most once every 55 minutes and retries a failure after 10. Not tested against the live service or on a phone.
 
 An old-time weather broadcast at the very bottom edge of the dial, where no ham would sit. You find it by tuning down past the story.
 

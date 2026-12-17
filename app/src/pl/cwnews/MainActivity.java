@@ -430,7 +430,8 @@ public class MainActivity extends Activity {
                 + ",\"sky\":\"" + (b == null ? "" : b.sky()) + "\""
                 + ",\"contest\":\"" + (b == null || b.contest() == null ? "" : b.contest()) + "\""
                 + ",\"act\":" + (b == null ? "[]" : b.activityJson())
-                + ",\"story\":" + (b == null ? "{\"on\":false}" : b.storyJson()) + "}";
+                + ",\"story\":" + (b == null ? "{\"on\":false}" : b.storyJson())
+                + ",\"wx\":" + (b == null ? "{\"on\":false}" : b.wxJson()) + "}";
         }
         /** The regions the listener can be in, as a JSON list of names; the region setting is an index into it. */
         @JavascriptInterface public String regions() { return new org.json.JSONArray(java.util.Arrays.asList(Prop.REGION_NAME)).toString(); }
@@ -484,6 +485,7 @@ public class MainActivity extends Activity {
                 o.put("power", prefs.getInt("power", d.power)); o.put("sendwpm", prefs.getInt("sendwpm", d.sendWpm)); o.put("manners", prefs.getInt("manners", d.manners)); o.put("sendwith", prefs.getInt("sendwith", d.sendWith));
                 o.put("kmode", prefs.getInt("kmode", Paddle.IAMBIC_B)); o.put("kswap", prefs.getInt("kswap", 0)); o.put("kvib", prefs.getInt("kvib", 1));
                 o.put("story", prefs.getString("story", ""));
+                o.put("wxreal", prefs.getInt("wxreal", 0)); o.put("wxplace", WxFetch.hasPlace(prefs) ? prefs.getString("wxshown", prefs.getString("wxplace", "")) : ""); o.put("wxstatus", WxFetch.status(prefs));
                 o.put("hint", prefs.getInt("hint", 1)); o.put("showtext", prefs.getInt("showtext", 0)); o.put("ckind", prefs.getInt("ckind", Partner.STANDARD));
                 return o.toString();
             } catch (Exception e) { return "{}"; }
@@ -496,9 +498,40 @@ public class MainActivity extends Activity {
             if (key.equals("sleep")) e.putLong("sleepAt", value > 0 ? System.currentTimeMillis() + value * 60000L : 0);
             e.commit();
             if (key.equals("refresh")) RefreshJob.schedule(MainActivity.this, value);
+            if (key.equals("wxreal") && value == 1) wxFetchNow();
             if (keyer != null && keyer.running()) keyer.apply();
             if (!CwService.status.equals(CwService.STOPPED)) service(CwService.APPLY, -1);
         }
+        // ---- the weather station ----
+
+        /**
+         * Finds the place for the weather station: a typed position such as "52.2, 21.0" as it is, or a town name
+         * looked up once at Open-Meteo. The answer comes to the page as onWxFound({place, status} or {error}).
+         */
+        @JavascriptInterface public void wxFind(String text) {
+            String q = text == null ? "" : text.trim();
+            if (q.isEmpty()) { wxFound("{\"error\":\"Type a town, or a position such as 52.2, 21.0\"}"); return; }
+            new Thread(() -> {
+                try {
+                    WxStation.Place pl = WxFetch.find(q);
+                    if (pl == null) { wxFound("{\"error\":" + JSONObject.quote("No place called " + q + " was found.") + "}"); return; }
+                    String shown = pl.country.isEmpty() ? pl.name : pl.name + ", " + pl.country;
+                    prefs.edit().putFloat("wxlat", (float) pl.lat).putFloat("wxlon", (float) pl.lon).putString("wxplace", pl.name).putString("wxshown", shown)
+                        .remove("wxjson").putLong("wxat", 0).putLong("wxtry", 0).putString("wxerr", "").commit();
+                    if (!CwService.status.equals(CwService.STOPPED)) service(CwService.APPLY, -1);
+                    wxFound("{\"place\":" + JSONObject.quote(shown) + ",\"status\":" + JSONObject.quote(WxFetch.status(prefs)) + "}");
+                    if (WxFetch.weather(prefs, true)) wxApplied();
+                    else wxFound("{\"status\":" + JSONObject.quote(WxFetch.status(prefs)) + "}");
+                } catch (java.io.IOException e) {
+                    wxFound("{\"error\":" + JSONObject.quote("The place lookup failed: " + e.getMessage()) + "}");
+                } catch (RuntimeException e) {
+                    wxFound("{\"error\":" + JSONObject.quote("The place lookup failed: " + e) + "}");
+                }
+            }, "wx-find").start();
+        }
+        /** What the weather station sends now, for Settings. */
+        @JavascriptInterface public String wxStatus() { return WxFetch.status(prefs); }
+
         /** Stores one text of "Your station". Returns "" when accepted, otherwise a message for the page and nothing is stored. */
         @JavascriptInterface public String setText(String key, String value) {
             if (!(key.equals("mycall") || key.equals("myname") || key.equals("myqth") || key.equals("myrig") || key.equals("myant"))) return "Unknown setting";
@@ -774,6 +807,22 @@ public class MainActivity extends Activity {
             } catch (org.json.JSONException ignored) { }
             storyPicked(r);
         }, "add-story").start();
+    }
+
+    /** Real weather was just turned on: fetch it now rather than at the next hourly check. */
+    private void wxFetchNow() {
+        new Thread(() -> { if (WxFetch.weather(prefs, true)) wxApplied(); else wxFound("{\"status\":" + JSONObject.quote(WxFetch.status(prefs)) + "}"); }, "wx-fetch").start();
+    }
+
+    /** A new report: onto the band now (it goes out with the next bulletin), and the new status to the page. */
+    private void wxApplied() {
+        Band b = CwService.band;
+        if (b != null) WxFetch.apply(prefs, b, CwService.profile.qth);
+        wxFound("{\"status\":" + JSONObject.quote(WxFetch.status(prefs)) + "}");
+    }
+
+    private void wxFound(String json) {
+        runOnUiThread(() -> web.evaluateJavascript("typeof onWxFound==='function'&&onWxFound(" + json + ")", null));
     }
 
     /** Tells the page how adding a story went. */

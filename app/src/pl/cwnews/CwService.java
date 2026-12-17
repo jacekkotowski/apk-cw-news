@@ -258,6 +258,7 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
             band.setKp(Double.NaN);
             engine.setBand(band);
             applyStory(band);
+            applyWx();
         }
         if ((timingChanged || textChanged) && engine.hasStory() && storyId != PlaybackQueue.NONE) {
             load(storyId, textChanged ? 0 : engine.word());
@@ -286,6 +287,19 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
     }
 
     /** Tells the band the month and UTC hour, so greetings and weather on it fit the time of day. */
+    /**
+     * The weather station at 7000 kHz: today's report (or made-up weather) on the band, and the hourly fetch when it
+     * is due, on its own thread. The report reaches the band with its next bulletin.
+     */
+    private void applyWx() {
+        Band b = band;
+        Profile pr = profile;
+        if (b == null) return;
+        String qth = pr == null ? "" : pr.qth;
+        WxFetch.apply(prefs, b, qth);
+        if (WxFetch.due(prefs)) new Thread(() -> { if (WxFetch.weather(prefs, false)) WxFetch.apply(prefs, b, qth); }, "weather").start();
+    }
+
     private void setBandClock() {
         Band b = band;
         if (b == null) return;
@@ -429,7 +443,7 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
                 status = now;
                 if (!shown.equals(now)) { shown = now; publish(); }
                 long t = System.currentTimeMillis();
-                if (band != null && t - lastTitles > 300000) { loadTitles(); setBandClock(); }
+                if (band != null && t - lastTitles > 300000) { loadTitles(); setBandClock(); applyWx(); }
                 if (t - lastSave > SAVE_EVERY_S * 1000L) savePosition();
                 if (refreshMin > 0 && t - lastRefresh > refreshMin * 60000L) {
                     lastRefresh = t;

@@ -190,6 +190,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
   <div class="row"><button class="btn" id="sadd">Add a .txt file</button><button class="btn" id="srm" style="display:none">Remove</button></div>
   <div class="msg bad" id="sterr"></div>
   <div class="msg" style="color:var(--dim)">Tune to 7010 kHz. The story waits while you are away. Show their text applies to it.</div>
+  <h2>Weather station, 7000 kHz</h2>
+  <div class="set"><label>Weather</label><div class="seg" data-k="wxreal"><button data-v="0">Made up</button><button data-v="1">Real, from the internet</button></div></div>
+  <div class="set" id="wxset"><label for="wxq">Place: a town, or a position such as 52.2, 21.0</label><div class="txrow"><input type="text" id="wxq" autocomplete="off" maxlength="60" aria-label="Weather station place"><button class="btn" id="wxfind">Find</button></div></div>
+  <div class="msg" id="wxst"></div>
+  <div class="msg bad" id="wxerr"></div>
+  <div class="msg" style="color:var(--dim)">Tune to 7000 kHz for an old-time weather broadcast: a bulletin at 18 WPM, then a minute of silence. QWX is a made-up call; no real station has a Q call. With real weather on, the app asks open-meteo.com for today's weather once an hour and sends only the place, rounded to about 10 km. Find sends the town name once. Weather data by Open-Meteo.com (CC BY 4.0).</div>
   <h2>Sleep</h2>
   <div class="set"><label>Stop playing after</label><div class="seg" data-k="sleep"><button data-v="0">Off</button><button data-v="15">15 min</button><button data-v="30">30 min</button><button data-v="60">60 min</button></div></div>
   <h2>News</h2>
@@ -219,6 +225,7 @@ function paint(){for(const k of ['wpm','eff','pitch','volume','bedDb','sendwpm']
  for(const k of TEXTS)if(document.activeElement!==$(k))$(k).value=S[k]||'';
  document.querySelectorAll('.seg').forEach(g=>g.querySelectorAll('button').forEach(b=>b.classList.toggle('on',+b.dataset.v===S[g.dataset.k])));
  $('bedDb').disabled=S.bed===0;$('kpset').style.display=S.sendwith===2?'':'none';
+ $('wxset').style.display=S.wxreal===1?'':'none';$('wxst').textContent=S.wxstatus||'';if(document.activeElement!==$('wxq'))$('wxq').value=S.wxplace||'';
  const rg=$('region');if(!rg.options.length&&typeof A.regions==='function')JSON.parse(A.regions()).forEach((n,i)=>{const o=el('option','',n);o.value=i;rg.append(o);});
  $('bfilt').textContent=(S.filter||0)===0?'Filter: Wide':'Filter: Narrow';rg.value=S.region||0;$('weather').value=S.weather2==null?2:S.weather2;}
 const TEXTS=['mycall','myname','myqth','myrig','myant'];
@@ -276,7 +283,9 @@ function bandPaint(b){
  paintDial();
  const heard=k=>{const hz=(k-rxk())*1000;return hz>=passLo-50&&hz<=passHi+50;};
  const near=b.act.some(a=>heard(a.k)),atNews=heard(b.news);
- $('tuned').textContent=!b.on?'Press play to start the band.':atNews?'Tuned to your news bulletin.':near?'A station is on this frequency.':'Nothing here. Use Signal to jump to the next one.';
+ const w=b.wx||{on:false},atWx=!!(w.on&&heard(w.khz));
+ const wxLine=()=>'Weather station QWX: '+(w.real?'today\'s weather for '+w.place+', observed '+w.obs.slice(0,2)+':'+w.obs.slice(2)+' UTC':'made-up weather'+(w.place?' for '+w.place:''))+'. A bulletin, then a minute of silence.';
+ $('tuned').textContent=!b.on?'Press play to start the band.':atNews?'Tuned to your news bulletin.':atWx?wxLine():near?'A station is on this frequency.':'Nothing here. Use Signal to jump to the next one.';
  storyPaint(b,heard);
  $('contest').textContent=b.contest?b.contest+' weekend':'';
  $('bplay').innerHTML=(curStatus==='playing'||curStatus==='waiting')?'&#10074;&#10074; Pause':'&#9654; Play';
@@ -326,6 +335,11 @@ function storyLoad(){if(typeof A.stories!=='function')return;let l;try{l=JSON.pa
  m.value=S.story||'';const cur=sList.find(x=>x.id===(S.story||''));$('srm').style.display=cur&&cur.added?'':'none';srmSure=false;$('srm').textContent='Remove';}
 $('story').onchange=()=>{$('sterr').textContent=A.chooseStory($('story').value);sEpFor='';load();storyLoad();};
 $('sadd').onclick=()=>{$('sterr').textContent='';A.pickStory();};
+// The weather station: Find looks the place up; the answer, and each new report, come back through onWxFound.
+function wxFind(){$('wxerr').textContent='';$('wxst').textContent='Looking up '+$('wxq').value.trim()+'…';A.wxFind($('wxq').value);}
+$('wxfind').onclick=wxFind;
+$('wxq').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();wxFind();}};
+window.onWxFound=o=>{$('wxerr').textContent=o.error||'';if(o.place)$('wxq').value=o.place;load();if(o.error)$('wxst').textContent=S.wxstatus||'';};
 window.onStoryPicked=o=>{if(o.error)$('sterr').textContent=o.error;sEpFor='';load();storyLoad();};
 $('srm').onclick=()=>{if(srmSure){$('sterr').textContent=A.removeStory($('story').value);sEpFor='';load();storyLoad();}else{srmSure=true;$('srm').textContent='Tap again to remove';}};
 function bandTick(){if(!$('band').classList.contains('on'))return;try{bandPaint(JSON.parse(A.band()));}catch(e){}contactTick();}

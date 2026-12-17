@@ -15,6 +15,10 @@ final class Band {
     static final double LOW = 7000, HIGH = 7040, NEWS = 7020;
     /** The story station: a net from a Script, keyed only while the listener is tuned to it. */
     static final double STORY = 7010;
+    /** The old-time weather station (WxStation), at the bottom edge of the dial. Off unless the service turns it on. */
+    static final double WX = 7000.0;
+    /** Silence between two weather bulletins. */
+    static final double WX_PAUSE_S = 60;
     private static final int STORY_CHUNK = 20;
     private static final int[] STORY_KEYS = {Fist.KEYER, Fist.BUG, Fist.STRAIGHT, Fist.SIDESWIPER};
     private static final double MIN_GAP_KHZ = 0.3, RAMP_S = 0.005, HARD_RAMP_S = 0.0007, PEAK = 0.6, CHIRP_S = 0.012, CLICK_REACH_HZ = 1500;
@@ -54,6 +58,8 @@ final class Band {
         /** The story station's own random source (null: the band's), whether it holds its next over, the run it stops at, and where its current over begins in the log. */
         Dsp.Rng own;
         boolean hold;
+        /** A fixed element speed (the weather station), or 0 to follow the band's speed. */
+        double fixedWpm;
         int stopRun = Integer.MAX_VALUE, logMark;
     }
 
@@ -84,6 +90,12 @@ final class Band {
     private java.util.Map<String, Integer> storyIdx;
     private int chunkStart, cutTo = -1;
     private boolean storyTuned;
+    // The weather station, the real observation (null: made up), the place it is for and that place's latitude (NaN: the listener's).
+    private Station wx;
+    private WxStation.Obs wxReal;
+    private String wxPlace = "";
+    private double wxLat = Double.NaN;
+    private boolean wxTuned;
 
     Band(int rate, long seed, int month, Headlines headlines) {
         this.rate = rate; this.rng = new Dsp.Rng(seed); this.month = month; this.headlines = headlines;
@@ -221,7 +233,8 @@ final class Band {
             s.words = new String[0];
             s.log.append("\n(someone tuning up) ");
         } else {
-            s.key = Keying.build(t.text, new Timing(wpm * t.speed, eff * t.speed), rate, o.fist, s.own != null ? s.own : rng);
+            Timing tm = s.fixedWpm > 0 ? new Timing(s.fixedWpm, s.fixedWpm) : new Timing(wpm * t.speed, eff * t.speed);
+            s.key = Keying.build(t.text, tm, rate, o.fist, s.own != null ? s.own : rng);
             if (o.strength < UNHEARD) {
                 // The other half of a contact, beyond the skip or too far away: nothing to copy here.
                 s.words = new String[0];
@@ -242,6 +255,7 @@ final class Band {
 
     private void endTx(Station s) {
         if (s == st) { storyEnd(s); return; }
+        if (s == wx) { wxEnd(s); return; }
         s.key = null;
         s.next++;
         if (s.live != null) {
@@ -310,6 +324,14 @@ final class Band {
             int on0 = st.onFrames;
             renderStation(st, lr, frames, dialKhz, toneHz, loHz, hiHz, sign, slow, dt, chirpKeep);
             if (in) { contactHere = true; if (st.onFrames > on0) keyedHere = true; }
+        }
+        if (wx != null) {
+            Op wo = wx.op[0];
+            boolean in = Rx.gain(loHz, hiHz, toneHz + sign * (wx.khz + wo.offsetKhz - dialKhz) * 1000) > 0.25;
+            wxTuned = in;
+            int on0 = wx.onFrames;
+            renderStation(wx, lr, frames, dialKhz, toneHz, loHz, hiHz, sign, slow, dt, chirpKeep);
+            if (in) { contactHere = true; if (wx.onFrames > on0) keyedHere = true; }
         }
         quietFrames = keyedHere ? 0 : quietFrames + frames;
         busyHere = contactHere;
@@ -491,6 +513,63 @@ final class Band {
             + ",\"sending\":" + (st.key != null) + ",\"waiting\":" + (st.key == null && st.hold) + "}";
     }
 
+    // ---- the weather station ----
+
+    /**
+     * Turns the weather station at WX on or off. Its operator is a tape machine: exact keying at WxStation.WPM, a
+     * steady S9 signal with no fading, and a faint 100 Hz hum on the note. It has its own random source, so the
+     * band's own draws do not move.
+     */
+    synchronized void setWx(boolean on) {
+        if (!on) { wx = null; wxTuned = false; return; }
+        if (wx != null) return;
+        Dsp.Rng r = new Dsp.Rng(0x57A7105EL);
+        Station x = new Station();
+        x.khz = WX; x.own = r; x.fixedWpm = WxStation.WPM;
+        Op o = new Op();
+        o.strength = PEAK;
+        o.g0 = o.g1 = gain(o);
+        o.fist = Fist.of(Fist.KEYER, false, r);
+        o.hum = 0.18; o.humStep = 2 * Math.PI * 100 / rate;
+        x.op = new Op[]{o};
+        wx = x;
+        x.qso = Qso.story(new String[]{WxStation.CALL}, new int[]{0}, new String[]{wxText()}, new double[]{0});
+        x.next = 0; x.who = 0;
+        x.wait = 2 * rate;
+        for (Station s : slots) if (s.qso != null && s.live == null && Math.abs(s.khz - WX) <= 0.5) { s.qso = null; s.key = null; s.wait = 5 * rate; }
+    }
+
+    /** Today's real observation for place (null: make the weather up), and the place's latitude (NaN: the listener's). From the next bulletin on. */
+    synchronized void setWxData(WxStation.Obs real, String place, double lat) { wxReal = real; wxPlace = place == null ? "" : place; wxLat = lat; }
+
+    private String wxText() {
+        WxStation.Obs o = wxReal;
+        if (o == null) {
+            double h = hourUtcNow(), la = !Double.isNaN(wxLat) ? wxLat : placed ? lat : 50, local = (h + (placed ? lon / 15 : 0) + 24) % 24;
+            // The same weather for the whole hour: the seed is the month and the hour.
+            long seed = 0x3C6EF372FE94F82BL ^ (month * 100L + (long) Math.floor(h)) * 0x9E3779B97F4A7C15L ^ Double.doubleToLongBits(la);
+            o = WxStation.madeUp(seed, month, local, la, h, sky.thunder() == Sky.T_STORM);
+        }
+        return WxStation.bulletin(o, wxPlace);
+    }
+
+    private void wxEnd(Station s) {
+        s.key = null;
+        s.next = 0;
+        s.qso = Qso.story(new String[]{WxStation.CALL}, new int[]{0}, new String[]{wxText()}, new double[]{0});
+        s.wait = (int) (WX_PAUSE_S * rate);
+    }
+
+    /** The weather station for the page: {"on":false}, or its frequency, call, whether the weather is real, the place and whether it is keying. */
+    synchronized String wxJson() {
+        if (wx == null) return "{\"on\":false}";
+        return "{\"on\":true,\"khz\":" + num(WX) + ",\"call\":" + quote(WxStation.CALL) + ",\"real\":" + (wxReal != null) + ",\"place\":" + quote(wxPlace)
+            + ",\"obs\":" + quote(wxReal != null ? wxReal.hhmm : "") + ",\"sending\":" + (wx.key != null) + "}";
+    }
+
+    /** For the tests: the text of the bulletin being sent or coming next, or null with the station off. */
+    synchronized String wxBulletin() { return wx == null || wx.qso == null ? null : wx.qso.tx.get(0).text; }
+
     /** For the tests: the frequency of each busy random station, without the story. */
     synchronized double[] slotKhz() {
         int n = 0;
@@ -508,8 +587,8 @@ final class Band {
     synchronized String activityJson() {
         StringBuilder b = new StringBuilder("[");
         boolean first = true;
-        for (int k = 0; k <= slots.size(); k++) {
-            Station s = k < slots.size() ? slots.get(k) : st;
+        for (int k = 0; k <= slots.size() + 1; k++) {
+            Station s = k < slots.size() ? slots.get(k) : k == slots.size() ? st : wx;
             if (s == null || s.qso == null) continue;
             Op o = s.op[s.who];
             if (!first) b.append(',');
@@ -526,8 +605,8 @@ final class Band {
     synchronized String waterfallJson() {
         StringBuilder b = new StringBuilder("[");
         boolean first = true;
-        for (int k = 0; k <= slots.size(); k++) {
-            Station s = k < slots.size() ? slots.get(k) : st;
+        for (int k = 0; k <= slots.size() + 1; k++) {
+            Station s = k < slots.size() ? slots.get(k) : k == slots.size() ? st : wx;
             if (s == null || s.qso == null) continue;
             Op o = s.op[s.who];
             double duty = s.allFrames == 0 ? 0 : s.onFrames / (double) s.allFrames;
@@ -544,8 +623,8 @@ final class Band {
 
     private Station tuned(double dialKhz, boolean withStory) {
         Station best = null; double bestKhz = Double.MAX_VALUE;
-        for (int k = 0; k <= slots.size(); k++) {
-            Station s = k < slots.size() ? slots.get(k) : withStory ? st : null;
+        for (int k = 0; k <= slots.size() + 1; k++) {
+            Station s = k < slots.size() ? slots.get(k) : !withStory ? null : k == slots.size() ? st : wx;
             if (s == null || s.qso == null) continue;
             double away = Math.abs(s.khz - dialKhz);
             if (away < bestKhz && Rx.gain(lo, hi, tone + sign * (s.khz - dialKhz) * 1000) > 0.1) { bestKhz = away; best = s; }
@@ -569,6 +648,7 @@ final class Band {
         List<Double> f = new ArrayList<>();
         f.add(NEWS);
         if (st != null) f.add(STORY);
+        if (wx != null) f.add(WX);
         for (Station s : slots) if (s.qso != null && heard(s)) f.add(s.khz);
         double best = Double.NaN, wrap = Double.NaN;
         for (double x : f) {
@@ -589,6 +669,8 @@ final class Band {
         for (Station s : slots) if (s.live != null) return Double.NaN;
         // Tuned to the story, it stays: the story is never left by itself.
         if (st != null && storyTuned) return Double.NaN;
+        // So is the weather station, also in the silence between its bulletins.
+        if (wx != null && wxTuned) return Double.NaN;
         if (!(quietFrames >= quietS * rate && !busyHere) && quietFrames < deadS * rate) return Double.NaN;
         Station best = null; double bestScore = 0;
         for (Station s : slots) {
@@ -623,6 +705,7 @@ final class Band {
     synchronized boolean clearAt(double khz) {
         if (Math.abs(khz - NEWS) <= 0.4) return false;
         if (st != null && Math.abs(khz - STORY) <= 0.4) return false;
+        if (wx != null && Math.abs(khz - WX) <= 0.4) return false;
         for (Station s : slots) if (s.qso != null && Math.abs(s.khz - khz) < MIN_GAP_KHZ) return false;
         return true;
     }

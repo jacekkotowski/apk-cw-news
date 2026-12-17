@@ -2087,6 +2087,85 @@ public class T {
         return ev.toArray(new double[0][]);
     }
 
+    // ---- the weather station ----
+    static void wx() throws Exception {
+        // A real Open-Meteo answer for Berlin becomes the bulletin an old station would send.
+        WxStation.Obs o = WxStation.parse(file("wx-berlin.json"));
+        check("parsed", o != null && o.real);
+        eq("the observation time", o.hhmm, "1945");
+        near("temperature", o.tempC, 8.0, 1e-9);
+        near("pressure trend per three hours", o.trend, (1013.0 - 1012.8) * 3 / 3, 1e-9);
+        eq("the Berlin bulletin", WxStation.bulletin(o, "Berlin"),
+            "VVV VVV VVV DE QWX QWX QWX <BT> CQ CQ CQ DE QWX <BT> WX BERLIN OBS 1945Z <BT> BAR 1014 RISING SLOWLY <BT> WIND SW 2 <BT> VIS GOOD <BT> SKY OVC"
+            + " <BT> TEMP 8C <BT> FCST TMW OVERCAST WIND SE 3 TEMP 4 TO 7C <BT> QWX <AR>");
+        check("an answer without data is null", WxStation.parse("{\"error\":true,\"reason\":\"x\"}") == null && WxStation.parse("not json") == null);
+        // Places: a town looked up, a typed position, rounded to a tenth of a degree.
+        WxStation.Place k = WxStation.parsePlace(file("geo-krakow.json"));
+        check("Krakow found", k != null && k.name.equals("Krakow") && k.country.equals("Poland"));
+        near("rounded latitude", k.lat, 50.1, 1e-9); near("rounded longitude", k.lon, 19.9, 1e-9);
+        check("nothing found is null", WxStation.parsePlace("{\"generationtime_ms\":0.5}") == null);
+        WxStation.Place t = WxStation.typedPlace(" -33.87; 151.21 ");
+        check("a typed position", t != null && t.name.equals("33.9S 151.2E"));
+        check("not a position", WxStation.typedPlace("Warsaw") == null && WxStation.typedPlace("95, 10") == null);
+        check("the request sends only rounded coordinates", WxStation.url(52.2345, 21.0123).contains("latitude=52.2&longitude=21.0&"));
+        check("the lookup sends the name", WxStation.geoUrl("Nowy Sącz").endsWith("name=Nowy+S%C4%85cz"));
+        check("a typed position goes into the bulletin", WxStation.bulletin(o, t.name).contains(" WX 33.9S 151.2E OBS "));
+        check("a place with odd characters is cleaned", WxStation.bulletin(o, "Łódź (city)").contains(" WX LODZ CITY OBS "));
+        // The word tables.
+        eq("calm", WxStation.beaufort(0.5), 0); eq("force 4", WxStation.beaufort(25), 4); eq("hurricane", WxStation.beaufort(130), 12);
+        eq("steady", WxStation.trend(0.05), "STEADY"); eq("falling quickly", WxStation.trend(-5), "FALLING QUICKLY"); eq("very rapidly", WxStation.trend(7), "RISING VERY RAPIDLY");
+        eq("fog", WxStation.vis(400), "FOG"); eq("moderate", WxStation.vis(5000), "MODERATE");
+        eq("clear sky", WxStation.sky(0), "CLR"); eq("broken", WxStation.sky(70), "BKN");
+        eq("minus", WxStation.deg(-3.4), "MINUS 3"); eq("minus zero is zero", WxStation.deg(-0.3), "0");
+        check("thunder in the bulletin", WxStation.weather(95).contains("THUNDER"));
+        // Made-up weather: stable for a seed, varied between seeds, and every character can be sent.
+        String m1 = WxStation.bulletin(WxStation.madeUp(42, 1, 8, 50, 7, false), "KRAKOW");
+        eq("made up is stable for a seed", WxStation.bulletin(WxStation.madeUp(42, 1, 8, 50, 7, false), "KRAKOW"), m1);
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        boolean sendable = true, stormSays = true;
+        for (int i = 0; i < 300; i++) {
+            String b = WxStation.bulletin(WxStation.madeUp(i, 1 + i % 12, i % 24, -60 + i % 120, i % 24, false), "X");
+            seen.add(b.replaceAll(".*BAR \\d+ ([A-Z ]+?) <BT>.*", "$1"));
+            for (String w : b.replace("<BT>", "").replace("<AR>", "").split(" +")) for (char c : w.toCharArray()) if (Morse.code(c) == null) sendable = false;
+            if (!WxStation.bulletin(WxStation.madeUp(i, 7, 15, 45, 13, true), "X").contains("THUNDERSTORM")) stormSays = false;
+        }
+        check("pressure trends vary " + seen, seen.size() >= 4);
+        check("every made-up bulletin can be sent", sendable);
+        check("a storm on the band is a thunderstorm on the station", stormSays);
+        eq("made up observation time is the hour", WxStation.madeUp(1, 1, 8, 50, 7.9, false).hhmm, "0700");
+
+        // On the band: at 7000.0, its own random source, real or made up, a minute between bulletins.
+        Band b = new Band(R, 41, 5, null);
+        b.setActivity(0); b.setSpeed(25, 25);
+        b.setClock(5, 10);
+        eq("off by default", b.wxJson(), "{\"on\":false}");
+        b.setWx(true);
+        check("next() reaches it", Math.abs(b.next(7001, -1) - Band.WX) < 1e-9);
+        check("no CQ room there", !b.clearAt(7000.1));
+        String made = b.wxBulletin();
+        check("made-up weather at first", made.startsWith("VVV VVV VVV DE QWX") && b.wxJson().contains("\"real\":false"));
+        b.setWxData(o, "Berlin", 52.5);
+        run(b, 7000, 3, Rx.NORMAL, 1);
+        check("it starts within three seconds", b.wxJson().contains("\"sending\":true"));
+        run(b, 7000, 6, Rx.NORMAL, 1);
+        check("copied from the start", b.copy(7000).contains("QWX: VVV VVV"));
+        check("the follow stays on it", Double.isNaN(b.follow(7000, 8, 30)));
+        check("in the waterfall", b.waterfallJson().contains("7000.0"));
+        // The rest of the bulletin, then the pause: by then the real weather is in the next one.
+        double end = -1, quiet = 0, gap = 0;
+        for (int i = 0; i < 100 * 400; i++) {
+            run(b, 7000, 0.01, Rx.NORMAL, 1);
+            boolean on = b.wxJson().contains("\"sending\":true");
+            if (!on) quiet += 0.01; else { if (quiet > 1) { gap = quiet; break; } quiet = 0; }
+        }
+        check("a minute between bulletins: " + gap, gap > 59.5 && gap < 62);
+        check("the next one is real", b.wxBulletin().contains("WX BERLIN OBS 1945Z") && b.wxJson().contains("\"real\":true") && b.wxJson().contains("\"place\":\"Berlin\""));
+        check("the whole first (made-up) bulletin was copied", b.copy(7000).contains(made.substring(made.indexOf("FCST")).replace("<AR>", "").trim()));
+        b.setWx(false);
+        eq("off again", b.wxJson(), "{\"on\":false}");
+        check("off: 7000 is free", Math.abs(b.next(7001, -1) - Band.WX) > 1e-6 || b.clearAt(7000.1));
+    }
+
     static void paddle() {
         int A = Paddle.IAMBIC_A, B = Paddle.IAMBIC_B, r = 8000;
         eq("20 WPM dit is 60 ms at 48 kHz", new Paddle(48000, 20).dotSamples(), 2880);
@@ -2160,7 +2239,7 @@ public class T {
     }
 
     public static void main(String[] a) throws Exception {
-        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); if (a.length == 0) { audio(); receiver(); noise(); }
+        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); wx(); if (a.length == 0) { audio(); receiver(); noise(); }
         if (a.length == 1 && a[0].equals("targets")) learnerTargets();
         if (a.length > 1) { FeedParser.Feed f = FeedParser.parse(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(a[1])), "https://x.example/"); System.out.println("real feed: " + f.title + ", " + f.items.size() + " items, first: " + TextNorm.story(f.title, f.items.get(0).title, f.items.get(0).summary, 1, true)); }
         System.out.println(ok + " passed, " + bad + " failed");
