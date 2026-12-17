@@ -4,6 +4,8 @@ What is built, what comes next, and how each step will be designed and checked. 
 
 ## Start here (next session)
 
+**Next, proposed on 2026-12-17: `docs/PLAN-FUTURE.md`.** The owner's order is the paddle first (F1: paddle and straight key on the screen, your own signal on the waterfall, and the contact card folded so the paddle fits), then the rest of the declutter (F2), then the weather station at 7000 kHz with today's real weather (F3). Nothing in it is built yet.
+
 **State on 2026-11-27: version 2.12.1 is on the branch `claude/loving-feynman-07o32d`, not yet on `main`.** Band noise reworked (plan: `docs/PLAN-NOISE.md`): lightning flashes and crackle (`Lightning`), an AGC hang (slow AGC only) set from the letter gap, and a faint audio-stage floor. **Not tested on a phone:** how it sounds, above all how loud a storm nearby is with the fast AGC and the Narrow filter.
 
 **State on 2026-11-24: version 2.12.0 is on the branch `claude/loving-feynman-07o32d`, not yet on `main`.** It adds the story station at 7010 kHz: `Script`, the station in `Band`, `Stories`, the Settings block and the Band-tab panel (plan: `docs/PLAN-STORIES.md`, files: `docs/STORIES.md`). The NOAA K-index fetch was removed (no way to switch it on). **Not tested on a phone:** the file picker, the sound of the story by ear, and the layout of the Story line and panel.
@@ -78,16 +80,13 @@ None of these blocks P1 to P5.
 4. **Headphones.** With the phone's speaker, the microphone may hear the band and mistake it for your key. The set-up screen checks this; headphones are the sure fix.
 5. **Real space weather (P5).** It makes one small request to NOAA when feeds refresh. Off unless you turn it on.
 6. **Filter controls (P3).** Four new controls is a lot for one screen. Say if you want fewer.
+7. **Weather station at 7000 kHz (F3).** One request an hour to open-meteo.com with your place rounded to about 10 km (or the town name once, to look it up). Proposed: off by default, with made-up weather when off.
+8. **Four tabs (F2).** Feeds would move into the Listen tab as a fold. Say if you want to keep a Feeds tab.
+9. **Default way of sending (F1).** Proposed: Paddle on the screen for a new install. Your own settings stay as they are.
 
 ## Later
 
-- Recurring stations: the same operator returns on later days with the same rig and QTH, and greets you by name once you have worked them.
-- Copy practice: after listening to a contact, fill in call, name, QTH and report; the app scores it against what was sent.
-- Awards from the logbook: countries, QRP contacts, summits and parks.
-- Pile-up mode: you are the park activator and stations call you.
-- A touch key or paddle on the screen, for when there is no key at hand. It needs a delay measurement on the phone first.
-- A DX station working split.
-- Real weather for the operators' towns.
+Moved to `docs/PLAN-FUTURE.md` (F1 to F11), in the owner's order, with what other projects already solved and what their licences allow. The old list is all there: the paddle on the screen is F1, recurring stations and awards are F4, pile-up and split are F5, copy practice is F6, and real weather is F3, the weather station at 7000 kHz.
 
 ## How every step is finished
 
