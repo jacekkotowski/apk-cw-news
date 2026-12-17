@@ -2226,7 +2226,7 @@ public class T {
         check("and do not ask your name or QTH again", !t.text.contains("UR NAME?") && !t.text.contains("UR QTH?"));
         check("the suggested text answers the weather question", p.suggest().contains("WX HR"));
 
-        // On the band: the old-timer turns up on 7023 in his evening.
+        // On the band: the old-timer turns up on 7023 in their evening.
         Band b = new Band(R, 91, 5, null);
         b.setActivity(1); b.setSpeed(25, 25);
         b.setPlace(50, 20);
@@ -2237,6 +2237,10 @@ public class T {
         boolean at7023 = false; for (double k : b.slotKhz()) if (Math.abs(k - 7023.0) < 0.01) at7023 = true;
         check("on 7023", at7023);
         check("a regular calling CQ can be answered as themselves", g.index(ot.call) == 0);
+        int fr = b.freeRegular(new Dsp.Rng(5));
+        check("a regular to answer your CQ is on the air and not on the band: " + fr, fr != 0 && (fr < 0 || !b.slotCalls().contains(g.ops[fr].call)));
+        Band none = new Band(R, 91, 5, null);
+        check("no regulars, nobody to answer as one", none.freeRegular(new Dsp.Rng(5)) == -1);
 
         // Straight key night: first Saturday evening; keys are straight keys and bugs, and the CQ is CQ SKN.
         Band k = new Band(R, 92, 5, null);
@@ -2316,6 +2320,65 @@ public class T {
         check("the net starts at its time", w.net() != null);
     }
 
+    static Logbook.Rec rec(long id, String call, boolean complete, int power, int myPower, String site, String ref) {
+        Logbook.Rec r = new Logbook.Rec();
+        r.id = id; r.at = 1797000000000L + id * 3600000L; r.call = call; r.name = "ANNA"; r.qth = "GDANSK"; r.sent = "579"; r.rcvd = "599"; r.khz = 7023.5;
+        r.complete = complete; r.overs = 3; r.power = power; r.myPower = myPower; r.site = site; r.ref = ref;
+        return r;
+    }
+
+    static void logbook() {
+        java.util.List<Logbook.Rec> l = new java.util.ArrayList<>();
+        l.add(rec(5, "SP2ABC", true, 5, 5, "SOTA", "SP/BZ-001"));
+        l.add(rec(4, "DL1XYZ/P", true, 100, 5, "POTA", "DE-0123"));
+        l.add(rec(3, "G4ABC", false, 50, 10, "", ""));
+        l.add(rec(2, "SP3QRS", true, 0, 10, "POTA", "SP-0042"));
+        l.add(rec(1, "OK1AA", true, 100, 3, "POTA", "SP-0042"));
+        String a = Logbook.adif(l, "SP0CWN", "2.16.0", 1797100000000L);
+        check("ADIF header", a.contains("<ADIF_VER:5>3.1.4") && a.contains("<PROGRAMID:7>CW News") && a.indexOf("<EOH>") > 0);
+        eq("ADIF: a record per contact", a.split("<EOR>", -1).length - 1, 5);
+        check("ADIF: oldest first", a.indexOf("OK1AA") < a.indexOf("SP2ABC"));
+        check("ADIF fields", a.contains("<CALL:6>SP2ABC") && a.contains("<MODE:2>CW") && a.contains("<BAND:3>40m") && a.contains("<FREQ:6>7.0235") && a.contains("<RST_SENT:3>579"));
+        check("ADIF: SOTA and POTA refs", a.contains("<SOTA_REF:9>SP/BZ-001") && a.contains("<POTA_REF:7>DE-0123"));
+        check("ADIF: unfinished marked", a.contains("<QSO_COMPLETE:1>N") && a.contains("<QSO_COMPLETE:1>Y"));
+        check("ADIF: every record says simulated", a.split("Simulated practice contact", -1).length - 1 == 5 && a.startsWith("CW News logbook export"));
+        check("ADIF: date and time in UTC", a.contains("<QSO_DATE:8>" + Logbook.stamp(l.get(0).at, "yyyyMMdd")) && a.contains("<TIME_ON:6>"));
+        check("ADIF: powers", a.contains("<TX_PWR:1>5") && a.contains("<RX_PWR:3>100"));
+        // QSL cards: unfinished ones bring none; the rest are fixed by the record; bureau cards come days later.
+        check("no card for an unfinished contact", Logbook.via(l.get(2)) == Logbook.VIA_NONE && Logbook.arrives(l.get(2)) == 0);
+        int direct = 0, bureau = 0, none = 0;
+        boolean late = true, soon = true, stable = true;
+        for (int i = 0; i < 400; i++) {
+            Logbook.Rec r = rec(100 + i, "SP" + (i % 10) + "X" + (char) ('A' + i % 26), true, 0, 0, "", "");
+            int v = Logbook.via(r);
+            long at = Logbook.arrives(r);
+            if (v == Logbook.VIA_DIRECT) { direct++; if (at - r.at > 3600000L) soon = false; }
+            else if (v == Logbook.VIA_BUREAU) { bureau++; long d = at - r.at; if (d < 2 * Logbook.DAY || d > 10 * Logbook.DAY) late = false; }
+            else none++;
+            if (Logbook.arrives(r) != at) stable = false;
+        }
+        check("cards: direct, bureau and some never: " + direct + "/" + bureau + "/" + none, direct > 100 && bureau > 150 && none > 20 && none < 90);
+        check("direct within the hour, bureau 2 to 10 days", soon && late && stable);
+        Logbook.Rec reg = rec(7, "SP9OT", true, 0, 0, "", ""); reg.regular = true;
+        check("a regular sends direct", Logbook.via(reg) == Logbook.VIA_DIRECT);
+        check("designs", Logbook.design("SP2ABC") >= 0 && Logbook.design("SP2ABC") < Logbook.DESIGNS);
+        String j = Logbook.json(l);
+        check("log json with the card", j.startsWith("[{\"id\":\"5\"") && j.contains("\"qsl\":{\"via\":") && j.contains("\"site\":\"SOTA\""));
+        // Awards: finished contacts only.
+        String w = Logbook.awardsJson(l, null);
+        check("awards: 3 countries", w.contains("\"id\":\"countries\",\"title\":\"Countries\"") && w.matches(".*\"countries\".*?\"n\":3,.*"));
+        check("awards: QRP contacts", w.matches(".*\"qrp\".*?\"n\":3,.*") && w.contains("1 of them QRP to QRP"));
+        check("awards: one summit, two parks", w.matches(".*\"summits\".*?\"n\":1,\"goal\":5,\"step\":1.*") && w.matches(".*\"parks\".*?\"n\":2,.*"));
+        Qso.Scene sc = new Qso.Scene(5, 18, 50, 20, false, false);
+        Regulars g = new Regulars(77, sc);
+        java.util.List<Logbook.Rec> all = new java.util.ArrayList<>();
+        for (int i = 0; i < Regulars.COUNT; i++) all.add(rec(i + 1, g.ops[i].call, true, 0, 0, "", ""));
+        String wr = Logbook.awardsJson(all, g);
+        check("worked all regulars", wr.matches(".*\"regulars\".*?\"n\":20,\"goal\":20,\"step\":3,\"steps\":3,\"done\":true.*"));
+        all.remove(5);
+        check("19 of 20 is not all", Logbook.awardsJson(all, g).matches(".*\"regulars\".*?\"n\":19,.*\"done\":false.*"));
+    }
+
     static void paddle() {
         int A = Paddle.IAMBIC_A, B = Paddle.IAMBIC_B, r = 8000;
         eq("20 WPM dit is 60 ms at 48 kHz", new Paddle(48000, 20).dotSamples(), 2880);
@@ -2389,7 +2452,7 @@ public class T {
     }
 
     public static void main(String[] a) throws Exception {
-        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); wx(); regulars(); net(); if (a.length == 0) { audio(); receiver(); noise(); }
+        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); wx(); regulars(); net(); logbook(); if (a.length == 0) { audio(); receiver(); noise(); }
         if (a.length == 1 && a[0].equals("targets")) learnerTargets();
         if (a.length > 1) { FeedParser.Feed f = FeedParser.parse(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(a[1])), "https://x.example/"); System.out.println("real feed: " + f.title + ", " + f.items.size() + " items, first: " + TextNorm.story(f.title, f.items.get(0).title, f.items.get(0).summary, 1, true)); }
         System.out.println(ok + " passed, " + bad + " failed");

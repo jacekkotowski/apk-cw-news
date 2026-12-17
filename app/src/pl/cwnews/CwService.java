@@ -40,6 +40,8 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
     static volatile int word, words;
     /** The band being played, or null; the dial is where the receiver is tuned (kHz). */
     static volatile Band band;
+    /** The band's regulars, made once per install from a saved seed, with what they remember of the user. */
+    static volatile Regulars regulars;
     static volatile double dial = Band.NEWS;
     /** Receiver incremental tuning in Hz: the receiver listens this far from the dial. */
     static volatile int rit;
@@ -251,6 +253,7 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
             }
             int region = Math.max(0, Math.min(Prop.REGION.length - 1, prefs.getInt("region", 0)));
             band.setPlace(Prop.REGION[region][0], Prop.REGION[region][1]);
+            band.setRegulars(regulars(prefs, region));
             band.setActivity(2);
             band.setSpeed(wpm, eff);
             // A busy band; the weather is the user's choice, summer static by default (a new key, so that older choices do not apply). No real space weather.
@@ -263,6 +266,24 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
         if ((timingChanged || textChanged) && engine.hasStory() && storyId != PlaybackQueue.NONE) {
             load(storyId, textChanged ? 0 : engine.word());
         }
+    }
+
+    /**
+     * The regulars: the seed and the region they live around are saved the first time, so they are the same people
+     * on every later day, even if the user changes region. What they remember is saved after each contact ("regmem").
+     */
+    static synchronized Regulars regulars(android.content.SharedPreferences prefs, int region) {
+        if (regulars != null) return regulars;
+        long seed = prefs.getLong("regseed", 0);
+        if (seed == 0) {
+            seed = new java.util.Random().nextLong() | 1;
+            prefs.edit().putLong("regseed", seed).putInt("regregion", region).apply();
+        }
+        int rr = Math.max(0, Math.min(Prop.REGION.length - 1, prefs.getInt("regregion", region)));
+        Regulars g = new Regulars(seed, new Qso.Scene(0, 12, Prop.REGION[rr][0], Prop.REGION[rr][1], false, false));
+        g.loadMemory(prefs.getString("regmem", ""));
+        regulars = g;
+        return g;
     }
 
     /**

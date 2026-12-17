@@ -1,6 +1,6 @@
 # The future: what a telegraphy fan would add
 
-Proposed on 2026-12-17, after 2.12.1. **F1 (the iambic paddle) is built in 2.13.0, F3 (the weather station) in 2.14.0 and F2 (four tabs, Settings accordion) in 2.15.0**; see its status below. The owner agreed to the three decisions (weather station off by default, four tabs, paddle as the default for new installs) and to F3, the old-time weather station with today's real weather, which comes next after the phone test of the paddle. The owner set the order: **the paddle first**. The owner also asked for three things: your own signal on the waterfall, a weather station at 7000 kHz with today's real weather, and a further declutter by folding. Each package below says what it reuses from projects that already solved the problem, and what their licence allows.
+Proposed on 2026-12-17, after 2.12.1. **F1 (the iambic paddle) is built in 2.13.0, F3 (the weather station) in 2.14.0, F2 (four tabs, Settings accordion) in 2.15.0 and F4 (regulars, the net, QSL cards, ADIF, awards) in 2.16.0**; see its status below. The owner agreed to the three decisions (weather station off by default, four tabs, paddle as the default for new installs) and to F3, the old-time weather station with today's real weather, which comes next after the phone test of the paddle. The owner set the order: **the paddle first**. The owner also asked for three things: your own signal on the waterfall, a weather station at 7000 kHz with today's real weather, and a further declutter by folding. Each package below says what it reuses from projects that already solved the problem, and what their licence allows.
 
 ## Order
 
@@ -125,6 +125,8 @@ An old-time weather broadcast at the very bottom edge of the dial, where no ham 
 Tests: `WxStation` turns sample records into the expected text (Beaufort from km/h, the pressure trend, sky words from weather codes, °C). The station sits at 7000.0 and the Signal buttons reach it. **On the phone:** the fetch and the sound.
 
 ## F4. A band that remembers you
+
+**Status: built in 2.16.0**, all five points. Choices: 20 regulars from a seed made once per install (saved with the region they were made around, so they stay the same people); regular 0 is the old-timer (7023 kHz, evenings, 6 days a week, a bug), regular 1 the net control. A regular remembers name, QTH, rig and weather after a finished contact. The QRS net is on Wednesdays at 19:00 local (by the region's longitude) on 7036 kHz at 12 WPM, with 3 to 5 regulars checking in; the user checks in from the contact card. Straight key night is the first Saturday of the month from 18:00 local. QSL cards: regulars always direct; others 40 % direct within the hour, 48 % via the bureau after 2 to 9 days, the rest never; decided from the record so it never changes. Awards count finished contacts only; QRP is the user's own power at 5 W or less. Each ADIF record carries a COMMENT that it is a simulated practice contact. Not tested on a phone.
 
 - **Regulars.** About 20 operators are seeded once and stored. Each has a fixed call, name, QTH, rig, fist and pitch character, and comes back on later days. After your first contact they greet you by name ("GM JACEK GUD TO CU AGN"), remember your rig, and ask about the weather you had last time. *(This was "Recurring stations" in `PLAN.md`.)*
 - **Schedules.**

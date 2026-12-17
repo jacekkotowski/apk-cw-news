@@ -15,8 +15,8 @@ micCalibrate:()=>JSON.stringify({ok:true,pitch:812,snr:34,leakOk:false}),fistSta
 micState:()=>JSON.stringify(window.mst),notWhatISent:t=>calls.push(['wrong',t]),exportSaved:()=>calls.push(['export']),
 liveState:()=>JSON.stringify(window.live||{on:false,canAnswer:true,canCall:true,tx:7015,summary:''}),answer:()=>{calls.push(['answer']);window.live={on:true,call:'DL1ABC',stage:1,done:false,sending:false,khz:7015.12,tx:7015,hint:'Give DL1ABC a report.',suggest:'DL1ABC DE SP0CWN <BT> R <BT> UR RST 579 579 <BT> DL1ABC DE SP0CWN <KN>',lines:['DL1ABC: CQ CQ DE DL1ABC K','YOU: DL1ABC DE SP0CWN K'],partial:'R GM',canAnswer:false,canCall:false};return '';},
 callCq:()=>{calls.push(['cq']);return 'Another station is on this frequency. Tune to a clear one.';},sendText:t=>{calls.push(['send',t]);return '';},net:()=>calls.push(['net']),endContact:()=>{calls.push(['end']);window.live={on:false,canAnswer:true,canCall:true,tx:7015,summary:'Contact with DL1ABC. Thank you for the contact.'};},setText:(k,v)=>{calls.push(['text',k,v]);if(k==='mycall'&&!/^[A-Z0-9]{1,3}[0-9][A-Z0-9]{0,3}[A-Z]$/.test(v.toUpperCase()))return 'That is not a callsign. A call looks like SP9ABC.';st[k]=v.toUpperCase();return '';},
-log:()=>JSON.stringify([{id:'2',at:1700000000000,call:'DL1XYZ',name:'HANS',qth:'BERLIN',sent:'579',rcvd:'599',khz:7012.3,complete:true,overs:6},{id:'1',at:1699990000000,call:'OH2BH',name:'',qth:'',sent:'',rcvd:'',khz:7031,complete:false,overs:2}]),logSummary:()=>JSON.stringify({contacts:2,countries:2}),
-band:()=>JSON.stringify({story:{on:true,khz:7010,title:'Hail Mary Net',ep:2,eps:3,epTitle:'THE BLIP',line:window.sline,total:600,call:'RKY',now:'Rocky, Eridian engineer',sending:true,waiting:false},wx:{on:true,khz:7000,call:'QWX',real:true,place:'Berlin',obs:'1945',sending:true},on:true,dial:window.dialV||7020,rit:window.ritV||0,passLo:-200,passHi:200,low:7000,high:7040,news:7020,contest:'CQ WW CW',sky:'Thunderstorms in the distance: crackling static.',act:[{k:7012.3,l:.8,on:true},{k:7031.1,l:.3,on:false}]}),
+log:()=>JSON.stringify([{id:'4',at:Date.now()-3600000,call:'SP9ZZZ',name:'OLA',qth:'ZAKOPANE',sent:'559',rcvd:'579',khz:7030.1,complete:true,overs:5,power:5,site:'',ref:'',qsl:{via:'via bureau',arrives:Date.now()+5*86400000,design:2}},{id:'3',at:1700000500000,call:'OK1ABC/P',name:'PETR',qth:'SNEZKA',sent:'599',rcvd:'559',khz:7032.5,complete:true,overs:4,power:5,site:'SOTA',ref:'OK/KR-001',qsl:{via:'via bureau',arrives:1700400000000,design:0}},{id:'2',at:1700000000000,call:'DL1XYZ',name:'HANS',qth:'BERLIN',sent:'579',rcvd:'599',khz:7012.3,complete:true,overs:6,power:100,site:'',ref:'',qsl:{via:'direct',arrives:1700000600000,design:1}},{id:'1',at:1699990000000,call:'OH2BH',name:'',qth:'',sent:'',rcvd:'',khz:7031,complete:false,overs:2,qsl:{via:'',arrives:0,design:3}}]),awards:()=>JSON.stringify([{id:'countries',title:'Countries',what:'Different countries worked, by call prefix.',n:5,goal:10,step:1,steps:4,done:false},{id:'regulars',title:'Worked all regulars',what:'Each of the 20 regulars worked at least once.',n:20,goal:20,step:3,steps:3,done:true}]),regulars:()=>JSON.stringify([{call:'G3OLD',name:'TOM',qth:'YORK',khz:7023.0,when:'evenings, 6 days a week',role:'the old-timer',worked:2},{call:'IK1NET',name:'LUCA',qth:'NAPLES',khz:7036.0,when:'evenings, 5 days a week',role:'QRS net control',worked:0}]),exportAdif:()=>{calls.push(['adif']);return '';},checkIn:()=>{calls.push(['checkin']);window.live={on:true,net:true,call:'IK1NET',stage:1,done:false,sending:true,khz:7036,tx:7036,hint:'You are checked in.',suggest:'',lines:['IK1NET: QST QST QST DE IK1NET'],partial:'SP0CWN R GE'};return '';},logSummary:()=>JSON.stringify({contacts:2,countries:2}),
+band:()=>JSON.stringify({story:{on:true,khz:7010,title:'Hail Mary Net',ep:2,eps:3,epTitle:'THE BLIP',line:window.sline,total:600,call:'RKY',now:'Rocky, Eridian engineer',sending:true,waiting:false},wx:{on:true,khz:7000,call:'QWX',real:true,place:'Berlin',obs:'1945',sending:true},on:true,dial:window.dialV||7020,rit:window.ritV||0,passLo:-200,passHi:200,low:7000,high:7040,news:7020,contest:'CQ WW CW',events:{skn:false,net:true,netKhz:7036,checkIn:true},sky:'Thunderstorms in the distance: crackling static.',act:[{k:7012.3,l:.8,on:true},{k:7031.1,l:.3,on:false}]}),
 panel:()=>JSON.stringify({s:0.3,n:1,t:[window.txK||7015,window.txD||0],w:[[7012.3,.8,1],[7031.1,.3,0]]}),wxFind:t=>{calls.push(['wxfind',t]);setTimeout(()=>{if(t==='Atlantis'){onWxFound({error:'No place called Atlantis was found.'});return;}st.wxplace='Berlin, Germany';st.wxstatus='Getting the weather for Berlin…';onWxFound({place:'Berlin, Germany',status:st.wxstatus});},50);},paddleOn:o=>calls.push(['padOn',o]),paddle:(l,d)=>calls.push(['pad',l,d]),paddleState:()=>JSON.stringify(window.pst),setRit:v=>{window.ritV=v;calls.push(['rit',v]);},tick:()=>calls.push(['tick']),bandCopy:()=>'DL1ABC: CQ CQ',setDial:v=>{window.dialV=v;calls.push(['dial',v]);},nextSignal:d=>{calls.push(['next',d]);return 7012.3;},stories:()=>JSON.stringify(slist),chooseStory:i=>{calls.push(['chooseStory',i]);st.story=i;return '';},pickStory:()=>{calls.push(['pick']);st.story='file:mine.txt';setTimeout(()=>window.onStoryPicked({id:'file:mine.txt',title:'My Book'}),10);},removeStory:i=>{calls.push(['rmStory',i]);slist.pop();st.story='';return '';},storyFrom:l=>{calls.push(['storyFrom',l]);window.sline=l;},abbrevs:()=>JSON.stringify([{a:'ES',m:'and',l:1},{a:'CQ',m:'calling any station',l:0}])};
 """
 page_url = pathlib.Path('app/assets/index.html').resolve().as_uri()
@@ -24,8 +24,9 @@ with sync_playwright() as p:
     b = p.chromium.launch(); g = b.new_page(viewport={'width': 360, 'height': 740}); errs = []
     g.on('pageerror', lambda e: errs.append(str(e))); g.add_init_script(FAKE); g.goto(page_url); g.wait_for_timeout(200)
     calls = lambda: g.evaluate('calls')
-    assert 'No feeds yet' in g.inner_text('#msg')
-    assert g.locator('nav button').count() == 4 and g.inner_text('nav') .split() == ['Listen','Band','Log','Settings'], g.inner_text('nav')
+    assert 'No feeds yet' in g.inner_text('#msg'), (errs, g.inner_text('#msg'))
+    assert g.locator('nav button').count() == 4 and re.sub(r'\d', '', g.inner_text('nav')).split() == ['Listen','Band','Log','Settings'], g.inner_text('nav')
+    assert g.inner_text('#lbadge') == '2', 'two QSL cards arrived and not yet seen: ' + g.inner_text('#lbadge')
     assert not g.is_visible('#refresh') and not g.is_visible('#replay'), 'Refresh and Replay sit in the ... menu'
     for s in ['#toggle','#next','#prev','#stop']: g.click(s)
     g.click('#lmore'); assert g.is_visible('#replay'); g.click('#replay'); assert not g.is_visible('#replay'), 'a choice closes the menu'
@@ -128,11 +129,31 @@ with sync_playwright() as p:
     g.click('#scale'); assert calls()[-1] == ['set','span',4]; g.click('#scale')
     g.click('#bfilt'); assert calls()[-1] == ['set','filter',2]
     g.evaluate('document.querySelector(".seg[data-k=showtext] button[data-v=\'0\']").click()'); g.wait_for_timeout(700); assert 'CQ CQ' in g.inner_text('#ctrans')  # one window: the tuned station's text when no contact is running
-    assert 'CQ WW CW' in g.inner_text('#contest')
+    assert 'CQ WW CW weekend \u00b7 QRS net on 7036' in g.inner_text('#contest'), g.inner_text('#contest')
+    # The QRS net: while it takes check-ins, the answer button checks in.
+    g.evaluate("window.live={on:false,canAnswer:false,canCheckIn:true,canCall:true,tx:7036,summary:''}"); g.wait_for_timeout(700)
+    assert g.inner_text('#cans') == 'Check in to the net' and g.is_visible('#cans') and not g.is_visible('#ccq'), (g.inner_text('#cans'), g.is_visible('#cans'), g.is_visible('#ccq'), g.evaluate('JSON.stringify(live)'))
+    g.click('#cans'); g.wait_for_timeout(100); assert calls()[-1] == ['checkin'] and 'In the QRS net, net control IK1NET' in g.inner_text('#ccall'), g.inner_text('#ccall')
+    g.evaluate("window.live={on:false,canAnswer:true,canCall:true,tx:7015,summary:''}"); g.wait_for_timeout(700); assert g.inner_text('#cans') == 'Answer the CQ'
+    assert g.evaluate("JSON.parse(localStorage.getItem('qslseen')).length") == 2, 'the first visit to the Log tab saw the cards'
+    g.evaluate("localStorage.removeItem('qslseen');lastBadge=0"); g.wait_for_timeout(700); assert g.inner_text('#lbadge') == '2'
     g.click('nav button[data-t=log]'); g.wait_for_timeout(700)
     assert '2 contacts, 2 countries' in g.inner_text('#lsum'), g.inner_text('#lsum')
-    assert 'DL1XYZ' in g.inner_text('#llist') and 'Not finished' in g.inner_text('#llist')
+    ll = g.inner_text('#llist')
+    assert 'DL1XYZ' in ll and 'Not finished' in ll and ll.count('NEW QSL') == 2, ll
+    assert 'QSL card received direct' in ll and 'QSL card received via bureau' in ll and 'QSL card on its way via the bureau' in ll and 'SOTA OK/KR-001' in ll, ll
+    assert g.inner_text('#lbadge') == '' and sorted(g.evaluate("JSON.parse(localStorage.getItem('qslseen'))")) == ['2', '3']
     assert g.locator('#llist .bad').count() == 0
+    g.click('#llist .lg:nth-child(3)'); g.wait_for_timeout(100); assert g.locator('#llist canvas.qsl').count() == 1, 'a tap shows the card'
+    assert '2 received \u00b7 1 on the way' in g.inner_text('#lcsum'), g.inner_text('#lcsum')
+    g.click('#lcards > summary'); g.wait_for_timeout(150); assert g.locator('#lclist canvas.qsl').count() == 2
+    g.click('#lawards > summary'); g.wait_for_timeout(100); aw = g.inner_text('#lalist')
+    assert '\u2713 Worked all regulars' in aw and '5 / 10' in aw and 'Step 1 of 4 reached' in aw and '1 of 2 earned' in g.inner_text('#lasum'), aw
+    g.click('#lregs > summary'); g.wait_for_timeout(100); rg = g.inner_text('#lrlist')
+    assert 'QRS net' in rg and 'Wednesdays at about 19:00' in rg and 'G3OLD TOM, YORK' in rg and 'the old-timer' in rg and 'worked 2 times' in rg and 'worked 1 of 2' in g.inner_text('#lrsum'), rg
+    g.click('#ladif'); assert calls()[-1] == ['adif'] and g.inner_text('#lerr') == ''
+    assert g.evaluate('document.documentElement.scrollWidth') <= 360
+    g.screenshot(path='out_test/ui_log.png', full_page=True)
     g.click('nav button[data-t=settings]')
     # An accordion: Your station is open while the demo call is set, the others are closed and say what is inside.
     opened = lambda: g.evaluate("[...document.querySelectorAll('details.set-sec')].filter(d=>d.open).map(d=>d.id)")

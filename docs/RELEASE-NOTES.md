@@ -41,7 +41,19 @@ The other station is patient. It asks again kindly, slows down when you ask, and
 2. Band tab: tune to 7010 kHz. The stations talk to each other, each at its own pitch. The story waits while you are tuned away and resumes where you stopped.
 3. Tap the *Story:* line to pick an episode, move along the story, or hear the last over again. How the files work, and a prompt for making new nets: docs/STORIES.md.
 
-## New in {{VERSION}}: four tabs and a tidy Settings
+## New in {{VERSION}}: a band that remembers you
+
+- **Twenty regulars.** The band now has regulars, made once for your phone: each has a fixed call, name, town, rig, key and fist, and comes back on their own days and hours on their own frequency. After a finished contact they remember you: next time they greet you by name ("GM JACEK GUD TO CU AGN"), ask if you are still on the same rig, ask about the weather you had last time, and count your contacts ("THIS IS OUR QSO NR 3"). Sometimes a regular answers your CQ.
+- **The old-timer on 7023 kHz**, most evenings, on a bug.
+- **A weekly QRS net at 12 WPM**, Wednesdays at about 19:00 local time (sun time for your region) on 7036 kHz for about half an hour. The net control opens it, takes check-ins (QNI) and then calls each station for a few words. Tune there and tap **Check in to the net**, send DE and your call, and when the net control calls you with PSE GA, say hello. If you say nothing, the net goes on without you.
+- **Straight key night**, the first Saturday of each month from about 18:00 local time: everyone on a straight key or a bug, calling CQ SKN. A tag on the waterfall shows it, and the QRS net while it runs.
+- **QSL cards.** A finished contact may bring a QSL card, drawn in the Log tab: their call large, their town, the date and time in UTC, the report they gave you, in one of four designs. Some come direct within the hour, some via the bureau 2 to 9 days later, some never, as on the air. A badge on the Log tab counts new cards; tap a contact to see its card.
+- **Awards** in the Log tab: countries, QRP contacts (5 W or less), SOTA summits, POTA parks, and worked all regulars, each with steps.
+- **Export the log as ADIF** (the format logging programs read) through Android's share sheet. Every record says it is a simulated practice contact from CW News, not a real QSO.
+- The Log tab also lists the regulars with where and when to find them, and the schedule.
+- Not tried on a phone yet: the net and the regulars in real use, the QSL cards on a phone screen, and the share sheet with a real logging app. The contacts, the net, the log rules and the ADIF were tested on a PC.
+
+## Earlier, in 2.15.0: four tabs and a tidy Settings
 
 - **Four tabs: Listen, Band, Log, Settings.** Feeds moved into the Listen tab as a *Feeds* fold under the player, with your feeds, the add box and the catalogue. It opens by itself while you have no feeds. Its title line says how many feeds and stories you have, and whether one has a problem.
 - **A ⋯ button beside the player** holds *Refresh now* and *Replay all cached*.

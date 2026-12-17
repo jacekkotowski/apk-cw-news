@@ -74,6 +74,11 @@ details.sec>summary:after{content:'\25B8';color:var(--dim);flex:none}details.sec
 .q{width:28px;height:28px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--dim);font:inherit;font-size:14px;padding:0;flex:none}.q.on{color:var(--gold);border-color:var(--gold)}
 .ctrl{gap:10px}.ctrl #lmore{width:44px;height:44px;background:none;font-size:20px}
 .lmenu{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:4px 0 10px}.lmenu[hidden]{display:none}
+nav button{position:relative}.badge{position:absolute;top:7px;margin-left:3px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--gold);color:#10222c;font-size:11px;line-height:17px;font-weight:700}.badge:empty{display:none}
+.lg .new{color:#10222c;background:var(--gold);border-radius:4px;padding:0 4px;font-size:11px;font-weight:700;margin-left:6px}.lg .qs{color:var(--gold)}
+canvas.qsl{display:block;width:100%;max-width:520px;border-radius:6px;margin:8px 0;box-shadow:0 2px 8px rgba(0,0,0,.45)}
+.aw{padding:8px 0;border-top:1px solid var(--line)}.aw div{display:flex;justify-content:space-between}.aw b{font-weight:600}.aw b.ok{color:var(--gold)}.aw span{color:var(--gold);font-variant-numeric:tabular-nums}.aw small{color:var(--dim);display:block}.aw .bar{margin:5px 0 2px}
+.rg{padding:7px 0;border-top:1px solid var(--line);font-size:14px}.rg b{color:var(--gold);font-weight:600}.rg small{color:var(--dim);display:block}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-radius:8px;padding:12px;font:13px/1.5 ui-monospace,monospace;margin:10px 0}pre:empty{display:none}
 </style></head><body>
 <main>
@@ -149,6 +154,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
 </section>
 <section id="log">
   <div class="msg" id="lsum"></div>
+  <div class="row" style="margin:0 0 8px"><button class="btn" id="ladif">Export log (ADIF)</button></div>
+  <div class="msg bad" id="lerr"></div>
+  <details class="sec" id="lcards"><summary><span class="t">QSL cards<small id="lcsum"></small></span></summary><div id="lclist"></div></details>
+  <details class="sec" id="lawards"><summary><span class="t">Awards<small id="lasum"></small></span></summary><div id="lalist"></div></details>
+  <details class="sec" id="lregs"><summary><span class="t">Regulars and schedule<small id="lrsum"></small></span></summary><div id="lrlist"></div></details>
+  <h2>Contacts</h2>
   <div id="llist"></div>
 </section>
 <section id="settings">
@@ -158,6 +169,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
     <b style="color:var(--text)">A contact.</b> First set your callsign, name and QTH under Your station below. On the Band tab tap Answer when a station calls CQ, or Call CQ on a clear spot. Build your over with the buttons (RST, Name, QTH, Weather, Rig, Ant) and tap Send, or tap Send this for the suggested text. The partner is patient: it asks again, slows down and never fails you. Net puts the dial on its signal. End contact logs it.<br><br>
     <b style="color:var(--text)">Stories.</b> Settings, Story station: choose a net or add your own .txt file. Tune the Band tab to 7010 kHz and listen to the stations talking to each other; it resumes where you stopped. Tap the Story line to pick an episode, move along the story, or hear the last over again.<br><br>
     <b style="color:var(--text)">With the paddle.</b> Send with Paddle (the default for a new install): in a contact, two paddles appear on the Band tab, dits on the left. Key the suggested text; the line You sent shows what was read, and your signal shows on the waterfall in green. End your over with K or KN.<br><br>
+    <b style="color:var(--text)">Regulars, the net and QSL cards.</b> Twenty regulars come back on their own days and hours, each on their own frequency; after a contact they remember your name and weather. The old-timer is on 7023 kHz most evenings. The QRS net meets on Wednesdays at about 19:00 on 7036 kHz: tune there and tap Check in to the net. On the first Saturday evening of the month it is straight key night. The Log tab shows your QSL cards (some come via the bureau days later), the awards, and the regulars with their times; Export log sends it as an ADIF file.<br><br>
     <b style="color:var(--text)">With a key.</b> Set Send with to My key, then tap Set up my key on the Band tab (about 8 seconds; repeat it when the noise changes). Key the suggested text; the line You sent shows what was read.</div>
   </details>
   <details class="sec set-sec" id="s-station"><summary><span class="t">Your station<small id="sum-station"></small></span><button class="q" data-h="h-station" aria-label="About Your station">?</button></summary>
@@ -227,7 +239,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
   </details>
 </section>
 </main>
-<nav><button data-t="now" class="on">Listen</button><button data-t="band">Band</button><button data-t="log">Log</button><button data-t="settings">Settings</button></nav>
+<nav><button data-t="now" class="on">Listen</button><button data-t="band">Band</button><button data-t="log">Log<span class="badge" id="lbadge"></span></button><button data-t="settings">Settings</button></nav>
 <script src="catalogue.js"></script>
 <script>
 const $=id=>document.getElementById(id), A=window.Android;
@@ -305,7 +317,7 @@ function tick(){if(micWanted&&!$('band').classList.contains('on')){micWanted=fal
  $('toggle').innerHTML=(s.status==='playing'||s.status==='waiting')?'&#10074;&#10074;':'&#9654;';
  let m=s.error||NEWS[n.state]||'';if(!s.error&&n.state==='has_news'&&n.failed)m=n.failed+' feed(s) failed on the last check.';if(s.refreshing)m='Fetching feeds...';if(!s.error&&s.sleepLeft>0)m=(m?m+' ':'')+'Stops in '+s.sleepLeft+' min.';$('msg').textContent=m;
  $('refresh').disabled=!!s.refreshing;
- feeds();list(s.id);logTick();}
+ feeds();list(s.id);logTick();badgeTick();}
 buildCat();
 let bandOn=0,dialV=7020,rit=0,passLo=-200,passHi=200,news=7020,copyShown=false;
 const LOW=7000,HIGH=7040,rxk=()=>dialV+rit/1000,spanK=()=>S.span||40;
@@ -326,26 +338,84 @@ function bandPaint(b){
  paintDial();
  const heard=k=>{const hz=(k-rxk())*1000;return hz>=passLo-50&&hz<=passHi+50;};
  const near=b.act.some(a=>heard(a.k)),atNews=heard(b.news);
- const w=b.wx||{on:false},atWx=!!(w.on&&heard(w.khz));
+ const w=b.wx||{on:false},atWx=!!(w.on&&heard(w.khz)),ev0=b.events||{},atNet=!!(ev0.net&&heard(ev0.netKhz));
  const wxLine=()=>'Weather station QWX: '+(w.real?'today\'s weather for '+w.place+', observed '+w.obs.slice(0,2)+':'+w.obs.slice(2)+' UTC':'made-up weather'+(w.place?' for '+w.place:''))+'. A bulletin, then a minute of silence.';
- $('tuned').textContent=!b.on?'Press play to start the band.':atNews?'Tuned to your news bulletin.':atWx?wxLine():near?'A station is on this frequency.':'Nothing here. Use Signal to jump to the next one.';
+ $('tuned').textContent=!b.on?'Press play to start the band.':atNews?'Tuned to your news bulletin.':atWx?wxLine():atNet?'The weekly QRS net at 12 WPM. '+(ev0.checkIn?'The net control is taking check-ins.':'Listen to the round of comments.'):near&&heard(7023)?'The old-timer\'s frequency, 7023 kHz.':near?'A station is on this frequency.':'Nothing here. Use Signal to jump to the next one.';
  storyPaint(b,heard);
- $('contest').textContent=b.contest?b.contest+' weekend':'';
+ const ev=b.events||{},tags=[];if(b.contest)tags.push(b.contest+' weekend');if(ev.skn)tags.push('Straight key night');if(ev.net)tags.push('QRS net on '+(+ev.netKhz).toFixed(0));
+ $('contest').textContent=tags.join(' \u00b7 ');
  $('bplay').innerHTML=(curStatus==='playing'||curStatus==='waiting')?'&#10074;&#10074; Pause':'&#9654; Play';
 }
 for(const k of TEXTS)$(k).onchange=()=>{const r=typeof A.setText==='function'?A.setText(k,$(k).value):'';$('serr').textContent=r;load();};
 // The Log tab: newest first; a contact that was not finished is shown plainly, not as an error.
 let logSig='';
 function when(t){const d=new Date(t),p=n=>(n<10?'0':'')+n;return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());}
-function logTick(){if(!$('log').classList.contains('on')||typeof A.log!=='function')return;const j=A.log()+A.logSummary();if(j===logSig)return;logSig=j;
- const sm=JSON.parse(A.logSummary()),rows=JSON.parse(A.log()),l=$('llist');
+// QSL cards arrive with the log: direct within the hour, via the bureau days later. The Log tab's badge counts new ones.
+let qslNew=null,lastBadge=0,openCard={};
+function qslSeen(){try{return new Set(JSON.parse(localStorage.getItem('qslseen')||'[]'));}catch(e){return new Set();}}
+function qslArrived(rows){const now=Date.now();return rows.filter(x=>x.qsl&&x.qsl.arrives&&x.qsl.arrives<=now);}
+function badgeTick(force){if(typeof A.log!=='function')return;if($('log').classList.contains('on')){$('lbadge').textContent='';return;}
+ if(qslNew!==null){qslNew=null;logSig='';}const now=Date.now();if(!force&&now-lastBadge<10000)return;lastBadge=now;
+ let rows;try{rows=JSON.parse(A.log());}catch(e){return;}
+ const seen=qslSeen(),n=qslArrived(rows).filter(x=>!seen.has(x.id)).length;$('lbadge').textContent=n?''+n:'';}
+function fitFont(g,t,w,px,f){let s=px;do{g.font=f.replace('#',s);s-=2;}while(s>14&&g.measureText(t).width>w);}
+// A card from the other station: their call large, QTH, date, the report they gave you; one of four designs.
+function qslDraw(c,x){const W=600,H=380,r=Math.min(2,window.devicePixelRatio||1);c.width=W*r;c.height=H*r;const g=c.getContext('2d');g.scale(r,r);
+ const d=(x.qsl&&x.qsl.design)||0,P=[['#f6efdc','#b3261e','#3a2a1a'],['#13294b','#f2b84b','#e8f0f2'],['#e9f3e6','#2f6b3a','#1f3323'],['#ffffff','#1d5fa8','#1a1a1a']][d],ac=P[1],tx=P[2];
+ g.fillStyle=P[0];g.fillRect(0,0,W,H);
+ if(d===0){g.fillStyle=ac;g.fillRect(0,0,W,20);g.fillRect(0,H-20,W,20);}
+ else if(d===1){g.strokeStyle=ac;g.lineWidth=3;g.strokeRect(10,10,W-20,H-20);g.lineWidth=1;g.strokeRect(17,17,W-34,H-34);}
+ else if(d===2){[['#bcd9b5',H-95,H-150,H-60,H-120],['#9cc594',H-45,H-85,H-30,H-60]].forEach(h=>{g.fillStyle=h[0];g.beginPath();g.moveTo(0,H);g.lineTo(0,h[1]);g.quadraticCurveTo(160,h[2],300,h[3]);g.quadraticCurveTo(460,h[4]+40,W,h[4]);g.lineTo(W,H);g.fill();});}
+ else{g.strokeStyle=ac;g.lineWidth=2;g.globalAlpha=.25;for(let i=1;i<=6;i++){g.beginPath();g.arc(W-60,80,i*24,Math.PI*.5,Math.PI*1.1);g.stroke();}g.globalAlpha=1;}
+ g.textBaseline='alphabetic';g.fillStyle=ac;fitFont(g,x.call,W-70,86,'bold #px Georgia,serif');g.fillText(x.call,32,116);
+ g.fillStyle=tx;g.font='22px Georgia,serif';const who=[x.name?'OP '+x.name:'',x.qth].filter(Boolean).join('  \u00b7  ');if(who)g.fillText(who,34,150);
+ if(x.ref){g.font='bold 18px system-ui,sans-serif';g.fillStyle=ac;g.fillText(x.site+' '+x.ref,34,178);}
+ const dt=new Date(x.at).toISOString(),cols=[['TO RADIO',S.mycall||''],['DATE',dt.slice(0,10)],['UTC',dt.slice(11,16)],['MHz',(x.khz/1000).toFixed(4)],['MODE','CW'],['RST',x.rcvd||'-']];
+ const y=206,cw=(W-68)/cols.length;g.strokeStyle=tx;g.globalAlpha=.6;g.lineWidth=1;g.strokeRect(34,y,W-68,62);g.beginPath();g.moveTo(34,y+24);g.lineTo(W-34,y+24);
+ for(let i=1;i<cols.length;i++){g.moveTo(34+i*cw,y);g.lineTo(34+i*cw,y+62);}g.stroke();g.globalAlpha=1;
+ cols.forEach((k,i)=>{g.fillStyle=tx;g.font='12px system-ui,sans-serif';g.fillText(k[0],40+i*cw,y+17);fitFont(g,k[1],cw-10,19,'bold #px system-ui,sans-serif');g.fillText(k[1],40+i*cw,y+50);});
+ g.fillStyle=tx;g.font='18px Georgia,serif';g.fillText((x.power?'PWR '+x.power+' W  \u00b7  ':'')+'TNX QSO 73',34,302);
+ g.font='13px system-ui,sans-serif';g.globalAlpha=.75;g.fillText('QSL '+(x.qsl&&x.qsl.via||'')+'  \u00b7  practice contact, CW News',34,H-34);g.globalAlpha=1;}
+function qslCanvas(x){const c=el('canvas','qsl');c.setAttribute('role','img');c.setAttribute('aria-label','QSL card from '+x.call);qslDraw(c,x);return c;}
+function logTick(){if(!$('log').classList.contains('on')||typeof A.log!=='function')return;
+ const j=A.log()+A.logSummary()+Math.floor(Date.now()/60000);if(j===logSig)return;logSig=j;
+ const sm=JSON.parse(A.logSummary()),rows=JSON.parse(A.log()),l=$('llist'),now=Date.now();
+ const seen=qslSeen(),got=qslArrived(rows);
+ if(qslNew===null){qslNew=new Set(got.filter(x=>!seen.has(x.id)).map(x=>x.id));got.forEach(x=>seen.add(x.id));try{localStorage.setItem('qslseen',JSON.stringify([...seen].slice(-600)));}catch(e){}}
+ $('lbadge').textContent='';
  $('lsum').textContent=sm.contacts===1?'1 contact, '+sm.countries+(sm.countries===1?' country':' countries'):sm.contacts+' contacts, '+sm.countries+(sm.countries===1?' country':' countries');
  l.textContent='';if(!rows.length)l.append(el('div','msg','No contacts yet.'));
- rows.forEach(x=>{const d=el('div','lg'+(x.complete?'':' part'));d.append(el('b','',x.call));
+ rows.forEach(x=>{const d=el('div','lg'+(x.complete?'':' part')),h=el('b','',x.call);d.append(h);if(qslNew.has(x.id))h.append(el('span','new','NEW QSL'));
   d.append(el('small','',when(x.at)+(x.khz?' · '+x.khz.toFixed(2)+' kHz':'')));
   const who=[x.name,x.qth].filter(Boolean).join(', ');if(who)d.append(el('small','',who));
   const rp=[x.sent&&'sent '+x.sent,x.rcvd&&'received '+x.rcvd].filter(Boolean).join(', ');if(rp)d.append(el('small','',rp));
-  if(!x.complete)d.append(el('small','','Not finished'));l.append(d);});}
+  if(x.ref)d.append(el('small','',x.site+' '+x.ref));
+  if(!x.complete)d.append(el('small','','Not finished'));
+  else if(x.qsl&&x.qsl.arrives){const in_=x.qsl.arrives<=now;const q=el('small','qs',in_?'QSL card received '+x.qsl.via+(openCard[x.id]?'':' · tap to see it'):'QSL card on its way '+(x.qsl.via==='direct'?'direct':'via the bureau'));d.append(q);
+   if(in_){d.style.cursor='pointer';d.onclick=()=>{openCard[x.id]=!openCard[x.id];logSig='';logTick();};if(openCard[x.id])d.append(qslCanvas(x));}}
+  l.append(d);});
+ // The cards received, newest first.
+ const cl=$('lclist'),coming=rows.filter(x=>x.qsl&&x.qsl.arrives>now).length;cl.textContent='';
+ $('lcsum').textContent=got.length+' received'+(coming?' · '+coming+' on the way':'');
+ if(!got.length)cl.append(el('div','msg',coming?'Cards are on their way. Direct cards come within the hour, bureau cards after a few days.':'Finish a contact and a QSL card may follow: some direct, some via the bureau days later.'));
+ if($('lcards').open)got.slice(0,30).forEach(x=>cl.append(qslCanvas(x)));
+ // Awards.
+ let aw=[];try{aw=typeof A.awards==='function'?JSON.parse(A.awards()):[];}catch(e){}
+ const al=$('lalist');al.textContent='';
+ $('lasum').textContent=aw.filter(a=>a.done).length+' of '+aw.length+' earned'+(aw.length?' · '+aw.map(a=>a.title.split(' ')[0]+' '+a.n).slice(0,3).join(', '):'');
+ aw.forEach(a=>{const d=el('div','aw'),t=el('div');t.append(el('b',a.done?'ok':'',(a.done?'\u2713 ':'')+a.title),el('span','',a.n+' / '+a.goal));d.append(t);
+  const b=el('div','bar'),i=el('i');i.style.width=Math.min(100,100*a.n/a.goal)+'%';b.append(i);d.append(b);
+  d.append(el('small','',a.what+(a.done?' Award earned.':a.step>0?' Step '+a.step+' of '+a.steps+' reached.':'')));al.append(d);});
+ // The regulars and the schedule.
+ let rg=[];try{rg=typeof A.regulars==='function'?JSON.parse(A.regulars()):[];}catch(e){}
+ const rl=$('lrlist');rl.textContent='';const w=rg.filter(r=>r.worked>0).length;$('lrsum').textContent='worked '+w+' of '+rg.length;
+ [['QRS net','Wednesdays at about 19:00 local time (sun time for your region) on 7036 kHz, 12 WPM, about half an hour. Tune there and tap Check in to the net; send DE and your call when asked QNI?'],
+  ['Straight key night','The first Saturday of each month from about 18:00 local time: everyone on a straight key or a bug, calling CQ SKN.'],
+  ['The old-timer','On 7023 kHz most evenings, on a bug. Slow down and have a chat.']].forEach(k=>{const d=el('div','rg');d.append(el('b','',k[0]),el('small','',k[1]));rl.append(d);});
+ rg.forEach(r=>{const d=el('div','rg');d.append(el('b','',r.call),document.createTextNode(' '+r.name+', '+r.qth));
+  d.append(el('small','',r.khz+' kHz · '+r.when+(r.role?' · '+r.role:'')+(r.worked?' · worked '+(r.worked===1?'once':r.worked+' times'):'')));rl.append(d);});}
+$('lcards').ontoggle=()=>{logSig='';logTick();};
+$('ladif').onclick=()=>{$('lerr').textContent=typeof A.exportAdif==='function'?A.exportAdif():'';};
 // The story station at 7010 kHz: a status line near it, and a panel (Episode, Position, Again) that a tap opens.
 let sOpen=false,sInfo=null,sEpFor='',sEps=[],sDrag=false;
 function storyPaint(b,heard){
@@ -406,7 +476,7 @@ $('ctemp').onchange=()=>{if($('ctemp').value==='')return;const v=$('ctext').valu
  if(v.indexOf(' DE ')<0&&last.startsWith('WX HR ')&&last.indexOf(' TEMP ')<0)$('ctext').value=v+' TEMP '+$('ctemp').value+' C';else addSeg('WX HR'+tempTxt());};
 $('cclear').onclick=()=>{$('ctext').value='';};
 $('csugsend').onclick=()=>{if(live.suggest){$('cerr').textContent=A.sendText(live.suggest);contactTick();}};
-$('cans').onclick=()=>{$('cerr').textContent=A.answer();contactTick();};
+$('cans').onclick=()=>{$('cerr').textContent=live&&live.canCheckIn&&typeof A.checkIn==='function'?A.checkIn():A.answer();contactTick();};
 $('ccq').onclick=()=>{$('cerr').textContent=A.callCq();contactTick();};
 $('csend').onclick=()=>{const r=A.sendText(wrapOver($('ctext').value));$('cerr').textContent=r;if(!r)$('ctext').value='';contactTick();};
 $('cuse').onclick=()=>{if(live.suggest){$('ctext').value=live.suggest;$('cbuild').open=true;}};
@@ -425,15 +495,17 @@ function contactTick(){
  const on=!!live.on;
  $('clive').style.display=on?'':'none';$('cstart').style.display=on?'none':'';
  // One button: Answer when a station calls CQ in the filter, otherwise Call CQ.
- $('cans').disabled=!live.canAnswer;$('ccq').disabled=!live.canCall;
- $('cans').style.display=live.canAnswer?'':'none';$('ccq').style.display=live.canAnswer?'none':'';
+ // At the QRS net while it takes check-ins, the same button checks in.
+ const ans=!!(live.canAnswer||live.canCheckIn);
+ $('cans').disabled=!ans;$('ccq').disabled=!live.canCall;$('cans').textContent=live.canCheckIn?'Check in to the net':'Answer the CQ';
+ $('cans').style.display=ans?'':'none';$('ccq').style.display=ans?'none':'';
  $('csum').textContent=live.summary||'';
  $('cnudge').style.display=(S.mycall==='SP0CWN'&&!on)?'':'none';
  if(on)$('tuned').textContent='';
  padTick(on);
  if(!on){$('ctrans').textContent=(S.showtext===1||typeof A.bandCopy!=='function')?'':A.bandCopy();return;}
  buildFold();
- $('ccall').textContent='In contact with '+live.call+(live.sending?' \u00b7 sending':'');
+ $('ccall').textContent=(live.net?'In the QRS net, net control '+live.call:'In contact with '+live.call)+(live.sending?' \u00b7 sending':'');
  $('csug').style.display=S.hint===0||!live.suggest?'none':'';$('csugt').textContent=live.suggest||'';
  const st=S.showtext||0,lines=(live.lines||[]).filter(x=>st!==1||x.startsWith('YOU:'));
  let t=lines.join('\n');if(st===2&&live.partial)t+=(t?'\n':'')+live.call+': '+live.partial;

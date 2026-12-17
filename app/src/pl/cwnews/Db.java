@@ -18,7 +18,7 @@ final class Db extends SQLiteOpenHelper {
         if (instance == null) instance = new Db(c.getApplicationContext());
         return instance;
     }
-    private Db(Context c) { super(c, "cwnews.db", null, 2); }
+    private Db(Context c) { super(c, "cwnews.db", null, 3); }
 
     @Override public void onConfigure(SQLiteDatabase d) { d.setForeignKeyConstraintsEnabled(true); }
     @Override public void onCreate(SQLiteDatabase d) {
@@ -26,9 +26,17 @@ final class Db extends SQLiteOpenHelper {
         d.execSQL("CREATE TABLE articles(id INTEGER PRIMARY KEY, feed_id INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE, uid TEXT NOT NULL, title TEXT NOT NULL, summary TEXT NOT NULL, link TEXT NOT NULL, pub INTEGER NOT NULL, fetched INTEGER NOT NULL, heard INTEGER NOT NULL DEFAULT 0, UNIQUE(feed_id, uid))");
         d.execSQL("CREATE INDEX articles_heard ON articles(heard)");
         createLog(d);
+        addLogColumns(d);
     }
-    /** Version 2 added the logbook; feeds and articles are left alone. */
-    @Override public void onUpgrade(SQLiteDatabase d, int o, int n) { if (o < 2) createLog(d); }
+    /** Version 2 added the logbook, version 3 powers, portable references and regulars to it; feeds and articles are left alone. */
+    @Override public void onUpgrade(SQLiteDatabase d, int o, int n) { if (o < 2) createLog(d); if (o < 3) addLogColumns(d); }
+    private static void addLogColumns(SQLiteDatabase d) {
+        d.execSQL("ALTER TABLE log ADD COLUMN power INTEGER NOT NULL DEFAULT 0");
+        d.execSQL("ALTER TABLE log ADD COLUMN my_power INTEGER NOT NULL DEFAULT 0");
+        d.execSQL("ALTER TABLE log ADD COLUMN site TEXT NOT NULL DEFAULT ''");
+        d.execSQL("ALTER TABLE log ADD COLUMN ref TEXT NOT NULL DEFAULT ''");
+        d.execSQL("ALTER TABLE log ADD COLUMN regular INTEGER NOT NULL DEFAULT 0");
+    }
     private static void createLog(SQLiteDatabase d) {
         d.execSQL("CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, call TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', qth TEXT NOT NULL DEFAULT '', rst_sent TEXT NOT NULL DEFAULT '', rst_rcvd TEXT NOT NULL DEFAULT '', khz REAL NOT NULL DEFAULT 0, complete INTEGER NOT NULL DEFAULT 0, overs INTEGER NOT NULL DEFAULT 0)");
     }
@@ -167,11 +175,27 @@ final class Db extends SQLiteOpenHelper {
         return a.toString();
     }
 
-    long addLog(long at, String call, String name, String qth, String rstSent, String rstRcvd, double khz, boolean complete, int overs) {
+    long addLog(Logbook.Rec r) {
         ContentValues v = new ContentValues();
-        v.put("at", at); v.put("call", call); v.put("name", name); v.put("qth", qth); v.put("rst_sent", rstSent); v.put("rst_rcvd", rstRcvd);
-        v.put("khz", khz); v.put("complete", complete ? 1 : 0); v.put("overs", overs);
+        v.put("at", r.at); v.put("call", r.call); v.put("name", r.name); v.put("qth", r.qth); v.put("rst_sent", r.sent); v.put("rst_rcvd", r.rcvd);
+        v.put("khz", r.khz); v.put("complete", r.complete ? 1 : 0); v.put("overs", r.overs);
+        v.put("power", r.power); v.put("my_power", r.myPower); v.put("site", r.site); v.put("ref", r.ref); v.put("regular", r.regular ? 1 : 0);
         return getWritableDatabase().insert("log", null, v);
+    }
+    /** Logged contacts, newest first; limit 0 for all. */
+    java.util.List<Logbook.Rec> logRecs(int limit) {
+        java.util.List<Logbook.Rec> l = new java.util.ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT id, at, call, name, qth, rst_sent, rst_rcvd, khz, complete, overs, power, my_power, site, ref, regular FROM log ORDER BY at DESC, id DESC"
+                + (limit > 0 ? " LIMIT " + limit : ""), null)) {
+            while (c.moveToNext()) {
+                Logbook.Rec r = new Logbook.Rec();
+                r.id = c.getLong(0); r.at = c.getLong(1); r.call = c.getString(2); r.name = c.getString(3); r.qth = c.getString(4); r.sent = c.getString(5); r.rcvd = c.getString(6);
+                r.khz = c.getDouble(7); r.complete = c.getInt(8) != 0; r.overs = c.getInt(9); r.power = c.getInt(10); r.myPower = c.getInt(11); r.site = c.getString(12); r.ref = c.getString(13);
+                r.regular = c.getInt(14) != 0;
+                l.add(r);
+            }
+        }
+        return l;
     }
     int logCount() { return count("SELECT COUNT(*) FROM log"); }
     /** Distinct country prefixes among the logged calls (see Profile.country). */
@@ -180,16 +204,5 @@ final class Db extends SQLiteOpenHelper {
         try (Cursor c = getReadableDatabase().rawQuery("SELECT call FROM log", null)) { while (c.moveToNext()) seen.add(Profile.country(c.getString(0))); }
         return seen.size();
     }
-    String logJson(int limit) throws Exception {
-        JSONArray a = new JSONArray();
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT id, at, call, name, qth, rst_sent, rst_rcvd, khz, complete, overs FROM log ORDER BY at DESC, id DESC LIMIT " + limit, null)) {
-            while (c.moveToNext()) {
-                JSONObject o = new JSONObject();
-                o.put("id", "" + c.getLong(0)); o.put("at", c.getLong(1)); o.put("call", c.getString(2)); o.put("name", c.getString(3)); o.put("qth", c.getString(4));
-                o.put("sent", c.getString(5)); o.put("rcvd", c.getString(6)); o.put("khz", c.getDouble(7)); o.put("complete", c.getInt(8) != 0); o.put("overs", c.getInt(9));
-                a.put(o);
-            }
-        }
-        return a.toString();
-    }
+    String logJson(int limit) { return Logbook.json(logRecs(limit)); }
 }

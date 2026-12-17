@@ -736,7 +736,7 @@ final class Band {
 
     /**
      * Which regular, if any, makes the next contact: one on the air now and not already on the band. The old-timer
-     * comes first in his evenings; otherwise about one contact in five is a regular's. Draws only from the regulars'
+     * comes first in their evenings; otherwise about one contact in five is a regular's. Draws only from the regulars'
      * own random source.
      */
     private int pickRegular() {
@@ -843,6 +843,19 @@ final class Band {
     /** For the page: the net and straight key night. */
     synchronized String eventsJson() {
         return "{\"skn\":" + skn() + ",\"net\":" + (netSt != null) + ",\"netKhz\":" + num(Net.KHZ) + ",\"checkIn\":" + (netSt != null && net.takingCheckIns()) + "}";
+    }
+
+    /** A regular on the air now and not on the band, to answer the user's CQ; -1 if none. Uses the caller's random source. */
+    synchronized int freeRegular(Dsp.Rng r) {
+        if (regs == null) return -1;
+        int dowUtc = hourUtcNow() < hourUtc ? (dow + 1) % 7 : dow;
+        double h = hourUtcNow();
+        List<Integer> on = new ArrayList<>();
+        for (int i = 0; i < Regulars.COUNT; i++) {
+            if (i == Regulars.NET_CONTROL && netSt != null) continue;
+            if (regs.onAir(i, dowUtc, h) && !onBand(regs.ops[i].call)) on.add(i);
+        }
+        return on.isEmpty() ? -1 : on.get(r.nextInt(on.size()));
     }
 
     /** For the tests: the net, or null. */

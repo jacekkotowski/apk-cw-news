@@ -31,7 +31,7 @@ public class MainActivity extends Activity {
     private Db db;
     // The live contact with a partner on the band, kept here so that it can be logged when it ends.
     private final Object liveLock = new Object();
-    private Partner contact;
+    private Live contact;
     private double contactKhz;
     private String summary = "";
 
@@ -81,11 +81,24 @@ public class MainActivity extends Activity {
     /** Logs the live contact, if any user over was made, and prepares the short summary the page shows. No score. */
     private void finishContact() {
         synchronized (liveLock) {
-            Partner p = contact;
+            Live p = contact;
             if (p == null) return;
             contact = null;
             Partner.Contact c = p.result();
-            if (c.overs > 0) db.addLog(System.currentTimeMillis(), c.call, c.name, c.qth, c.rstSent, c.rstRcvd, contactKhz, c.complete, c.overs);
+            long now = System.currentTimeMillis();
+            Regulars regs = CwService.regulars;
+            int reg = regs == null ? -1 : regs.index(c.call);
+            if (c.overs > 0) {
+                Logbook.Rec r = new Logbook.Rec();
+                r.at = now; r.call = c.call; r.name = c.name; r.qth = c.qth; r.sent = c.rstSent; r.rcvd = c.rstRcvd; r.khz = contactKhz; r.complete = c.complete; r.overs = c.overs;
+                r.power = c.power; r.myPower = profile().power; r.site = c.site; r.ref = c.ref; r.regular = reg >= 0;
+                db.addLog(r);
+            }
+            // A regular remembers the user after a finished contact: what they were told this time, or what they knew.
+            if (reg >= 0 && c.complete) {
+                regs.remember(reg, now, c.yourName, c.yourQth, c.yourRig, c.yourWx);
+                prefs.edit().putString("regmem", regs.memoryJson()).apply();
+            }
             String who = c.call + (c.name.isEmpty() ? "" : " (" + c.name + (c.qth.isEmpty() ? "" : ", " + c.qth) + ")");
             summary = c.complete
                 ? "Contact with " + who + ". You sent " + (c.rstSent.isEmpty() ? "no report" : c.rstSent) + " and received " + (c.rstRcvd.isEmpty() ? "none" : c.rstRcvd) + ". Thank you for the contact."
@@ -231,7 +244,7 @@ public class MainActivity extends Activity {
             }
             if (d.marks() == 0 || !d.overEnded(now, prefs.getInt("manners", 0))) return;
             Band b = CwService.band;
-            Partner p = b == null ? null : b.livePartner();
+            Live p = b == null ? null : b.livePartner();
             lastJson = d.timingsJson(""); lastText = d.text();
             if (p != null) {
                 double wpm = Math.max(5, Math.min(40, d.wpm()));
@@ -389,7 +402,7 @@ public class MainActivity extends Activity {
                 Paddle p = paddle;
                 double now = p == null ? 0 : p.sample() * 1000.0 / rate;
                 if (d.marks() == 0 || !d.overEnded(now, prefs.getInt("manners", 0))) continue;
-                Partner partner = b == null ? null : b.livePartner();
+                Live partner = b == null ? null : b.livePartner();
                 String text = d.text();
                 if (partner != null) b.userOver(Heard.parse(d.letters(), partner.expect()), (d.lastUpMs() - d.markStartMs(0)) / 1000.0, profile().sendWpm, CwService.dial, 0);
                 d.reset();
@@ -431,7 +444,8 @@ public class MainActivity extends Activity {
                 + ",\"contest\":\"" + (b == null || b.contest() == null ? "" : b.contest()) + "\""
                 + ",\"act\":" + (b == null ? "[]" : b.activityJson())
                 + ",\"story\":" + (b == null ? "{\"on\":false}" : b.storyJson())
-                + ",\"wx\":" + (b == null ? "{\"on\":false}" : b.wxJson()) + "}";
+                + ",\"wx\":" + (b == null ? "{\"on\":false}" : b.wxJson())
+                + ",\"events\":" + (b == null ? "{}" : b.eventsJson()) + "}";
         }
         /** The regions the listener can be in, as a JSON list of names; the region setting is an index into it. */
         @JavascriptInterface public String regions() { return new org.json.JSONArray(java.util.Arrays.asList(Prop.REGION_NAME)).toString(); }
@@ -596,6 +610,7 @@ public class MainActivity extends Activity {
                 if (!on) finishContact();
                 o.put("canAnswer", b != null && CwService.engine != null && !on && b.cqNear(CwService.rxKhz()) != null);
                 o.put("canCall", b != null && CwService.engine != null && !on && b.clearAt(CwService.dial));
+                o.put("canCheckIn", b != null && CwService.engine != null && !on && b.canCheckIn(CwService.rxKhz()));
                 o.put("tx", CwService.dial);
                 synchronized (liveLock) { o.put("summary", on ? "" : summary); }
                 return o.toString();
@@ -609,7 +624,10 @@ public class MainActivity extends Activity {
             Qso q = b.cqNear(khz);
             if (q == null) return "No station is calling CQ here.";
             Profile me = profile();
-            Partner p = Partner.from(q, 0, b.scene(), new Dsp.Rng(System.nanoTime()), me, me.manners);
+            Regulars regs = CwService.regulars;
+            int reg = regs == null ? -1 : regs.index(q.call[0]);
+            Partner p = reg < 0 ? Partner.from(q, 0, b.scene(), new Dsp.Rng(System.nanoTime()), me, me.manners)
+                : Partner.from(q, 0, b.scene(), new Dsp.Rng(System.nanoTime()), me, me.manners, regs.ops[reg], regs.memory(reg));
             p.baseWpm = prefs.getInt("wpm", 20); p.logged = db.logCount();
             if (!b.takeOver(khz, p)) return "That station cannot be answered now.";
             synchronized (liveLock) { contact = p; contactKhz = khz; summary = ""; }
@@ -622,7 +640,12 @@ public class MainActivity extends Activity {
             if (b == null || e == null) return "Press play to start the band.";
             if (!b.clearAt(CwService.dial)) return "Another station is on this frequency. Tune to a clear one.";
             Profile me = profile();
-            Partner p = Partner.answering(new Dsp.Rng(System.nanoTime()), b.scene(), me, me.manners, Math.max(0, Math.min(2, prefs.getInt("ckind", Partner.STANDARD))));
+            // Now and then one of the regulars on the air answers, and greets the user by name if they have met.
+            Dsp.Rng rr = new Dsp.Rng(System.nanoTime());
+            Regulars regs = CwService.regulars;
+            int reg = regs != null && rr.chance(0.35) ? b.freeRegular(rr) : -1;
+            int kind = Math.max(0, Math.min(2, prefs.getInt("ckind", Partner.STANDARD)));
+            Partner p = reg < 0 ? Partner.answering(rr, b.scene(), me, me.manners, kind) : Partner.answering(rr, b.scene(), me, me.manners, kind, regs.ops[reg], regs.memory(reg));
             p.baseWpm = prefs.getInt("wpm", 20); p.logged = db.logCount();
             Keying k = Keying.build("CQ CQ DE " + me.call + " " + me.call + " K", new Timing(me.sendWpm, me.sendWpm), CwService.RATE);
             double after = k.totalSamples / (double) CwService.RATE;
@@ -631,11 +654,21 @@ public class MainActivity extends Activity {
             synchronized (liveLock) { contact = p; contactKhz = CwService.dial; summary = ""; }
             return "";
         }
+        /** Joins the QRS net the receiver is tuned to: the user's overs go to the net control from now on. */
+        @JavascriptInterface public String checkIn() {
+            Band b = CwService.band;
+            if (b == null || CwService.engine == null) return "Press play to start the band.";
+            double khz = CwService.rxKhz();
+            Net n = b.joinNet(khz, profile());
+            if (n == null) return "The net is not taking check-ins now.";
+            synchronized (liveLock) { contact = n; contactKhz = Net.KHZ; summary = ""; }
+            return "";
+        }
         /** Plays what the user typed and gives it to the partner as an over. */
         @JavascriptInterface public String sendText(String text) {
             Band b = CwService.band;
             Engine e = CwService.engine;
-            Partner p = b == null ? null : b.livePartner();
+            Live p = b == null ? null : b.livePartner();
             if (p == null || e == null) return "No contact is running.";
             String t = text == null ? "" : text.toUpperCase().replaceAll("\\s+", " ").trim();
             if (t.isEmpty()) return "Type something to send.";
@@ -760,6 +793,35 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public String log() { try { return db.logJson(200); } catch (Exception e) { return "[]"; } }
         @JavascriptInterface public String logSummary() { return "{\"contacts\":" + db.logCount() + ",\"countries\":" + db.logCountries() + "}"; }
+        /** The awards, from the whole log. */
+        @JavascriptInterface public String awards() {
+            try { return Logbook.awardsJson(db.logRecs(0), CwService.regulars); } catch (Exception e) { return "[]"; }
+        }
+        /** The band's regulars with where and when to find them; [] until the band has started once. */
+        @JavascriptInterface public String regulars() {
+            Regulars r = CwService.regulars != null ? CwService.regulars : CwService.regulars(prefs, Math.max(0, Math.min(Prop.REGION.length - 1, prefs.getInt("region", 0))));
+            return r.listJson();
+        }
+        /** Shares the whole log as an ADIF file through the share sheet. Returns "" or a message for the page. */
+        @JavascriptInterface public String exportAdif() {
+            try {
+                java.util.List<Logbook.Rec> recs = db.logRecs(0);
+                if (recs.isEmpty()) return "The log is empty.";
+                String version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+                String text = Logbook.adif(recs, profile().call, version, System.currentTimeMillis());
+                String name = "cwnews-log-" + Logbook.stamp(System.currentTimeMillis(), "yyyyMMdd") + ".adi";
+                java.io.File dir = LogFile.dir(MainActivity.this);
+                java.io.File[] old = dir.listFiles();
+                if (old != null) for (java.io.File f : old) f.delete();
+                try (java.io.Writer w = new java.io.OutputStreamWriter(new java.io.FileOutputStream(new java.io.File(dir, name)), java.nio.charset.StandardCharsets.UTF_8)) { w.write(text); }
+                android.net.Uri u = LogFile.uri(name);
+                Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, u).putExtra(Intent.EXTRA_SUBJECT, "CW News log (ADIF, simulated practice contacts)")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                send.setClipData(android.content.ClipData.newRawUri(name, u));
+                runOnUiThread(() -> startActivity(Intent.createChooser(send, "Export the log")));
+                return "";
+            } catch (Exception e) { return "The log could not be exported."; }
+        }
         @JavascriptInterface public void command(String a) {
             if (a.equals(CwService.PLAY) || a.equals(CwService.TOGGLE) || a.equals(CwService.REPLAY)) runOnUiThread(MainActivity.this::askNotifications);
             service(a, -1);
