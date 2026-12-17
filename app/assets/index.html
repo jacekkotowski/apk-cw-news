@@ -67,15 +67,31 @@ details{background:var(--panel);border-radius:8px;margin:8px 0;padding:0 12px}su
 .pd.on{background:linear-gradient(180deg,#f2b84b,#c98f2c);box-shadow:inset 0 3px 0 rgba(0,0,0,.25)}.pd.on b,.pd.on small{color:#10222c}
 .ftag{position:absolute;top:3px;left:6px;font-size:11px;color:var(--gold);background:rgba(8,20,26,.75);padding:0 5px;border-radius:4px;pointer-events:none}.ftag:empty{display:none}
 .nudge{color:var(--gold);font-size:14px;margin:8px 0;cursor:pointer}
+details.sec>summary{display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer}details.sec>summary::-webkit-details-marker{display:none}
+details.sec>summary .t{flex:1;min-width:0}details.sec>summary .t small{display:block;color:var(--dim);font-weight:400;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+details.sec>summary:after{content:'\25B8';color:var(--dim);flex:none}details.sec[open]>summary:after{content:'\25BE'}
+.sec .msg,.sec details,.sec .feed,.sec input[type=text],.sec input[type=url],.sec select{background:var(--bg)}.sec .set:first-child{margin-top:0}.sec>.set:last-child,.sec>.msg:last-child{margin-bottom:14px}
+.q{width:28px;height:28px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--dim);font:inherit;font-size:14px;padding:0;flex:none}.q.on{color:var(--gold);border-color:var(--gold)}
+.ctrl{gap:10px}.ctrl #lmore{width:44px;height:44px;background:none;font-size:20px}
+.lmenu{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:4px 0 10px}.lmenu[hidden]{display:none}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-radius:8px;padding:12px;font:13px/1.5 ui-monospace,monospace;margin:10px 0}pre:empty{display:none}
 </style></head><body>
 <main>
 <section id="now" class="on">
   <div class="src" id="src"></div><div class="head" id="head">CW News</div>
   <div class="bar"><i id="prog"></i></div>
-  <div class="ctrl"><button id="prev" aria-label="Previous story">&#9198;</button><button id="toggle" aria-label="Play or pause">&#9654;</button><button id="next" aria-label="Next story">&#9197;</button><button id="stop" aria-label="Stop">&#9632;</button></div>
+  <div class="ctrl"><button id="prev" aria-label="Previous story">&#9198;</button><button id="toggle" aria-label="Play or pause">&#9654;</button><button id="next" aria-label="Next story">&#9197;</button><button id="stop" aria-label="Stop">&#9632;</button><button id="lmore" aria-label="More: refresh, replay" aria-expanded="false">&#8943;</button></div>
+  <div class="lmenu" id="lmenu" hidden><button class="btn" id="refresh">Refresh now</button><button class="btn" id="replay">Replay all cached</button></div>
   <div class="msg" id="msg"></div>
-  <div class="row"><button class="btn" id="refresh">Refresh now</button><button class="btn" id="replay">Replay all cached</button></div>
+  <details class="sec" id="feedsfold"><summary><span class="t">Feeds<small id="fsum"></small></span></summary>
+    <h2>Add a feed</h2>
+    <input type="url" id="url" placeholder="https://example.com/rss" autocomplete="off" autocapitalize="off"><input type="text" id="name" placeholder="Name (optional), e.g. BBC World (BBC)">
+    <div class="row"><button class="btn" id="add">Add</button><button class="btn" id="cancel" style="display:none">Cancel</button></div>
+    <div class="msg bad" id="ferr"></div>
+    <h2>Your feeds</h2><div id="flist"></div>
+    <h2>Built-in catalogue</h2><div id="cat"></div>
+    <div class="msg" style="color:var(--dim)">Feeds usually carry only a headline and a short summary, so full articles are not sent. When the app is closed, Android decides when a check really runs.</div>
+  </details>
   <h2>Stories</h2><div id="list"></div>
 </section>
 <section id="band">
@@ -131,95 +147,118 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
   </div>
   </div>
 </section>
-<section id="feeds">
-  <h2>Add a feed</h2>
-  <input type="url" id="url" placeholder="https://example.com/rss" autocomplete="off" autocapitalize="off"><input type="text" id="name" placeholder="Name (optional), e.g. BBC World (BBC)">
-  <div class="row"><button class="btn" id="add">Add</button><button class="btn" id="cancel" style="display:none">Cancel</button></div>
-  <div class="msg bad" id="ferr"></div>
-  <h2>Your feeds</h2><div id="flist"></div>
-  <h2>Built-in catalogue</h2><div id="cat"></div>
-</section>
 <section id="log">
   <div class="msg" id="lsum"></div>
   <div id="llist"></div>
 </section>
 <section id="settings">
   <details id="howto"><summary>How to use</summary>
-    <div class="msg" style="color:var(--dim)"><b style="color:var(--text)">News.</b> Feeds tab: add a feed from the catalogue. Listen tab: Play. Each headline is sent as Morse.<br><br>
+    <div class="msg" style="color:var(--dim)"><b style="color:var(--text)">News.</b> Listen tab: open Feeds and add a feed from the catalogue, then Play. Each headline is sent as Morse.<br><br>
     <b style="color:var(--text)">The band.</b> Band tab: Play, then turn the knob (or tap the waterfall, or use the Signal buttons) to find stations. The text window below shows what the station sends, to check what you copied.<br><br>
     <b style="color:var(--text)">A contact.</b> First set your callsign, name and QTH under Your station below. On the Band tab tap Answer when a station calls CQ, or Call CQ on a clear spot. Build your over with the buttons (RST, Name, QTH, Weather, Rig, Ant) and tap Send, or tap Send this for the suggested text. The partner is patient: it asks again, slows down and never fails you. Net puts the dial on its signal. End contact logs it.<br><br>
     <b style="color:var(--text)">Stories.</b> Settings, Story station: choose a net or add your own .txt file. Tune the Band tab to 7010 kHz and listen to the stations talking to each other; it resumes where you stopped. Tap the Story line to pick an episode, move along the story, or hear the last over again.<br><br>
     <b style="color:var(--text)">With the paddle.</b> Send with Paddle (the default for a new install): in a contact, two paddles appear on the Band tab, dits on the left. Key the suggested text; the line You sent shows what was read, and your signal shows on the waterfall in green. End your over with K or KN.<br><br>
     <b style="color:var(--text)">With a key.</b> Set Send with to My key, then tap Set up my key on the Band tab (about 8 seconds; repeat it when the noise changes). Key the suggested text; the line You sent shows what was read.</div>
   </details>
-  <h2>Your station</h2>
-  <div class="set"><label for="mycall">Callsign</label><input type="text" id="mycall" autocomplete="off" autocapitalize="characters" maxlength="10" aria-label="Your callsign"></div>
-  <div class="set"><label for="myname">Name</label><input type="text" id="myname" autocomplete="off" autocapitalize="characters" maxlength="20" aria-label="Your name"></div>
-  <div class="set"><label for="myqth">QTH (your place)</label><input type="text" id="myqth" autocomplete="off" autocapitalize="characters" maxlength="20" aria-label="Your QTH"></div>
-  <div class="set"><label for="myrig">Rig</label><input type="text" id="myrig" autocomplete="off" autocapitalize="characters" maxlength="20" aria-label="Your rig"></div>
-  <div class="set"><label for="myant">Antenna</label><input type="text" id="myant" autocomplete="off" autocapitalize="characters" maxlength="20" aria-label="Your antenna"></div>
-  <div class="msg bad" id="serr"></div>
-  <div class="set"><label>Power</label><div class="seg" data-k="power"><button data-v="5">5 W</button><button data-v="10">10 W</button><button data-v="50">50 W</button><button data-v="100">100 W</button></div></div>
-  <div class="set"><label>Sending speed (typing and paddle)<b id="v-sendwpm"></b></label><input type="range" id="sendwpm" min="5" max="30" aria-label="Sending speed for typed text and the paddle"></div>
-  <div class="set"><label>Partners are</label><div class="seg" data-k="manners"><button data-v="0">Patient</button><button data-v="1">Normal</button><button data-v="2">Realistic</button></div></div>
-  <div class="set"><label>Send with</label><div class="seg" data-k="sendwith"><button data-v="2">Paddle</button><button data-v="0">Typing</button><button data-v="1">My key (mic)</button></div></div>
-  <div id="kpset">
-  <div class="set"><label>Paddle keyer</label><div class="seg" data-k="kmode"><button data-v="0">Iambic B</button><button data-v="1">Iambic A</button></div></div>
-  <div class="set"><label>Dits on the</label><div class="seg" data-k="kswap"><button data-v="0">Left</button><button data-v="1">Right</button></div></div>
-  <div class="set"><label>Vibrate with each dit and dah</label><div class="seg" data-k="kvib"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
-  </div>
-  <div class="set"><label>Show their text</label><div class="seg" data-k="showtext"><button data-v="0">After each over</button><button data-v="1">Never</button><button data-v="2">As they send</button></div></div>
-  <div class="set"><label>Hint and suggested text during a contact</label><div class="seg" data-k="hint"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
-  <div class="msg" style="color:var(--dim)">Paddle: two paddles appear on the Band tab during a contact. Hold one for a row of dits or dahs, squeeze both to alternate. Iambic B adds one more element when you let go of a squeeze; Iambic A does not. "My key" listens to your own key's buzzer through the microphone; set it up on the Band tab. Typing always works too. Patient partners wait for you, ask again kindly and never fail a contact.</div>
-  <h2>Morse</h2>
-  <div class="set"><label>Character speed<b id="v-wpm"></b></label><input type="range" id="wpm" min="5" max="50"></div>
-  <div class="set"><label>Effective speed<b id="v-eff"></b></label><input type="range" id="eff" min="5" max="50"></div>
-  <div class="set"><label>Tone<b id="v-pitch"></b></label><input type="range" id="pitch" min="400" max="1000" step="10"></div>
-  <div class="set"><label>Volume<b id="v-volume"></b></label><input type="range" id="volume" min="5" max="100" step="5"></div>
-  <h2>Calming background</h2>
-  <div class="seg" data-k="bed"><button data-v="1">Ionosphere</button><button data-v="2">Cosmic</button><button data-v="0">Off</button></div>
-  <div class="set"><label>Background level<b id="v-bedDb"></b></label><input type="range" id="bedDb" min="-40" max="-12"></div>
-  <h2>Band</h2>
-  <div class="set"><label>Length of a contact when you call CQ</label><div class="seg" data-k="ckind"><button data-v="0">Short</button><button data-v="1">Standard</button><button data-v="2">Chat</button></div></div>
-  <div class="set"><label>When a contact ends</label><div class="seg" data-k="follow"><button data-v="0">Stay</button><button data-v="1">Go to the strongest</button></div></div>
-  <div class="set"><label for="region">Your region</label><select id="region" aria-label="Your region"></select></div>
-  <div class="msg" style="color:var(--dim)">The band is always busy. Pick the band weather: Summer static is the default. It follows the clock from where you are: nearby stations by day, distant ones after dark, and nearby ones drop into the skip zone at night. Evenings and weekends are busier, and on the big contest weekends the band fills with contest stations.</div>
-  <div class="set"><label for="weather">Band weather</label><select id="weather" aria-label="Band weather"><option value="2">Summer static</option><option value="1">Calm</option><option value="3">Storm nearby</option><option value="0">Auto (season and chance)</option><option value="4">Aurora</option><option value="5">Solar flare</option></select></div>
-  <h2>Story station, 7010 kHz</h2>
-  <div class="set"><label for="story">Story</label><select id="story" aria-label="Story"></select></div>
-  <div class="row"><button class="btn" id="sadd">Add a .txt file</button><button class="btn" id="srm" style="display:none">Remove</button></div>
-  <div class="msg bad" id="sterr"></div>
-  <div class="msg" style="color:var(--dim)">Tune to 7010 kHz. The story waits while you are away. Show their text applies to it.</div>
-  <h2>Weather station, 7000 kHz</h2>
-  <div class="set"><label>Weather</label><div class="seg" data-k="wxreal"><button data-v="0">Made up</button><button data-v="1">Real, from the internet</button></div></div>
-  <div class="set" id="wxset"><label for="wxq">Place: a town, or a position such as 52.2, 21.0</label><div class="txrow"><input type="text" id="wxq" autocomplete="off" maxlength="60" aria-label="Weather station place"><button class="btn" id="wxfind">Find</button></div></div>
-  <div class="msg" id="wxst"></div>
-  <div class="msg bad" id="wxerr"></div>
-  <div class="msg" style="color:var(--dim)">Tune to 7000 kHz for an old-time weather broadcast: a bulletin at 18 WPM, then a minute of silence. QWX is a made-up call; no real station has a Q call. With real weather on, the app asks open-meteo.com for today's weather once an hour and sends only the place, rounded to about 10 km. Find sends the town name once. Weather data by Open-Meteo.com (CC BY 4.0).</div>
-  <h2>Sleep</h2>
-  <div class="set"><label>Stop playing after</label><div class="seg" data-k="sleep"><button data-v="0">Off</button><button data-v="15">15 min</button><button data-v="30">30 min</button><button data-v="60">60 min</button></div></div>
-  <h2>News</h2>
-  <div class="set"><label>Send</label><div class="seg" data-k="mode"><button data-v="0">Headline</button><button data-v="1">Headline + summary</button></div></div>
-  <div class="set"><label>Ham abbreviations in the news (AND = ES, THANKS = TNX)</label><div class="seg" data-k="abbr"><button data-v="0">Off</button><button data-v="1">Light</button><button data-v="2">Full</button></div></div>
-  <div class="set"><label>Announce the source (DE ...)</label><div class="seg" data-k="announce"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
-  <div class="set"><label>Continue to the next story</label><div class="seg" data-k="auto"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
-  <div class="set"><label>Story age</label><div class="seg" data-k="age"><button data-v="6">6 h</button><button data-v="24">24 h</button><button data-v="168">7 days</button><button data-v="0">All</button></div></div>
-  <div class="set"><label>Check for new stories</label><div class="seg" data-k="refresh"><button data-v="15">15 min</button><button data-v="30">30 min</button><button data-v="60">1 h</button><button data-v="0">Manual</button></div></div>
-  <details id="abl"><summary>Abbreviation list</summary><div id="abt"></div></details>
-  <div class="msg" style="color:var(--dim)">Feeds usually carry only a headline and a short summary, so full articles are not sent. When the app is closed, Android decides when a check really runs.</div>
+  <details class="sec set-sec" id="s-station"><summary><span class="t">Your station<small id="sum-station"></small></span><button class="q" data-h="h-station" aria-label="About Your station">?</button></summary>
+    <div class="msg help" id="h-station" hidden>Paddle: two paddles appear on the Band tab during a contact. Hold one for a row of dits or dahs, squeeze both to alternate. Iambic B adds one more element when you let go of a squeeze; Iambic A does not. "My key" listens to your own key's buzzer through the microphone; set it up on the Band tab. Typing always works too.</div>
+    <div class="set"><label for="mycall">Callsign</label><input type="text" id="mycall" autocomplete="off" autocapitalize="characters" maxlength="10" aria-label="Your callsign"></div>
+    <div class="set"><label for="myname">Name</label><input type="text" id="myname" autocomplete="off" autocapitalize="characters" maxlength="20" aria-label="Your name"></div>
+    <div class="set"><label for="myqth">QTH (your place)</label><input type="text" id="myqth" autocomplete="off" autocapitalize="characters" maxlength="20" aria-label="Your QTH"></div>
+    <div class="set"><label for="myrig">Rig</label><input type="text" id="myrig" autocomplete="off" autocapitalize="characters" maxlength="20" aria-label="Your rig"></div>
+    <div class="set"><label for="myant">Antenna</label><input type="text" id="myant" autocomplete="off" autocapitalize="characters" maxlength="20" aria-label="Your antenna"></div>
+    <div class="msg bad" id="serr"></div>
+    <div class="set"><label>Power</label><div class="seg" data-k="power"><button data-v="5">5 W</button><button data-v="10">10 W</button><button data-v="50">50 W</button><button data-v="100">100 W</button></div></div>
+    <div class="set"><label>Sending speed (typing and paddle)<b id="v-sendwpm"></b></label><input type="range" id="sendwpm" min="5" max="30" aria-label="Sending speed for typed text and the paddle"></div>
+    <div class="set"><label>Send with</label><div class="seg" data-k="sendwith"><button data-v="2">Paddle</button><button data-v="0">Typing</button><button data-v="1">My key (mic)</button></div></div>
+    <div id="kpset">
+    <div class="set"><label>Paddle keyer</label><div class="seg" data-k="kmode"><button data-v="0">Iambic B</button><button data-v="1">Iambic A</button></div></div>
+    <div class="set"><label>Dits on the</label><div class="seg" data-k="kswap"><button data-v="0">Left</button><button data-v="1">Right</button></div></div>
+    <div class="set"><label>Vibrate with each dit and dah</label><div class="seg" data-k="kvib"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
+    </div>
+  </details>
+  <details class="sec set-sec" id="s-contacts"><summary><span class="t">Contacts<small id="sum-contacts"></small></span><button class="q" data-h="h-contacts" aria-label="About Contacts">?</button></summary>
+    <div class="msg help" id="h-contacts" hidden>Patient partners wait for you, ask again kindly and never fail a contact. Show their text decides when the text window shows what the other station sent; it applies to the story station too.</div>
+    <div class="set"><label>Partners are</label><div class="seg" data-k="manners"><button data-v="0">Patient</button><button data-v="1">Normal</button><button data-v="2">Realistic</button></div></div>
+    <div class="set"><label>Show their text</label><div class="seg" data-k="showtext"><button data-v="0">After each over</button><button data-v="1">Never</button><button data-v="2">As they send</button></div></div>
+    <div class="set"><label>Hint and suggested text during a contact</label><div class="seg" data-k="hint"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
+    <div class="set"><label>Length of a contact when you call CQ</label><div class="seg" data-k="ckind"><button data-v="0">Short</button><button data-v="1">Standard</button><button data-v="2">Chat</button></div></div>
+    <div class="set"><label>When a contact ends</label><div class="seg" data-k="follow"><button data-v="0">Stay</button><button data-v="1">Go to the strongest</button></div></div>
+  </details>
+  <details class="sec set-sec" id="s-morse"><summary><span class="t">Morse<small id="sum-morse"></small></span></summary>
+    <div class="set"><label>Character speed<b id="v-wpm"></b></label><input type="range" id="wpm" min="5" max="50"></div>
+    <div class="set"><label>Effective speed<b id="v-eff"></b></label><input type="range" id="eff" min="5" max="50"></div>
+  </details>
+  <details class="sec set-sec" id="s-sound"><summary><span class="t">Sound<small id="sum-sound"></small></span></summary>
+    <div class="set"><label>Tone<b id="v-pitch"></b></label><input type="range" id="pitch" min="400" max="1000" step="10"></div>
+    <div class="set"><label>Volume<b id="v-volume"></b></label><input type="range" id="volume" min="5" max="100" step="5"></div>
+    <div class="set"><label>Calming background</label><div class="seg" data-k="bed"><button data-v="1">Ionosphere</button><button data-v="2">Cosmic</button><button data-v="0">Off</button></div></div>
+    <div class="set"><label>Background level<b id="v-bedDb"></b></label><input type="range" id="bedDb" min="-40" max="-12"></div>
+    <div class="set"><label>Stop playing after</label><div class="seg" data-k="sleep"><button data-v="0">Off</button><button data-v="15">15 min</button><button data-v="30">30 min</button><button data-v="60">60 min</button></div></div>
+  </details>
+  <details class="sec set-sec" id="s-band"><summary><span class="t">Band<small id="sum-band"></small></span><button class="q" data-h="h-band" aria-label="About Band">?</button></summary>
+    <div class="msg help" id="h-band" hidden>The band is always busy. Pick the band weather: Summer static is the default. It follows the clock from where you are: nearby stations by day, distant ones after dark, and nearby ones drop into the skip zone at night. Evenings and weekends are busier, and on the big contest weekends the band fills with contest stations.</div>
+    <div class="set"><label for="region">Your region</label><select id="region" aria-label="Your region"></select></div>
+    <div class="set"><label for="weather">Band weather</label><select id="weather" aria-label="Band weather"><option value="2">Summer static</option><option value="1">Calm</option><option value="3">Storm nearby</option><option value="0">Auto (season and chance)</option><option value="4">Aurora</option><option value="5">Solar flare</option></select></div>
+  </details>
+  <details class="sec set-sec" id="s-story"><summary><span class="t">Story station, 7010 kHz<small id="sum-story"></small></span><button class="q" data-h="h-story" aria-label="About Story station, 7010 kHz">?</button></summary>
+    <div class="msg help" id="h-story" hidden>Tune to 7010 kHz. The story waits while you are away and resumes where you stopped. Tap the Story line on the Band tab to pick an episode or hear the last over again.</div>
+    <div class="set"><label for="story">Story</label><select id="story" aria-label="Story"></select></div>
+    <div class="row"><button class="btn" id="sadd">Add a .txt file</button><button class="btn" id="srm" style="display:none">Remove</button></div>
+    <div class="msg bad" id="sterr"></div>
+  </details>
+  <details class="sec set-sec" id="s-wx"><summary><span class="t">Weather station, 7000 kHz<small id="sum-wx"></small></span><button class="q" data-h="h-wx" aria-label="About Weather station, 7000 kHz">?</button></summary>
+    <div class="msg help" id="h-wx" hidden>Tune to 7000 kHz for an old-time weather broadcast: a bulletin at 18 WPM, then a minute of silence. QWX is a made-up call; no real station has a Q call. With real weather on, the app asks open-meteo.com for today's weather once an hour and sends only the place, rounded to about 10 km. Find sends the town name once.</div>
+    <div class="set"><label>Weather</label><div class="seg" data-k="wxreal"><button data-v="0">Made up</button><button data-v="1">Real, from the internet</button></div></div>
+    <div class="set" id="wxset"><label for="wxq">Place: a town, or a position such as 52.2, 21.0</label><div class="txrow"><input type="text" id="wxq" autocomplete="off" maxlength="60" aria-label="Weather station place"><button class="btn" id="wxfind">Find</button></div></div>
+    <div class="msg" id="wxst"></div>
+    <div class="msg bad" id="wxerr"></div>
+    <div class="msg" style="color:var(--dim)">Weather data by Open-Meteo.com (CC BY 4.0).</div>
+  </details>
+  <details class="sec set-sec" id="s-news"><summary><span class="t">News<small id="sum-news"></small></span><button class="q" data-h="h-news" aria-label="About News">?</button></summary>
+    <div class="msg help" id="h-news" hidden>Feeds usually carry only a headline and a short summary, so full articles are not sent. When the app is closed, Android decides when a check really runs. Add feeds under Feeds on the Listen tab.</div>
+    <div class="set"><label>Send</label><div class="seg" data-k="mode"><button data-v="0">Headline</button><button data-v="1">Headline + summary</button></div></div>
+    <div class="set"><label>Ham abbreviations in the news (AND = ES, THANKS = TNX)</label><div class="seg" data-k="abbr"><button data-v="0">Off</button><button data-v="1">Light</button><button data-v="2">Full</button></div></div>
+    <div class="set"><label>Announce the source (DE ...)</label><div class="seg" data-k="announce"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
+    <div class="set"><label>Continue to the next story</label><div class="seg" data-k="auto"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
+    <div class="set"><label>Story age</label><div class="seg" data-k="age"><button data-v="6">6 h</button><button data-v="24">24 h</button><button data-v="168">7 days</button><button data-v="0">All</button></div></div>
+    <div class="set"><label>Check for new stories</label><div class="seg" data-k="refresh"><button data-v="15">15 min</button><button data-v="30">30 min</button><button data-v="60">1 h</button><button data-v="0">Manual</button></div></div>
+    <details id="abl"><summary>Abbreviation list</summary><div id="abt"></div></details>
+  </details>
 </section>
 </main>
-<nav><button data-t="now" class="on">Listen</button><button data-t="band">Band</button><button data-t="log">Log</button><button data-t="feeds">Feeds</button><button data-t="settings">Settings</button></nav>
+<nav><button data-t="now" class="on">Listen</button><button data-t="band">Band</button><button data-t="log">Log</button><button data-t="settings">Settings</button></nav>
 <script src="catalogue.js"></script>
 <script>
 const $=id=>document.getElementById(id), A=window.Android;
-const NEWS={no_feeds:'No feeds yet. Add one on the Feeds tab.',never_fetched:'Fetching your feeds. Press Refresh if nothing appears.',empty_feeds:'Your feeds were fetched but contain no stories.',fetch_error:'The feeds could not be fetched. See the Feeds tab for the reason.',offline_empty:'No network and nothing cached yet.',offline_cache:'No network. Playing stories already cached.',all_heard:'All stories heard. New ones will play as they arrive, or use Replay all cached.',has_news:''};
+const NEWS={no_feeds:'No feeds yet. Open Feeds below and add one from the catalogue.',never_fetched:'Fetching your feeds. Press Refresh if nothing appears.',empty_feeds:'Your feeds were fetched but contain no stories.',fetch_error:'The feeds could not be fetched. Open Feeds below for the reason.',offline_empty:'No network and nothing cached yet.',offline_cache:'No network. Playing stories already cached.',all_heard:'All stories heard. New ones will play as they arrive, or use Replay all cached.',has_news:''};
 let S={},editing=null,listSig='',feedSig='';
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,section').forEach(e=>e.classList.remove('on'));b.classList.add('on');$(b.dataset.t).classList.add('on');});
 ['prev','next','stop'].forEach(c=>$(c).onclick=()=>A.command(c));
 $('toggle').onclick=()=>A.command('toggle');
-$('replay').onclick=()=>A.command('replay');
-$('refresh').onclick=()=>A.refresh();
+// The Listen tab's ⋯ menu: Refresh now and Replay all cached. A choice closes it.
+function lmenu(open){$('lmenu').hidden=!open;$('lmore').setAttribute('aria-expanded',open?'true':'false');}
+$('lmore').onclick=()=>lmenu($('lmenu').hidden);
+$('replay').onclick=()=>{lmenu(false);A.command('replay');};
+$('refresh').onclick=()=>{lmenu(false);A.refresh();};
+// Settings is an accordion: one fold open at a time; each closed fold says what is set inside it.
+document.querySelectorAll('details.set-sec').forEach(d=>d.addEventListener('toggle',()=>{if(!d.open)return;
+ document.querySelectorAll('details.set-sec').forEach(o=>{if(o!==d)o.open=false;});
+ setTimeout(()=>d.scrollIntoView({block:'nearest'}),0);}));
+// A ? after a fold's title shows its help text, and opens the fold if it is closed.
+document.querySelectorAll('.q').forEach(q=>q.onclick=e=>{e.preventDefault();e.stopPropagation();const d=q.closest('details'),h=$(q.dataset.h);
+ if(!d.open){d.open=true;h.hidden=false;}else h.hidden=!h.hidden;q.classList.toggle('on',!h.hidden);});
+function openSec(id){const d=$('s-'+id);if(d&&!d.open)d.open=true;}
+const WEATHER_NAME={0:'Auto weather',1:'Calm',2:'Summer static',3:'Storm nearby',4:'Aurora',5:'Solar flare'};
+function sums(){const t=(id,x)=>{$('sum-'+id).textContent=x;},seg=(k)=>{const b=document.querySelector('.seg[data-k='+k+'] button.on');return b?b.textContent:'';};
+ t('station',[S.mycall||'',seg('sendwith'),(S.sendwpm||'')+' WPM'].filter(Boolean).join(' \u00b7 '));
+ t('contacts',seg('manners')+' partners \u00b7 text '+seg('showtext').toLowerCase());
+ t('morse',S.wpm+'/'+S.eff+' WPM'+(S.wpm===S.eff?'':' (Farnsworth)'));
+ t('sound',[S.pitch+' Hz',S.volume+' %',S.bed===0?'no background':seg('bed')+' background',S.sleep?'stops after '+S.sleep+' min':''].filter(Boolean).join(' \u00b7 '));
+ const rg=$('region'),ro=rg.options[rg.selectedIndex];t('band',[ro?ro.textContent:'',WEATHER_NAME[S.weather2==null?2:S.weather2]].filter(Boolean).join(' \u00b7 '));
+ const so=$('story').options[$('story').selectedIndex];t('story',so&&so.value?so.textContent:'Off');
+ t('wx',S.wxreal===1?(S.wxplace?'Real weather \u00b7 '+S.wxplace:'Real weather \u00b7 choose a place'):'Made-up weather');
+ t('news',seg('mode')+' \u00b7 '+(S.abbr===0?'no abbreviations':seg('abbr').toLowerCase()+' abbreviations'));}
 function unit(k,v){return k==='sendwpm'?v+' WPM':k==='pitch'?v+' Hz':k==='volume'?v+' %':k==='bedDb'?v+' dB':k==='shift'?(v>0?'+':v<0?'−':'')+Math.abs(v)+' Hz':v+' WPM'}
 function paint(){for(const k of ['wpm','eff','pitch','volume','bedDb','sendwpm']){$(k).value=S[k];$('v-'+k).textContent=unit(k,S[k]);}
  for(const k of TEXTS)if(document.activeElement!==$(k))$(k).value=S[k]||'';
@@ -227,7 +266,7 @@ function paint(){for(const k of ['wpm','eff','pitch','volume','bedDb','sendwpm']
  $('bedDb').disabled=S.bed===0;$('kpset').style.display=S.sendwith===2?'':'none';
  $('wxset').style.display=S.wxreal===1?'':'none';$('wxst').textContent=S.wxstatus||'';if(document.activeElement!==$('wxq'))$('wxq').value=S.wxplace||'';
  const rg=$('region');if(!rg.options.length&&typeof A.regions==='function')JSON.parse(A.regions()).forEach((n,i)=>{const o=el('option','',n);o.value=i;rg.append(o);});
- $('bfilt').textContent=(S.filter||0)===0?'Filter: Wide':'Filter: Narrow';rg.value=S.region||0;$('weather').value=S.weather2==null?2:S.weather2;}
+ $('bfilt').textContent=(S.filter||0)===0?'Filter: Wide':'Filter: Narrow';rg.value=S.region||0;$('weather').value=S.weather2==null?2:S.weather2;sums();}
 const TEXTS=['mycall','myname','myqth','myrig','myant'];
 function load(){S=JSON.parse(A.settings());paint();padLabels();}
 for(const k of ['wpm','eff','pitch','volume','bedDb','sendwpm']){
@@ -247,11 +286,15 @@ function buildCat(){const c=$('cat');CATALOGUE.forEach(g=>{const d=document.crea
 $('abl').ontoggle=()=>{const t=$('abt');if(!$('abl').open||t.childNodes.length||typeof A.abbrevs!=='function')return;
  JSON.parse(A.abbrevs()).forEach(x=>{const r=el('div','ab');r.append(el('b','',x.a),el('span','',x.m),el('small','',x.l===1?'light':x.l===2?'full':''));t.append(r);});};
 function ago(t){if(!t)return'not fetched yet';const m=Math.round((Date.now()-t)/60000);return m<1?'fetched just now':m<60?'fetched '+m+' min ago':'fetched '+Math.round(m/60)+' h ago';}
+let feedsFirst=true;
 function feeds(){const j=A.feeds();if(j===feedSig)return;feedSig=j;const f=JSON.parse(j),l=$('flist');have=new Set(f.map(x=>x.url));markCat();l.textContent='';if(!f.length)l.append(el('div','msg','No feeds yet.'));
+ const on=f.filter(x=>x.enabled),bad=f.filter(x=>x.enabled&&x.error).length,n=on.reduce((a,x)=>a+(x.count||0),0);
+ $('fsum').textContent=!f.length?'None yet: add one from the catalogue':(on.length===1?'1 feed':on.length+' feeds')+(f.length>on.length?' on, '+(f.length-on.length)+' off':'')+' \u00b7 '+n+' stories'+(bad?' \u00b7 '+bad+' with a problem':'');
+ if(feedsFirst){feedsFirst=false;if(!f.length)$('feedsfold').open=true;}
  f.forEach(x=>{const d=el('div','feed');d.append(el('div','',x.name||x.url),el('small','',x.url),el('small','',x.count+' stories, '+ago(x.lastOk)));if(x.error)d.append(el('small','bad',x.error));
   const r=el('div','row'),t=el('button','btn',x.enabled?'Disable':'Enable'),e=el('button','btn','Edit'),del=el('button','btn','Remove');
   t.onclick=()=>{A.setFeedEnabled(x.id,!x.enabled);feedSig='';tick();};
-  e.onclick=()=>{editing=x.id;$('url').value=x.url;$('name').value=x.custom?x.name:'';$('add').textContent='Save';$('cancel').style.display='';window.scrollTo(0,0);document.querySelector('main').scrollTop=0;};
+  e.onclick=()=>{editing=x.id;$('url').value=x.url;$('name').value=x.custom?x.name:'';$('add').textContent='Save';$('cancel').style.display='';$('feedsfold').open=true;$('url').scrollIntoView({block:'center'});};
   del.onclick=()=>{if(del.dataset.sure){A.removeFeed(x.id);feedSig='';tick();}else{del.dataset.sure=1;del.textContent='Tap again to remove';}};
   r.append(t,e,del);d.append(r);l.append(d);});}
 function list(cur){const j=A.recent()+cur;if(j===listSig)return;listSig=j;const f=JSON.parse(A.recent()),l=$('list');l.textContent='';
@@ -332,7 +375,7 @@ function storyLoad(){if(typeof A.stories!=='function')return;let l;try{l=JSON.pa
  const g1=el('optgroup'),g2=el('optgroup');g1.label='Built-in';g2.label='Added by you';
  sList.forEach(x=>{const o=el('option','',x.title);o.value=x.id;(x.added?g2:g1).append(o);});
  m.append(g1);if(g2.children.length)m.append(g2);
- m.value=S.story||'';const cur=sList.find(x=>x.id===(S.story||''));$('srm').style.display=cur&&cur.added?'':'none';srmSure=false;$('srm').textContent='Remove';}
+ m.value=S.story||'';const cur=sList.find(x=>x.id===(S.story||''));$('srm').style.display=cur&&cur.added?'':'none';srmSure=false;$('srm').textContent='Remove';sums();}
 $('story').onchange=()=>{$('sterr').textContent=A.chooseStory($('story').value);sEpFor='';load();storyLoad();};
 $('sadd').onclick=()=>{$('sterr').textContent='';A.pickStory();};
 // The weather station: Find looks the place up; the answer, and each new report, come back through onWxFound.
@@ -367,7 +410,7 @@ $('cans').onclick=()=>{$('cerr').textContent=A.answer();contactTick();};
 $('ccq').onclick=()=>{$('cerr').textContent=A.callCq();contactTick();};
 $('csend').onclick=()=>{const r=A.sendText(wrapOver($('ctext').value));$('cerr').textContent=r;if(!r)$('ctext').value='';contactTick();};
 $('cuse').onclick=()=>{if(live.suggest){$('ctext').value=live.suggest;$('cbuild').open=true;}};
-$('cnudge').onclick=$('cnudge').onkeydown=e=>{if(e.type==='keydown'&&e.key!=='Enter')return;document.querySelector('nav button[data-t=settings]').click();$('mycall').focus();};
+$('cnudge').onclick=$('cnudge').onkeydown=e=>{if(e.type==='keydown'&&e.key!=='Enter')return;document.querySelector('nav button[data-t=settings]').click();openSec('station');$('mycall').focus();};
 $('cnet').onclick=()=>{A.net();bandTick();};
 $('cend').onclick=()=>{A.endContact();contactTick();};
 // "Build my own over" is open by default when you type and closed with the paddle or a key; it remembers how you leave it.
@@ -536,5 +579,5 @@ $('weather').onchange=()=>{A.set('weather2',+$('weather').value);load();};
 $('region').onchange=()=>{A.set('region',+$('region').value);load();};
 $('scale').onpointerdown=e=>e.stopPropagation();$('scale').onclick=()=>{A.set('span',spanK()>=40?4:40);load();paintDial();};
 $('bplay').onclick=()=>A.command('toggle');
-load();storyLoad();paintDial();tick();setInterval(tick,500);
+load();storyLoad();sums();if(S.mycall==='SP0CWN')openSec('station');paintDial();tick();setInterval(tick,500);
 </script></body></html>

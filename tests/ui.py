@@ -25,18 +25,24 @@ with sync_playwright() as p:
     g.on('pageerror', lambda e: errs.append(str(e))); g.add_init_script(FAKE); g.goto(page_url); g.wait_for_timeout(200)
     calls = lambda: g.evaluate('calls')
     assert 'No feeds yet' in g.inner_text('#msg')
-    for s in ['#toggle','#next','#prev','#stop','#replay','#refresh']: g.click(s)
+    assert g.locator('nav button').count() == 4 and g.inner_text('nav') .split() == ['Listen','Band','Log','Settings'], g.inner_text('nav')
+    assert not g.is_visible('#refresh') and not g.is_visible('#replay'), 'Refresh and Replay sit in the ... menu'
+    for s in ['#toggle','#next','#prev','#stop']: g.click(s)
+    g.click('#lmore'); assert g.is_visible('#replay'); g.click('#replay'); assert not g.is_visible('#replay'), 'a choice closes the menu'
+    g.click('#lmore'); g.click('#refresh')
     assert [c[0] for c in calls()] == ['toggle','next','prev','stop','replay','refresh'], calls()
+    assert g.evaluate("document.getElementById('feedsfold').open") and 'None yet' in g.inner_text('#fsum'), 'with no feeds the Feeds fold is open'
     assert g.locator('.story b').count() == 0 and '<b>' in g.inner_text('.story')
     g.click('.story'); assert calls()[-1] == ['story','5']
     g.evaluate("fake.status='playing';fake.title='Hello';fake.source='HN';fake.word=1;fake.words=4;fake.news={state:'all_heard',failed:0}"); g.wait_for_timeout(700)
     assert g.inner_text('#head') == 'Hello' and 'All stories heard' in g.inner_text('#msg')
     g.screenshot(path='out_test/ui_listen.png')
-    g.click('nav button[data-t=feeds]'); g.fill('#url','http://x'); g.click('#add'); assert 'https' in g.inner_text('#ferr')
+    g.fill('#url','http://x'); g.click('#add'); assert 'https' in g.inner_text('#ferr')
     g.fill('#url','https://x.example/rss'); g.click('#add'); g.wait_for_timeout(100); assert 'HTTP 500' in g.inner_text('#flist')
     assert g.locator('#cat details').count() >= 6
     g.click('#cat summary >> nth=0'); g.click('#cat .ci .btn >> nth=0'); g.wait_for_timeout(700)
     g.click('text=Disable'); assert calls()[-1] == ['en','1',False]
+    assert '1 feed' in g.inner_text('#fsum') or 'feeds' in g.inner_text('#fsum'), g.inner_text('#fsum')
     g.wait_for_timeout(100); g.click('text=Remove'); g.click('text=Tap again'); assert calls()[-1] == ['rm','1']
     g.click('nav button[data-t=band]'); g.evaluate("document.querySelectorAll('#band details').forEach(d=>d.open=true)"); g.wait_for_timeout(700)
     assert '7 020.00' in g.inner_text('#khz'), g.inner_text('#khz')
@@ -128,37 +134,56 @@ with sync_playwright() as p:
     assert 'DL1XYZ' in g.inner_text('#llist') and 'Not finished' in g.inner_text('#llist')
     assert g.locator('#llist .bad').count() == 0
     g.click('nav button[data-t=settings]')
-    assert g.inner_text('h2 >> text=Story station, 7010 kHz') and g.locator('#story option').count() == 3, g.locator('#story option').count()
-    assert g.is_visible('#sadd') and not g.is_visible('#srm') and 'Tune to 7010 kHz' in g.inner_text('#settings')
-    g.select_option('#story', 'asset:a.txt'); assert calls()[-1] == ['chooseStory', 'asset:a.txt'] and not g.is_visible('#srm')
+    # An accordion: Your station is open while the demo call is set, the others are closed and say what is inside.
+    opened = lambda: g.evaluate("[...document.querySelectorAll('details.set-sec')].filter(d=>d.open).map(d=>d.id)")
+    assert opened() == ['s-station'], opened()
+    sm = lambda k: g.inner_text('#sum-' + k)
+    assert sm('station') == 'SP0CWN \u00b7 Typing \u00b7 15 WPM', sm('station')
+    assert sm('contacts') == 'Patient partners \u00b7 text after each over', sm('contacts')
+    assert sm('morse') == '20/12 WPM (Farnsworth)' and sm('sound') == '600 Hz \u00b7 80 % \u00b7 Ionosphere background', (sm('morse'), sm('sound'))
+    assert sm('band') == 'Europe \u00b7 Summer static' and sm('wx') == 'Made-up weather', (sm('band'), sm('wx'))
+    assert sm('news') == 'Headline \u00b7 light abbreviations', sm('news')
+    assert sm('story') == 'Off', sm('story')
+    sec = lambda k: (g.click('#s-' + k + ' > summary'), g.wait_for_timeout(60))  # the toggle event comes a moment later
+    sec('story'); assert opened() == ['s-story'], 'one fold at a time'
+    assert g.locator('#story option').count() == 3, g.locator('#story option').count()
+    assert g.is_visible('#sadd') and not g.is_visible('#srm') and not g.is_visible('#h-story')
+    g.click('#s-story .q'); g.wait_for_timeout(60); assert g.is_visible('#h-story') and 'Tune to 7010 kHz' in g.inner_text('#h-story') and opened() == ['s-story']
+    g.click('#s-story .q'); assert not g.is_visible('#h-story') and opened() == ['s-story'], 'the ? does not close the fold'
+    g.select_option('#story', 'asset:a.txt'); assert calls()[-1] == ['chooseStory', 'asset:a.txt'] and not g.is_visible('#srm') and sm('story') == 'Hail Mary Net', sm('story')
     g.click('#sadd'); g.wait_for_timeout(200); assert ['pick'] in calls() and calls()[-1] == ['pick'] and g.is_visible('#srm') and g.input_value('#story') == 'file:mine.txt'
     g.click('#srm'); assert 'Tap again' in g.inner_text('#srm'); g.click('#srm'); assert calls()[-1] == ['rmStory', 'file:mine.txt'] and not g.is_visible('#srm') and g.locator('#story option').count() == 2
+    g.click('#s-band .q'); g.wait_for_timeout(60); assert opened() == ['s-band'] and g.is_visible('#h-band'), 'a ? on a closed fold opens it with its help'
+    sec('station')
     g.fill('#mycall','hello'); g.dispatch_event('#mycall','change'); assert calls()[-1] == ['text','mycall','hello'] and 'not a callsign' in g.inner_text('#serr')
     g.fill('#mycall','sp9abc'); g.dispatch_event('#mycall','change'); assert calls()[-1] == ['text','mycall','sp9abc'] and g.inner_text('#serr') == ''
     g.fill('#myname','Jan'); g.dispatch_event('#myname','change'); assert calls()[-1] == ['text','myname','Jan']
     g.click('.seg[data-k=power] button[data-v="50"]'); assert calls()[-1] == ['set','power',50]
-    g.click('.seg[data-k=manners] button[data-v="2"]'); assert calls()[-1] == ['set','manners',2]
     g.click('.seg[data-k=sendwith] button[data-v="1"]'); assert calls()[-1] == ['set','sendwith',1]
     assert not g.is_visible('#kpset')
-    g.click('.seg[data-k=sendwith] button[data-v="2"]'); assert calls()[-1] == ['set','sendwith',2] and g.is_visible('#kpset')
+    g.click('.seg[data-k=sendwith] button[data-v="2"]'); assert calls()[-1] == ['set','sendwith',2] and g.is_visible('#kpset') and 'Paddle' in sm('station')
     g.click('.seg[data-k=kmode] button[data-v="1"]'); assert calls()[-1] == ['set','kmode',1]
     g.click('.seg[data-k=kswap] button[data-v="1"]'); assert calls()[-1] == ['set','kswap',1]
     g.click('.seg[data-k=kvib] button[data-v="0"]'); assert calls()[-1] == ['set','kvib',0]
     g.evaluate("(()=>{const e=document.getElementById('sendwpm');e.value=22;e.dispatchEvent(new Event('input'));e.dispatchEvent(new Event('change'))})()"); assert calls()[-1] == ['set','sendwpm',22]
-    g.click('.seg[data-k=bed] button[data-v="2"]'); assert calls()[-1] == ['set','bed',2]
-    g.click('.seg[data-k=sleep] button[data-v="30"]'); assert calls()[-1] == ['set','sleep',30]
-    g.select_option('#region', '1'); assert calls()[-1] == ['set','region',1]
-    g.evaluate("(()=>{const e=document.getElementById('wpm');e.value=10;e.dispatchEvent(new Event('input'));e.dispatchEvent(new Event('change'))})()")
-    assert g.inner_text('#v-eff') == '10 WPM', g.inner_text('#v-eff')
-    g.click('.seg[data-k=abbr] button[data-v="2"]'); assert calls()[-1] == ['set','abbr',2]
+    sec('contacts'); g.click('.seg[data-k=manners] button[data-v="2"]'); assert calls()[-1] == ['set','manners',2] and sm('contacts').startswith('Realistic partners')
+    sec('sound'); g.click('.seg[data-k=bed] button[data-v="2"]'); assert calls()[-1] == ['set','bed',2]
+    g.click('.seg[data-k=sleep] button[data-v="30"]'); assert calls()[-1] == ['set','sleep',30] and sm('sound') == '600 Hz \u00b7 80 % \u00b7 Cosmic background \u00b7 stops after 30 min', sm('sound')
+    sec('band'); g.select_option('#region', '1'); assert calls()[-1] == ['set','region',1] and sm('band').startswith('North America, east'), sm('band')
+    sec('morse'); g.evaluate("(()=>{const e=document.getElementById('wpm');e.value=10;e.dispatchEvent(new Event('input'));e.dispatchEvent(new Event('change'))})()")
+    assert g.inner_text('#v-eff') == '10 WPM' and sm('morse') == '10/10 WPM', (g.inner_text('#v-eff'), sm('morse'))
+    sec('news'); g.click('.seg[data-k=abbr] button[data-v="2"]'); assert calls()[-1] == ['set','abbr',2] and sm('news') == 'Headline \u00b7 full abbreviations', sm('news')
     # The weather station: made up by default; real weather shows the place box, and Find answers through onWxFound.
-    assert g.inner_text('h2 >> text=Weather station, 7000 kHz') and not g.is_visible('#wxset') and 'Made-up weather' in g.inner_text('#wxst')
-    assert 'Open-Meteo.com (CC BY 4.0)' in g.inner_text('#settings') and 'no real station has a Q call' in g.inner_text('#settings')
-    g.click('.seg[data-k=wxreal] button[data-v="1"]'); assert calls()[-1] == ['set','wxreal',1] and g.is_visible('#wxset')
+    sec('wx'); assert not g.is_visible('#wxset') and 'Made-up weather' in g.inner_text('#wxst')
+    assert 'Open-Meteo.com (CC BY 4.0)' in g.inner_text('#s-wx')
+    g.click('#s-wx .q'); assert 'no real station has a Q call' in g.inner_text('#h-wx')
+    g.click('.seg[data-k=wxreal] button[data-v="1"]'); assert calls()[-1] == ['set','wxreal',1] and g.is_visible('#wxset') and sm('wx') == 'Real weather \u00b7 choose a place'
     g.fill('#wxq', 'Atlantis'); g.click('#wxfind'); g.wait_for_timeout(150)
     assert calls()[-1] == ['wxfind','Atlantis'] and 'No place called Atlantis' in g.inner_text('#wxerr'), g.inner_text('#wxerr')
     g.fill('#wxq', 'Berlin'); g.press('#wxq', 'Enter'); g.wait_for_timeout(150)
     assert calls()[-1] == ['wxfind','Berlin'] and g.inner_text('#wxerr') == '' and g.input_value('#wxq') == 'Berlin, Germany' and 'Getting the weather for Berlin' in g.inner_text('#wxst')
+    assert sm('wx') == 'Real weather \u00b7 Berlin, Germany', sm('wx')
+    sec('news')
     g.click('#abl summary'); g.wait_for_timeout(100); assert 'calling any station' in g.inner_text('#abt')
     assert g.evaluate('document.documentElement.scrollWidth') <= 360
     g.screenshot(path='out_test/ui_settings.png', full_page=True)

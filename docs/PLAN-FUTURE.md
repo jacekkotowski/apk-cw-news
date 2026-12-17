@@ -1,6 +1,6 @@
 # The future: what a telegraphy fan would add
 
-Proposed on 2026-12-17, after 2.12.1. **F1 (the iambic paddle) is built in 2.13.0 and F3 (the weather station) in 2.14.0**; see its status below. The owner agreed to the three decisions (weather station off by default, four tabs, paddle as the default for new installs) and to F3, the old-time weather station with today's real weather, which comes next after the phone test of the paddle. The owner set the order: **the paddle first**. The owner also asked for three things: your own signal on the waterfall, a weather station at 7000 kHz with today's real weather, and a further declutter by folding. Each package below says what it reuses from projects that already solved the problem, and what their licence allows.
+Proposed on 2026-12-17, after 2.12.1. **F1 (the iambic paddle) is built in 2.13.0, F3 (the weather station) in 2.14.0 and F2 (four tabs, Settings accordion) in 2.15.0**; see its status below. The owner agreed to the three decisions (weather station off by default, four tabs, paddle as the default for new installs) and to F3, the old-time weather station with today's real weather, which comes next after the phone test of the paddle. The owner set the order: **the paddle first**. The owner also asked for three things: your own signal on the waterfall, a weather station at 7000 kHz with today's real weather, and a further declutter by folding. Each package below says what it reuses from projects that already solved the problem, and what their licence allows.
 
 ## Order
 
@@ -80,6 +80,8 @@ Measured on a 360 × 740 screen (the `tests/ui.py` size): in a contact, the sugg
 Result: in a contact, the waterfall, knob, text window, suggestion and either the paddle or the folded builder fit on one screen.
 
 ## F2. Declutter the rest
+
+**Status: built in 2.15.0**, all six points. Summaries shortened to fit a 360 px screen: Contacts shows the partners and Show their text, News the sending mode and abbreviations. The Feeds fold opens by itself while there are no feeds. Not tested on a phone.
 
 1. **Settings as an accordion.** Every section is a fold, and only one is open at a time. Each closed fold shows a summary, so you rarely need to open it: "Morse · 20/12 WPM · 600 Hz", "Your station · SP0CWN · Paddle", "Band · Europe · Summer static", "Story · Hail Mary Net".
    - Your station is open until a callsign is set.

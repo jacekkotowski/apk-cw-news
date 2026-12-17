@@ -11,7 +11,7 @@ An Android app that turns the news into Morse code, and a practice band where yo
 ## First five minutes
 
 **News as Morse**
-1. Feeds tab: open *Built-in catalogue*, open a group and tap *Add* on a feed or two.
+1. Listen tab: open *Feeds*, then *Built-in catalogue*, open a group and tap *Add* on a feed or two.
 2. Listen tab: tap the big Play button. Headlines are sent as Morse. On the Band tab the news is the station at 7 020 kHz. Settings sets the speed and the tone.
 
 **The practice band**
@@ -41,7 +41,16 @@ The other station is patient. It asks again kindly, slows down when you ask, and
 2. Band tab: tune to 7010 kHz. The stations talk to each other, each at its own pitch. The story waits while you are tuned away and resumes where you stopped.
 3. Tap the *Story:* line to pick an episode, move along the story, or hear the last over again. How the files work, and a prompt for making new nets: docs/STORIES.md.
 
-## New in {{VERSION}}: the weather station at 7000 kHz
+## New in {{VERSION}}: four tabs and a tidy Settings
+
+- **Four tabs: Listen, Band, Log, Settings.** Feeds moved into the Listen tab as a *Feeds* fold under the player, with your feeds, the add box and the catalogue. It opens by itself while you have no feeds. Its title line says how many feeds and stories you have, and whether one has a problem.
+- **A ⋯ button beside the player** holds *Refresh now* and *Replay all cached*.
+- **Settings folds up.** Only one section is open at a time, and each closed section says what is set inside it, for example *Morse · 20/12 WPM (Farnsworth)* or *Band · Europe · Summer static*, so you rarely need to open one. *Your station* stays open until you set your callsign.
+- **Sections that fit together.** *Your station* is who you are and how you send (call, name, QTH, rig, antenna, power, sending speed, Send with, the paddle). The new *Contacts* section is how contacts behave (partners, show their text, hint, contact length, when a contact ends). *Sound* holds tone, volume, the calming background and sleep.
+- **Help on request.** The grey help paragraphs are behind a small **?** after each section's title.
+- Nothing was removed and no setting changed; only where things are. Not tried on a phone yet: whether the summaries are easy to read and whether the one-at-a-time folding gets in the way.
+
+## Earlier, in 2.14.0: the weather station at 7000 kHz
 
 - **An old-time weather broadcast.** Tune to 7000 kHz, the bottom of the band, and QWX sends a weather bulletin the way the old marine and aviation stations did: VVV, CQ, the place and time, BAR with its trend, WIND in Beaufort, VIS, SKY, the weather, TEMP, tomorrow's forecast and AR. A tape machine keys it at an exact 18 WPM with a faint hum on the note. After each bulletin it is quiet for a minute, then it starts again.
 - **Made-up or real weather.** By default the weather is made up, new each hour, from the season, the time of day and where you are; a storm on the band is a thunderstorm in the bulletin. In Settings > *Weather station, 7000 kHz* choose **Real**, type a town and tap **Find** (or type a position such as 52.2, 21.0), and the bulletin carries today's real weather for that place.
