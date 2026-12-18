@@ -146,10 +146,14 @@ final class Partner implements Live {
     private boolean has(int item) { return item == I_CALL ? gotCall : item == I_REPORT ? gotReport : item == I_NAME ? gotName : gotQth; }
     private static final String[] ITEM_ASK = {"CALL?", "UR RST?", "UR NAME?", "UR QTH?"};
 
+    /** How far off its frequency the partner still hears the user, in Hz: its own receiver's filter. */
+    static double hearsHz(int manners) { return manners == Profile.REALISTIC ? 200 : 500; }
+    double hearsHz() { return hearsHz(manners); }
+
     /** The user's over has ended. Returns the partner's reply, or null when it does not answer (not heard). */
     public Qso.Tx hear(Heard h, double seconds, double offsetHz, double userWpm) {
         if (stage == DONE) return null;
-        if (manners == Profile.REALISTIC && Math.abs(offsetHz) > 200) return null;
+        if (Math.abs(offsetHz) > hearsHz()) return null;
         overs++; silencePrompts = 0;
         if (userWpm > 0) wpm = Math.min(wpm, userWpm);
         wpm = Math.max(5, wpm);

@@ -1160,7 +1160,11 @@ final class Band {
         s.idle = 0;
         s.lines.add("YOU: " + h.text.trim());
         if (s.live instanceof Crowd) { ((Crowd) s.live).userOver(h, afterS, s.live instanceof Pileup ? crowd.baseKhz() : txKhz); return; }
-        Qso.Tx t = s.live.hear(h, seconds, (txKhz - s.khz) * 1000, wpm);
+        double offHz = (txKhz - s.khz) * 1000;
+        // Sent away from the partner's frequency, the over is not heard there: the contact does not follow the dial.
+        if (s.live instanceof Partner && Math.abs(offHz) > ((Partner) s.live).hearsHz())
+            s.lines.add(String.format(java.util.Locale.ROOT, "(%s did not hear you: you sent %.2f kHz away from it)", s.qso.call[0], Math.abs(offHz) / 1000));
+        Qso.Tx t = s.live.hear(h, seconds, offHz, wpm);
         queue(s, t == null || afterS <= 0 ? t : new Qso.Tx(t.who, t.text, t.speed, t.pause + afterS, t.carrier));
     }
 

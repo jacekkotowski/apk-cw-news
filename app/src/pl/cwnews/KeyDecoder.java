@@ -99,6 +99,15 @@ final class KeyDecoder {
     private String text = "";
     private double dot = 80, wordMean = 560, letterMean = 240, dashMean = 240, innerMean = 80;
 
+    /** The keyer's dot in ms when the marks come from the paddle (0: a hand key, learnt from the marks). */
+    private double keyerDot;
+
+    /**
+     * Marks from the paddle's keyer: dots and dashes are exact and a gap inside a letter is one dot, so only the user's
+     * spacing between letters and words has to be read. A gap under two dots is inside a letter, as in hardware keyers.
+     */
+    void keyerDot(double ms) { if (ms != keyerDot) { keyerDot = ms; dirty = true; } }
+
     KeyDecoder(int sendWpm, Fist5 profile) { this.sendWpm = Math.max(5, sendWpm); this.profile = profile; dot = 1200.0 / this.sendWpm; }
 
     void reset() { n = 0; open = -1; lastUp = -1; dirty = true; letters.clear(); text = ""; }
@@ -218,6 +227,7 @@ final class KeyDecoder {
         if (n == 0) { text = ""; return; }
         double[] st = Arrays.copyOf(start, n), en = Arrays.copyOf(end, n);
         int cnt = n;
+        if (keyerDot > 0) { runKeyer(st, en, cnt); return; }
         double[] len = new double[cnt], gap = new double[Math.max(0, cnt - 1)];
         for (int pass = 0; pass < 2; pass++) {
             len = new double[cnt]; gap = new double[Math.max(0, cnt - 1)];
@@ -258,8 +268,42 @@ final class KeyDecoder {
             letterM = Math.max(letterM, 2 * innerM); wordM = Math.max(wordM, 1.6 * letterM);
         }
         dot = dotM; dashMean = dashM; innerMean = innerM; letterMean = letterM; wordMean = wordM;
+        spell(cnt, dash, flip, bad, gk, near, gap, st, en);
+    }
 
-        // Letters.
+    /** The reading for the paddle: the keyer's dot is known, so marks are certain and only the user's gaps are read. */
+    private void runKeyer(double[] st, double[] en, int cnt) {
+        double d = keyerDot;
+        double[] gap = new double[Math.max(0, cnt - 1)];
+        for (int i = 0; i + 1 < cnt; i++) gap[i] = st[i + 1] - en[i];
+        // Between letters and words: the user's own spacing. Two clear groups of gaps give the boundary; else five dots.
+        double[] big = new double[gap.length]; int bc = 0;
+        for (double g : gap) if (g >= 2 * d) big[bc++] = g;
+        double wordAt = 5 * d;
+        if (bc >= 2) {
+            double[] c = twoMeans(big, bc, true);
+            if (c[1] >= 2 * c[0]) wordAt = Math.max(4 * d, Math.min(12 * d, Math.sqrt(c[0] * c[1])));
+        }
+        boolean[] dash = new boolean[cnt], flip = new boolean[cnt], bad = new boolean[cnt], near = new boolean[cnt];
+        int[] gk = new int[cnt];
+        double[] sum = new double[3]; int[] num = new int[3];
+        for (int i = 0; i < cnt; i++) {
+            dash[i] = en[i] - st[i] > 2 * d;
+            if (i + 1 >= cnt) { gk[i] = 2; break; }
+            double g = gap[i];
+            gk[i] = g < 2 * d ? 0 : g < wordAt ? 1 : 2;
+            near[i] = g > 1.6 * d && g < 2.6 * d;
+            sum[gk[i]] += g; num[gk[i]]++;
+        }
+        dot = d; dashMean = 3 * d;
+        innerMean = num[0] > 0 ? sum[0] / num[0] : d;
+        letterMean = num[1] > 0 ? sum[1] / num[1] : 3 * d;
+        wordMean = num[2] > 0 ? sum[2] / num[2] : Math.max(7 * d, 1.6 * letterMean);
+        spell(cnt, dash, flip, bad, gk, near, gap, st, en);
+    }
+
+    /** Letters and words from the classified marks and gaps. */
+    private void spell(int cnt, boolean[] dash, boolean[] flip, boolean[] bad, int[] gk, boolean[] near, double[] gap, double[] st, double[] en) {
         StringBuilder code = new StringBuilder(), out = new StringBuilder();
         int first = 0;
         List<Heard.Letter> ls = new ArrayList<>();

@@ -438,8 +438,10 @@ public class MainActivity extends Activity {
                     d.key(down, e[1]);
                     changed = true;
                 }
-                if (changed) heard = d.text();
                 Paddle p = paddle;
+                // The keyer's dot, so only the user's spacing is read; it follows a change of speed while running.
+                if (p != null) d.keyerDot(p.dotSamples() * 1000.0 / rate);
+                if (changed) heard = d.text();
                 double now = p == null ? 0 : p.sample() * 1000.0 / rate;
                 if (d.marks() == 0 || !d.overEnded(now, prefs.getInt("manners", 0))) continue;
                 Live partner = b == null ? null : b.livePartner();

@@ -41,7 +41,14 @@ The other station is patient. It asks again kindly, slows down when you ask, and
 2. Band tab: tune to 7010 kHz. The stations talk to each other, each at its own pitch. The story waits while you are tuned away and resumes where you stopped.
 3. Tap the *Story:* line to pick an episode, move along the story, or hear the last over again. How the files work, and a prompt for making new nets: docs/STORIES.md.
 
-## New in {{VERSION}}: relay clicks under the tone
+## New in {{VERSION}}: the paddle reads right, and a contact stays on its frequency
+
+- **The paddle no longer adds elements.** In Iambic B, a finger still on the last pad when the next element began counted as a squeeze and added one more element, so A came out as R (dit tapped, dah pressed, dit finger lifted a moment late). This happens all the time on glass. As in hardware keyers (the "switchpoint"), a pad held from before now counts only once one dot of the element has passed. A real squeeze, released later in the element, still adds the element, as Iambic B should.
+- **What you key is read with the keyer's own dot**, so dots and dashes are certain and only your spacing between letters and words is read. It follows a change of speed.
+- **A contact no longer follows your dial.** Before, with Patient or Normal manners, the partner heard you wherever you transmitted. Now it hears you within 500 Hz of its frequency (200 Hz with Realistic manners). Further away your over is not heard, the transcript says so, and **Net** puts the dial back on the station.
+- Not tried on a phone yet: the paddle with these changes. The tapping was tested on a PC with simulated fingers lifted up to 100 ms late, at 15, 20 and 25 WPM.
+
+## Earlier, in 2.20.0: relay clicks under the tone
 
 - The sounder from 2.19.0 is now **Relay clicks**, one switch in Settings > *Sound*. The tone always plays, so you hear how long each dot and dash is; with the switch on, each key closing and opening also clicks, like a relay, quietly under the tone. It works for the news, the story station and your own sending (typed text and the paddle).
 - The three Tone/Sounder choices from 2.19.0 are gone. If you had chosen Sounder anywhere, turn on Relay clicks once.

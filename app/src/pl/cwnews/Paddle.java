@@ -11,7 +11,9 @@ package pl.cwnews;
  *   (dot and dash memory), so a dit tapped during a dah follows it.</li>
  * <li>Mode A remembers only a fresh press made during the element. Releasing a squeeze ends after the element.</li>
  * <li>Mode B also remembers the other paddle when it was already held during the element. Releasing a squeeze
- *   therefore sends one more element, the opposite of the last.</li>
+ *   therefore sends one more element, the opposite of the last. As in hardware keyers (the "paddle switchpoint"),
+ *   a paddle held from before counts only once one dot of the element has passed, so a finger lifted a little late
+ *   from the last pad, which is common on glass, does not add an element.</li>
  * </ul>
  * Letter and word spacing are the operator's: there is no autospace.
  */
@@ -34,7 +36,7 @@ final class Paddle {
     private int leftSeen, rightSeen;
 
     private static final int IDLE = 0, MARK = 1, SPACE = 2;
-    private int state = IDLE, left, last, first;
+    private int state = IDLE, left, last, first, elem;
     private boolean ditMem, dahMem, prevDit, prevDah;
     private long sample;
     private boolean down;
@@ -80,9 +82,12 @@ final class Paddle {
         if (state == IDLE) {
             if (dit || dah || ditMem || dahMem) {
                 int e;
-                if ((dit || ditMem) && (dah || dahMem)) e = first == DAH ? DAH : DIT;
+                boolean both = (dit || ditMem) && (dah || dahMem);
+                if (both) e = first == DAH ? DAH : DIT;
                 else e = dit || ditMem ? DIT : DAH;
                 start(e, l);
+                // Both paddles at the start of a squeeze: the other one is a press during this element.
+                if (both) { if (e == DIT) dahMem = true; else ditMem = true; }
             }
         } else if (--left <= 0) {
             if (state == MARK) {
@@ -106,8 +111,10 @@ final class Paddle {
     private void remember(boolean dit, boolean dah, boolean ditNew, boolean dahNew) {
         boolean b = mode == IAMBIC_B;
         boolean ditFresh = ditNew || (dit && !prevDit), dahFresh = dahNew || (dah && !prevDah);
-        if (ditFresh || (b && last == DAH && dit)) ditMem = true;
-        if (dahFresh || (b && last == DIT && dah)) dahMem = true;
+        // The switchpoint: a paddle held from before is armed one dot into the element (always in the space after it).
+        boolean armed = state == SPACE || elem - left >= dotSamples;
+        if (ditFresh || (b && armed && last == DAH && dit)) ditMem = true;
+        if (dahFresh || (b && armed && last == DIT && dah)) dahMem = true;
     }
 
     private int next(boolean dit, boolean dah) {
@@ -124,7 +131,7 @@ final class Paddle {
         if (e == DIT) ditMem = false; else dahMem = false;
         // Mode A starts each element with empty memories: only a fresh press during it counts.
         if (mode == IAMBIC_A) { ditMem = false; dahMem = false; }
-        state = MARK; left = e == DIT ? dotSamples : 3 * dotSamples;
+        state = MARK; left = elem = e == DIT ? dotSamples : 3 * dotSamples;
         setDown(true, l);
     }
 
