@@ -48,13 +48,20 @@ final class Engine {
     private double bedFade;
     private boolean audible;
 
+    /** A telegraph sounder instead of the tone, for the bulletin and for the user's typed sending. */
+    volatile boolean sounderNews, sounderSide;
+    private final Sounder newsSnd, sideSnd;
+    private final double[] snd;
+    private boolean newsKey;
+
     private Keying keying;
     private int run, pos, word;
     private boolean held;
     private double gate = 1, phase;
 
     Engine(int rate, long seed, int maxFrames) {
-        this.rate = rate; this.seed = seed; bedBuf = new double[2 * maxFrames]; sig = new double[2 * maxFrames];
+        this.rate = rate; this.seed = seed; bedBuf = new double[2 * maxFrames]; sig = new double[2 * maxFrames]; snd = new double[maxFrames];
+        newsSnd = new Sounder(rate, seed ^ 0x50D1L); sideSnd = new Sounder(rate, seed ^ 0x51DEL);
         rx = new Rx(rate, seed ^ 0x5DEECE66DL);
         for (int c = 0; c < 2; c++) for (int k = 0; k < 2; k++) notch[c][k] = new Dsp.Biquad();
     }
@@ -117,11 +124,12 @@ final class Engine {
         }
     }
 
-    private boolean off;
-    private double pitch = 600;
+    private boolean off, rendered;
+    private double pitch = 600, passGain = 1;
 
     private double cwSample() {
         double out = 0;
+        newsKey = false;
         if (keying != null && run < keying.runs.length) {
             boolean stopped = (held || off) && gate <= 0;
             if (!stopped) {
@@ -132,6 +140,7 @@ final class Engine {
                     if (pos < ramp) env = 0.5 - 0.5 * Math.cos(Math.PI * (pos + 0.5) / ramp);
                     else if (pos >= r - ramp) env = 0.5 - 0.5 * Math.cos(Math.PI * (r - pos - 0.5) / ramp);
                     out = env * Math.sin(phase);
+                    newsKey = true;
                     newsOn++;
                 }
                 newsAll++;
@@ -166,7 +175,9 @@ final class Engine {
             pitch = Math.max(-rate / 2.2, Math.min(rate / 2.2, toneHz + sign * (Band.NEWS - dialKhz) * 1000));
             off = Rx.gain(lo, hi, pitch) < 0.03;
             java.util.Arrays.fill(sig, 0, 2 * frames, 0);
-            if (bandGate > 0 || (!held && audible)) bd.render(sig, frames, dialKhz, toneHz, lo, hi, sign);
+            rendered = bandGate > 0 || (!held && audible);
+            if (rendered) bd.render(sig, frames, dialKhz, toneHz, lo, hi, sign);
+            passGain = Math.min(1, Rx.gain(lo, hi, pitch));
         }
         // With a band, its noise is made inside the receiver, so the Ionosphere background object is not needed.
         boolean rxNoise = rxOn && wantBed == Bed.BAND;
@@ -182,15 +193,22 @@ final class Engine {
         double bedGain = Math.pow(10, bedDb / 20);
         double gateStep = 1 / (GATE_S * rate), inStep = 1 / (BED_IN_S * rate), outStep = 1 / (BED_OUT_S * rate);
         boolean bedUp = audible && bedType == target;
+        // With the sounder the bulletin's clacks, and the story station's from the band, go round the receiver: a
+        // sounder is not a tone for its filter and AGC. They are as loud as the station is in the filter.
+        boolean sn = sounderNews;
+        double[] clicks = rxOn && rendered ? bd.clicks() : null;
         for (int i = 0; i < frames; i++) {
             boolean wasStopped = (held || off) && gate <= 0;
             double cw = cwSample();
+            double c = sn ? newsSnd.step(newsKey) * (rxOn ? passGain : 1) : 0;
+            if (sn) cw = 0;
             boolean hold = held || off;
             gate = hold ? Math.max(0, gate - gateStep) : Math.min(1, gate + gateStep);
             bandGate = (held || !audible) ? Math.max(0, bandGate - gateStep) : Math.min(1, bandGate + gateStep);
             if (!wasStopped && hold && gate <= 0 && keying != null && keying.wordStart.length > 0 && run < keying.runs.length) {
                 run = keying.wordStart[word]; pos = 0;
             }
+            snd[i] = c * gate + (clicks != null ? clicks[i] * bandGate : 0);
             if (rxOn) { sig[2 * i] = sig[2 * i] * bandGate + cw * gate; sig[2 * i + 1] = sig[2 * i + 1] * bandGate + cw * gate; }
             else sig[2 * i] = sig[2 * i + 1] = cw * gate;
         }
@@ -205,8 +223,9 @@ final class Engine {
         double duckStep = (1 - DUCK_GAIN) / (DUCK_RAMP_S * rate), sideStep = 2 * Math.PI * toneHz / rate;
         // A key-down that came and went between two blocks still counts for this block (a fast dit from the paddle).
         boolean latch = txSeen; txSeen = false;
+        boolean ss = sounderSide;
         for (int i = 0; i < frames; i++) {
-            double l = sig[2 * i], r = sig[2 * i + 1];
+            double l = sig[2 * i] + snd[i], r = sig[2 * i + 1] + snd[i];
             if (bedOn) {
                 bedFade = bedUp ? Math.min(1, bedFade + inStep) : Math.max(0, bedFade - outStep);
                 double a = bedGain * bedFade;
@@ -225,10 +244,11 @@ final class Engine {
                     double ramp = Math.min(RAMP_S * rate, run / 2.0), env = 1;
                     if (sidePos < ramp) env = 0.5 - 0.5 * Math.cos(Math.PI * (sidePos + 0.5) / ramp);
                     else if (sidePos >= run - ramp) env = 0.5 - 0.5 * Math.cos(Math.PI * (run - sidePos - 0.5) / ramp);
-                    st = SIDETONE * env * Math.sin(sidePhase);
+                    if (!ss) st = SIDETONE * env * Math.sin(sidePhase);
                 }
+                if (ss) st = SIDETONE * sideSnd.step(run > 0);
                 if (++sidePos >= Math.abs(run)) { sidePos = 0; if (++sideRun >= sidetone.runs.length) sidetone = null; }
-            }
+            } else if (ss && sideSnd.ringing()) st = SIDETONE * sideSnd.step(false);
             sidePhase += sideStep;
             if (sidePhase > 2 * Math.PI) sidePhase -= 2 * Math.PI;
             if (down) duckHold = (int) (DUCK_HOLD_S * rate); else if (duckHold > 0) duckHold--;

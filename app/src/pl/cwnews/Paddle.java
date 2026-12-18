@@ -138,10 +138,14 @@ final class Paddle {
      * Renders mono sidetone: frames samples at pitch hz and peak gain, with the keyer running inside the loop.
      * The edges are raised cosines of EDGE_S, so the tone starts and stops without a click.
      */
-    void render(float[] out, int frames, double hz, double gain, Listener l) {
+    void render(float[] out, int frames, double hz, double gain, Listener l) { render(out, frames, hz, gain, l, null); }
+
+    /** As above; with a sounder, its clacks instead of the tone. */
+    void render(float[] out, int frames, double hz, double gain, Listener l, Sounder snd) {
         double rampStep = 1 / (EDGE_S * rate), ph = 2 * Math.PI * hz / rate;
         for (int i = 0; i < frames; i++) {
             boolean k = step(l);
+            if (snd != null) { out[i] = (float) (gain * snd.step(k)); ramp = 0; continue; }
             ramp = k ? Math.min(1, ramp + rampStep) : Math.max(0, ramp - rampStep);
             double env = 0.5 - 0.5 * Math.cos(Math.PI * ramp);
             out[i] = (float) (gain * env * Math.sin(phase));

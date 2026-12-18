@@ -2797,6 +2797,112 @@ public class T {
         check("End stops a pile-up at once", !b.hasLive() && b.crowdKeying() == 0 && Double.isNaN(b.pileKhz()));
     }
 
+    /** Peak of |x| over [from, to) samples. */
+    static double peakOf(double[] x, int from, int to) { double p = 0; for (int i = Math.max(0, from); i < Math.min(x.length, to); i++) p = Math.max(p, Math.abs(x[i])); return p; }
+    /** The spectral centroid in Hz of 1024 samples from 'from'. */
+    static double centroid(double[] x, int from) {
+        float[] re = new float[1024], im = new float[1024];
+        for (int i = 0; i < 1024; i++) re[i] = (float) (from + i < x.length ? x[from + i] : 0);
+        Dsp.fft(re, im);
+        double num = 0, den = 0;
+        for (int k = 1; k < 512; k++) { double m = Math.hypot(re[k], im[k]); num += m * k * R / 1024.0; den += m; }
+        return num / den;
+    }
+    /** The engine's left channel for a keyed text, in blocks of 480. */
+    static double[] engineOut(Engine e, int samples) {
+        double[] out = new double[samples]; float[] b = new float[960];
+        for (int n = 0; n < samples; n += 480) { e.render(b, 480); for (int i = 0; i < 480 && n + i < samples; i++) out[n + i] = b[2 * i]; }
+        return out;
+    }
+
+    static void sounder() {
+        Sounder sd = new Sounder(R, 1);
+        double[] x = new double[R];
+        for (int i = 0; i < R; i++) x[i] = sd.step(i >= 4800 && i < 24000);   // down at 100 ms, up at 500 ms
+        check("sounder: silent before the key moves", peakOf(x, 0, 4800) == 0);
+        double dp = peakOf(x, 4800, 4800 + 960), upk = peakOf(x, 24000, 24000 + 960);
+        check("sounder: a sharp clack when the key closes: " + dp, dp > 0.75 && dp < 1.05);
+        check("sounder: a lighter clack when it opens: " + upk, upk > 0.35 && upk < 0.55 && upk < 0.65 * dp);
+        check("sounder: no tone while the key is held", peakOf(x, 4800 + 1440, 24000) < 0.002 && peakOf(x, 24000 + 1440, R) < 0.002);
+        double cd = centroid(x, 4800), cu = centroid(x, 24000);
+        check("sounder: the opening clack is higher: " + Math.round(cd) + " Hz, " + Math.round(cu) + " Hz", cu > 1.4 * cd);
+        check("sounder: short: most of a clack within 10 ms", peakOf(x, 4800 + 480, 4800 + 1440) < 0.15 * dp);
+        Sounder s2 = new Sounder(R, 1);
+        boolean same = true; for (int i = 0; i < R; i++) if (s2.step(i >= 4800 && i < 24000) != x[i]) same = false;
+        check("sounder: the same seed, the same clacks", same);
+        Sounder s3 = new Sounder(R, 2);
+        double diff = 0; for (int i = 4800; i < 4800 + 960; i++) diff = Math.max(diff, Math.abs(s3.step(true) - x[i]));
+        check("sounder: another sounder sounds a little different", diff > 0.01);
+        Sounder s8 = new Sounder(8000, 1);
+        double p8 = 0; for (int i = 0; i < 400; i++) p8 = Math.max(p8, Math.abs(s8.step(i > 10)));
+        check("sounder: the same loudness at another sample rate: " + p8, p8 > 0.75 && p8 < 1.05);
+        // The bulletin with no band: a tone, or the sounder's clacks and silence in between.
+        Keying k = Keying.build("TEST", new Timing(20, 20), R);
+        int dah = k.runs[0];   // T: one dah from the start
+        Engine et = new Engine(R, 3, 480); et.volume = 1; et.setAudible(true); et.load(k, 0);
+        double[] tone = engineOut(et, (int) k.totalSamples);
+        Engine es = new Engine(R, 3, 480); es.volume = 1; es.setAudible(true); es.sounderNews = true; es.load(Keying.build("TEST", new Timing(20, 20), R), 0);
+        double[] clk = engineOut(es, (int) k.totalSamples);
+        check("news: the tone in the middle of a dash", peakOf(tone, dah / 3, 2 * dah / 3) > 0.4);
+        check("news: with the sounder, silence in the middle of a dash and a clack at its start: " + peakOf(clk, 0, 960), peakOf(clk, dah / 3, 2 * dah / 3) < 0.002 && peakOf(clk, 0, 960) > 0.3);
+        check("news: and a lighter one at its end", peakOf(clk, dah, dah + 960) > 0.12 && peakOf(clk, dah, dah + 960) < peakOf(clk, 0, 960));
+        check("news: the words still move on", es.word() == et.word());
+        // With a band: the clacks go round the receiver, as loud as the bulletin is in the filter.
+        Engine eb = new Engine(R, 3, 480); eb.volume = 1; eb.setAudible(true); eb.sounderNews = true; eb.setBed(Bed.OFF);
+        eb.setBand(new Band(R, 5, 5, null)); eb.dialKhz = Band.NEWS; eb.width = Rx.NARROW;
+        eb.load(Keying.build("EEEEEEEEEEEEEEEEEEEE", new Timing(20, 20), R), 0);
+        double[] onNews = engineOut(eb, R * 2);
+        Engine eo = new Engine(R, 3, 480); eo.volume = 1; eo.setAudible(true); eo.sounderNews = true; eo.setBed(Bed.OFF);
+        eo.setBand(new Band(R, 5, 5, null)); eo.dialKhz = Band.NEWS; eo.width = Rx.NARROW;
+        eo.load(Keying.build("EEEEEEEEEEEEEEEEEEEE", new Timing(20, 20), R), 0);
+        engineOut(eo, R / 2);
+        eo.dialKhz = Band.NEWS + 0.25;
+        double[] slightly = engineOut(eo, R * 2);
+        int clacks = 0; for (int i = 960; i < onNews.length; i += 480) if (peakOf(onNews, i, i + 480) > 0.25) clacks++;
+        check("news on the band: clacks when tuned to it: " + clacks, clacks >= 6);
+        check("news on the band: weaker when tuned a little off", peakOf(slightly, R, 2 * R) < 0.7 * peakOf(onNews, R, 2 * R));
+        // The user's typed sending.
+        Engine ex = new Engine(R, 3, 480); ex.volume = 1; ex.setAudible(true); ex.sounderSide = true;
+        Keying tk = Keying.build("T", new Timing(15, 15), R);
+        ex.send(tk);
+        double[] side = engineOut(ex, tk.runs[0] + R / 4);
+        check("sidetone: clacks, not a tone", peakOf(side, 0, 960) > 0.15 && peakOf(side, tk.runs[0] / 3, 2 * tk.runs[0] / 3) < 0.002 && peakOf(side, tk.runs[0], tk.runs[0] + 960) > 0.06);
+        check("sidetone: the receiver is still ducked while sending", ex.transmitting());
+        // The story station.
+        Band b = new Band(R, 11, 5, null);
+        b.setActivity(0);
+        b.setStory(net("AAA -> BBB  BBB DE AAA HELLO HELLO HELLO", "BBB -> AAA  AAA DE BBB GOOD MORNING TO YOU", "AAA -> BBB  BBB DE AAA HOW ARE YOU TODAY"), 0);
+        double[] lrT = new double[960], clkT = new double[R * 12], toneT = new double[R * 12];
+        for (int n = 0; n < R * 12; n += 480) { java.util.Arrays.fill(lrT, 0); b.render(lrT, 480, Band.STORY, 600, Rx.lo(Rx.NARROW, 600), Rx.hi(Rx.NARROW, 600), 1); for (int i = 0; i < 480; i++) { toneT[n + i] = lrT[2 * i]; clkT[n + i] = b.clicks()[i]; } }
+        check("story: a tone, and no clacks, unless chosen", peakOf(toneT, 0, toneT.length) > 0.05 && peakOf(clkT, 0, clkT.length) == 0);
+        Band c = new Band(R, 11, 5, null);
+        c.setActivity(0); c.setStorySounder(true);
+        c.setStory(net("AAA -> BBB  BBB DE AAA HELLO HELLO HELLO", "BBB -> AAA  AAA DE BBB GOOD MORNING TO YOU", "AAA -> BBB  BBB DE AAA HOW ARE YOU TODAY"), 0);
+        double[] lr2 = new double[960], clk2 = new double[R * 12], tone2 = new double[R * 12];
+        for (int n = 0; n < R * 12; n += 480) { java.util.Arrays.fill(lr2, 0); c.render(lr2, 480, Band.STORY, 600, Rx.lo(Rx.NARROW, 600), Rx.hi(Rx.NARROW, 600), 1); for (int i = 0; i < 480; i++) { tone2[n + i] = lr2[2 * i]; clk2[n + i] = c.clicks()[i]; } }
+        check("story as a sounder: clacks, and no tone: " + peakOf(clk2, 0, clk2.length), peakOf(clk2, 0, clk2.length) > 0.3 && peakOf(tone2, 0, tone2.length) < 0.01 * peakOf(toneT, 0, toneT.length) + 1e-9);
+        boolean sameTime = true;
+        for (int n = 0; n < R * 12; n += 4800) {
+            if (peakOf(clk2, n, n + 4800) > 0.01 && peakOf(toneT, n - 4800, n + 9600) < 0.01) sameTime = false;   // a clack where no tone was
+            if (peakOf(toneT, n, n + 4800) > 0.01 && peakOf(clk2, n - 9600, n + 14400) < 0.01) sameTime = false;  // a tone with no clack near
+        }
+        check("story as a sounder: in step with what the tone would have sent", sameTime);
+        Band f = new Band(R, 11, 5, null);
+        f.setActivity(0); f.setStorySounder(true);
+        f.setStory(net("AAA -> BBB  BBB DE AAA HELLO HELLO HELLO", "BBB -> AAA  AAA DE BBB GOOD MORNING TO YOU", "AAA -> BBB  BBB DE AAA HOW ARE YOU TODAY"), 0);
+        double far = 0;
+        for (int n = 0; n < R * 6; n += 480) { java.util.Arrays.fill(lr2, 0); f.render(lr2, 480, Band.STORY + 3, 600, Rx.lo(Rx.NARROW, 600), Rx.hi(Rx.NARROW, 600), 1); far = Math.max(far, peakOf(f.clicks(), 0, 480)); }
+        check("story as a sounder: silent when tuned away", far == 0);
+        // The paddle's sidetone.
+        Paddle pd = new Paddle(R, 20);
+        float[] po = new float[R / 2];
+        pd.press(true, true);
+        pd.render(po, po.length, 600, 0.25, null, new Sounder(R, 4));
+        double[] pdd = new double[po.length]; for (int i = 0; i < po.length; i++) pdd[i] = po[i];
+        int dot = pd.dotSamples();
+        check("paddle: a clack at each dit and silence between", peakOf(pdd, 0, 480) > 0.15 && peakOf(pdd, dot / 2, dot - 10) < 0.001 && peakOf(pdd, dot, dot + 480) > 0.06 && peakOf(pdd, 2 * dot, 2 * dot + 480) > 0.15);
+    }
+
     static void paddle() {
         int A = Paddle.IAMBIC_A, B = Paddle.IAMBIC_B, r = 8000;
         eq("20 WPM dit is 60 ms at 48 kHz", new Paddle(48000, 20).dotSamples(), 2880);
@@ -2870,9 +2976,10 @@ public class T {
     }
 
     public static void main(String[] a) throws Exception {
+        if (a.length == 1 && a[0].equals("f7")) { sounder(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("f6")) { copyPractice(); hand(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("f5")) { pileup(); dx(); crowdOnBand(); System.out.println(ok + " passed, " + bad + " failed"); return; }
-        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); wx(); regulars(); net(); logbook(); pileup(); dx(); crowdOnBand(); copyPractice(); hand(); if (a.length == 0) { audio(); receiver(); noise(); }
+        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); wx(); regulars(); net(); logbook(); pileup(); dx(); crowdOnBand(); copyPractice(); hand(); sounder(); if (a.length == 0) { audio(); receiver(); noise(); }
         if (a.length == 1 && a[0].equals("targets")) learnerTargets();
         if (a.length > 1) { FeedParser.Feed f = FeedParser.parse(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(a[1])), "https://x.example/"); System.out.println("real feed: " + f.title + ", " + f.items.size() + " items, first: " + TextNorm.story(f.title, f.items.get(0).title, f.items.get(0).summary, 1, true)); }
         System.out.println(ok + " passed, " + bad + " failed");

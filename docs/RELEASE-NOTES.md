@@ -41,7 +41,13 @@ The other station is patient. It asks again kindly, slows down when you ask, and
 2. Band tab: tune to 7010 kHz. The stations talk to each other, each at its own pitch. The story waits while you are tuned away and resumes where you stopped.
 3. Tap the *Story:* line to pick an episode, move along the story, or hear the last over again. How the files work, and a prompt for making new nets: docs/STORIES.md.
 
-## New in {{VERSION}}: copy practice and feedback on your sending
+## New in {{VERSION}}: the sounder
+
+- **A telegraph sounder instead of a tone**, as on the old landlines: a sharp clack when the key closes, a lighter, higher clack when it opens, and silence in between, so you read the gaps. Settings > *Sound*: choose **Tone** or **Sounder** separately for the news, the story station and your own sending (typed text and the paddle). The clacks are made in the app, with no sound files, and each one is a little different.
+- On the band the sounder is as loud as the station is in your filter, and fades as you tune away. It does not go through the receiver's filter, which is made for a tone, so the S-meter does not move for it.
+- Not tried on a phone yet: how the clacks sound through a phone speaker and headphones, and the paddle with the sounder. The clacks, their timing and their levels were tested on a PC.
+
+## Earlier, in 2.18.0: copy practice and feedback on your sending
 
 - **Copy practice.** Listen to a contact between two other stations to its end, and a **Copy check** appears on the Band tab. Write down each station's call, name, QTH and the report it gave, as far as you copied them, and tap **Check**. It is compared with what was sent while you were listening: only what you could have heard is asked, a call one letter off counts half, and 599 is the same as 5NN. You see what you wrote next to what was sent, your score, and the average of your last ten checks. It is never offered during a contact of your own, and **Not now** puts it away.
 - **Your sending**, a new fold on the Log tab, shows the timing of your last keyed over and the average of your last ten: the dash, the gap inside a letter, between letters and between words, in dots, each as a bar against the book (3, 1, 3 and 7). Above it is one tip on what to work on first, such as "Your letters run together: 1.8 dots between them". It measures the paddle and your own key through the microphone; typed overs have no timing. With the paddle the keyer makes the dots and dashes, so only your spacing counts.

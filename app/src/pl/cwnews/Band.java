@@ -116,6 +116,11 @@ final class Band {
     private final Dsp.Rng crowdRng;
     private boolean dxOn, crowdTuned;
     private double dxWait = -1, lastDial = NEWS;
+    /** The story station as a telegraph sounder: its clacks, made after each render for the engine to add after the receiver. */
+    private boolean storySounder;
+    private Sounder storySnd;
+    private double[] clicks = new double[0], ckLevel = new double[0], ckBright = new double[0];
+    private double ckLast, clickLevel, clickBright = 1;
     /** Copy practice: the last finished contact between two other stations that the listener heard enough of. */
     private CopyCheck copy;
     private int copyId;
@@ -333,6 +338,8 @@ final class Band {
         sinceClock += frames;
         sky.advance(frames / (double) rate, month, (hourNow() + (placed ? lon / 15 : 0) + 24) % 24, placed ? lat : 50, weather);
         tone = toneHz; lo = loHz; hi = hiHz;
+        if (clicks.length < frames) { clicks = new double[frames]; ckLevel = new double[frames]; ckBright = new double[frames]; }
+        java.util.Arrays.fill(clicks, 0, frames, 0);
         double dt = frames / (double) rate, chirpKeep = Math.exp(-1 / (CHIRP_S * rate));
         int active = active(), index = 0;
         boolean keyedHere = false, contactHere = false;
@@ -361,8 +368,14 @@ final class Band {
             if (st.key == null) st.hold = !in;
             else if (!in && cutTo < 0) cut(st, chunkStart + st.next);
             int on0 = st.onFrames;
+            if (storySounder) java.util.Arrays.fill(ckLevel, 0, frames, 0);
             renderStation(st, lr, frames, dialKhz, toneHz, loHz, hiHz, sign, slow, dt, chirpKeep);
             if (in) { contactHere = true; if (st.onFrames > on0) keyedHere = true; }
+            if (storySounder) for (int i = 0; i < frames; i++) {
+                boolean k = ckLevel[i] > 0;
+                if (k) { ckLast = ckLevel[i]; storySnd.setBright(ckBright[i]); }
+                clicks[i] = ckLast * storySnd.step(k);
+            }
         }
         if (wx != null) {
             Op wo = wx.op[0];
@@ -561,11 +574,18 @@ final class Band {
                 boolean inFilter = Math.max(o.g0, o.g1) * Rx.gain(loHz, hiHz, hz) > 0.0008;
                 audible = hz > 30 && hz < 6000 && (inFilter || (o.ramp < 0.002 && Math.abs(hz - toneHz) < CLICK_REACH_HZ));
                 step = 2 * Math.PI * hz / rate; ramp = o.ramp * rate;
+                if (s == st && storySounder) {
+                    // As loud as the station is in the filter; each character's sounder a little duller or brighter.
+                    clickLevel = hz > 30 && hz < 6000 ? Math.min(1, Math.max(o.g0, o.g1) / PEAK) * Math.min(1, Rx.gain(loHz, hiHz, hz)) : 0;
+                    clickBright = 1 + 0.25 * Math.max(-1, Math.min(1, (hz - toneHz) / 400));
+                    audible = false;
+                }
             }
             s.allFrames++;
             int r = s.key.runs[s.run];
             if (r > 0) {
                 s.onFrames++;
+                if (s == st && storySounder && clickLevel > 0) { ckLevel[i] = clickLevel; ckBright[i] = clickBright; }
                 if (audible) {
                     if (s.pos == 0) o.chirpNow = o.chirpHz;
                     double e = Math.min(ramp, r / 2.0), env = 1;
@@ -1015,6 +1035,11 @@ final class Band {
         netSt.lines.clear(); netSt.partial.setLength(0);
         return net;
     }
+
+    /** The story station as a telegraph sounder (true) or a tone. */
+    synchronized void setStorySounder(boolean on) { if (on && storySnd == null) storySnd = new Sounder(rate, 0x570E7L); storySounder = on; }
+    /** The story station's sounder clacks of the last render, mono, to be added after the receiver. */
+    double[] clicks() { return clicks; }
 
     /** Copy practice: the last contact heard, or null. */
     synchronized CopyCheck copyCheck() { return copy; }
