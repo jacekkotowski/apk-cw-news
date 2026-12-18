@@ -41,7 +41,13 @@ The other station is patient. It asks again kindly, slows down when you ask, and
 2. Band tab: tune to 7010 kHz. The stations talk to each other, each at its own pitch. The story waits while you are tuned away and resumes where you stopped.
 3. Tap the *Story:* line to pick an episode, move along the story, or hear the last over again. How the files work, and a prompt for making new nets: docs/STORIES.md.
 
-## New in {{VERSION}}: the paddle reads right, and a contact stays on its frequency
+## New in {{VERSION}}: a bigger waterfall, a tidier contact
+
+- The waterfall on the Band tab is taller (132 instead of 92 points), so signals are easier to see and tap.
+- In a contact with the paddle or your own key, the card shows only what to key: **Send this**, **Edit** and **Build my own over** are for typing, and appear only when Send with is Typing.
+- Also in this release, from 2.20.1: the paddle no longer adds elements, and a contact stays on its frequency (below).
+
+## Earlier, in 2.20.1: the paddle reads right, and a contact stays on its frequency
 
 - **The paddle no longer adds elements.** In Iambic B, a finger still on the last pad when the next element began counted as a squeeze and added one more element, so A came out as R (dit tapped, dah pressed, dit finger lifted a moment late). This happens all the time on glass. As in hardware keyers (the "switchpoint"), a pad held from before now counts only once one dot of the element has passed. A real squeeze, released later in the element, still adds the element, as Iambic B should.
 - **What you key is read with the keyer's own dot**, so dots and dashes are certain and only your spacing between letters and words is read. It follows a change of speed.
