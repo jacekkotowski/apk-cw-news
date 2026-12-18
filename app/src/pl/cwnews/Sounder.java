@@ -1,13 +1,16 @@
 package pl.cwnews;
 
 /**
- * A telegraph sounder instead of a tone: a sharp clack when the key closes (the armature strikes the anvil) and a
- * lighter, higher clack when it opens (it flies back to its stop), with silence in between. Each clack is a short
+ * Relay clicks under the tone, for fun: a sharp clack when the key closes (the armature strikes the anvil) and a
+ * lighter, higher clack when it opens (it flies back to its stop). The tone still plays, so lengths are heard; the
+ * clicks are mixed in at MIX of its level. Each clack is a short
  * burst of noise that rings through a few resonances, synthesised here like the backgrounds in Bed, so there are no
  * audio files. Mono; the down clack peaks near DOWN_PEAK and the up clack near UP_PEAK. No Android imports.
  */
 final class Sounder {
     static final double DOWN_PEAK = 0.9, UP_PEAK = 0.45;
+    /** The clicks' level against the tone they go with. */
+    static final double MIX = 0.3;
     /** Resonances in Hz, their Q and their share of the sound: the strike has a low knock under it, the return is thinner. */
     private static final double[] DOWN_HZ = {150, 850, 2000}, DOWN_Q = {2, 4.5, 7}, DOWN_MIX = {0.55, 1, 0.7};
     private static final double[] UP_HZ = {2600, 5200}, UP_Q = {5, 8}, UP_MIX = {0.8, 0.55};

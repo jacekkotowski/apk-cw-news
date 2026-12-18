@@ -48,8 +48,8 @@ final class Engine {
     private double bedFade;
     private boolean audible;
 
-    /** A telegraph sounder instead of the tone, for the bulletin and for the user's typed sending. */
-    volatile boolean sounderNews, sounderSide;
+    /** Relay clicks under the tone, for the bulletin and for the user's typed sending. */
+    volatile boolean relay;
     private final Sounder newsSnd, sideSnd;
     private final double[] snd;
     private boolean newsKey;
@@ -193,15 +193,14 @@ final class Engine {
         double bedGain = Math.pow(10, bedDb / 20);
         double gateStep = 1 / (GATE_S * rate), inStep = 1 / (BED_IN_S * rate), outStep = 1 / (BED_OUT_S * rate);
         boolean bedUp = audible && bedType == target;
-        // With the sounder the bulletin's clacks, and the story station's from the band, go round the receiver: a
-        // sounder is not a tone for its filter and AGC. They are as loud as the station is in the filter.
-        boolean sn = sounderNews;
+        // Relay clicks, the bulletin's and the story station's from the band, go round the receiver: they are not a
+        // tone for its filter and AGC. They are as loud as the station is in the filter.
+        boolean sn = relay;
         double[] clicks = rxOn && rendered ? bd.clicks() : null;
         for (int i = 0; i < frames; i++) {
             boolean wasStopped = (held || off) && gate <= 0;
             double cw = cwSample();
-            double c = sn ? newsSnd.step(newsKey) * (rxOn ? passGain : 1) : 0;
-            if (sn) cw = 0;
+            double c = sn ? Sounder.MIX * newsSnd.step(newsKey) * (rxOn ? passGain : 1) : 0;
             boolean hold = held || off;
             gate = hold ? Math.max(0, gate - gateStep) : Math.min(1, gate + gateStep);
             bandGate = (held || !audible) ? Math.max(0, bandGate - gateStep) : Math.min(1, bandGate + gateStep);
@@ -223,7 +222,7 @@ final class Engine {
         double duckStep = (1 - DUCK_GAIN) / (DUCK_RAMP_S * rate), sideStep = 2 * Math.PI * toneHz / rate;
         // A key-down that came and went between two blocks still counts for this block (a fast dit from the paddle).
         boolean latch = txSeen; txSeen = false;
-        boolean ss = sounderSide;
+        boolean ss = relay;
         for (int i = 0; i < frames; i++) {
             double l = sig[2 * i] + snd[i], r = sig[2 * i + 1] + snd[i];
             if (bedOn) {
@@ -244,11 +243,11 @@ final class Engine {
                     double ramp = Math.min(RAMP_S * rate, run / 2.0), env = 1;
                     if (sidePos < ramp) env = 0.5 - 0.5 * Math.cos(Math.PI * (sidePos + 0.5) / ramp);
                     else if (sidePos >= run - ramp) env = 0.5 - 0.5 * Math.cos(Math.PI * (run - sidePos - 0.5) / ramp);
-                    if (!ss) st = SIDETONE * env * Math.sin(sidePhase);
+                    st = SIDETONE * env * Math.sin(sidePhase);
                 }
-                if (ss) st = SIDETONE * sideSnd.step(run > 0);
+                if (ss) st += SIDETONE * Sounder.MIX * sideSnd.step(run > 0);
                 if (++sidePos >= Math.abs(run)) { sidePos = 0; if (++sideRun >= sidetone.runs.length) sidetone = null; }
-            } else if (ss && sideSnd.ringing()) st = SIDETONE * sideSnd.step(false);
+            } else if (ss && sideSnd.ringing()) st = SIDETONE * Sounder.MIX * sideSnd.step(false);
             sidePhase += sideStep;
             if (sidePhase > 2 * Math.PI) sidePhase -= 2 * Math.PI;
             if (down) duckHold = (int) (DUCK_HOLD_S * rate); else if (duckHold > 0) duckHold--;

@@ -2836,71 +2836,89 @@ public class T {
         Sounder s8 = new Sounder(8000, 1);
         double p8 = 0; for (int i = 0; i < 400; i++) p8 = Math.max(p8, Math.abs(s8.step(i > 10)));
         check("sounder: the same loudness at another sample rate: " + p8, p8 > 0.75 && p8 < 1.05);
-        // The bulletin with no band: a tone, or the sounder's clacks and silence in between.
+        // Relay clicks: the tone always plays; the clicks are added at Sounder.MIX of its level.
+        double mixDown = Sounder.MIX * dp;
         Keying k = Keying.build("TEST", new Timing(20, 20), R);
         int dah = k.runs[0];   // T: one dah from the start
         Engine et = new Engine(R, 3, 480); et.volume = 1; et.setAudible(true); et.load(k, 0);
         double[] tone = engineOut(et, (int) k.totalSamples);
-        Engine es = new Engine(R, 3, 480); es.volume = 1; es.setAudible(true); es.sounderNews = true; es.load(Keying.build("TEST", new Timing(20, 20), R), 0);
+        Engine es = new Engine(R, 3, 480); es.volume = 1; es.setAudible(true); es.relay = true; es.load(Keying.build("TEST", new Timing(20, 20), R), 0);
         double[] clk = engineOut(es, (int) k.totalSamples);
+        double[] dn = minus(clk, tone);
         check("news: the tone in the middle of a dash", peakOf(tone, dah / 3, 2 * dah / 3) > 0.4);
-        check("news: with the sounder, silence in the middle of a dash and a clack at its start: " + peakOf(clk, 0, 960), peakOf(clk, dah / 3, 2 * dah / 3) < 0.002 && peakOf(clk, 0, 960) > 0.3);
-        check("news: and a lighter one at its end", peakOf(clk, dah, dah + 960) > 0.12 && peakOf(clk, dah, dah + 960) < peakOf(clk, 0, 960));
+        check("news with relay clicks: the same tone in the middle of a dash", peakOf(dn, dah / 3, 2 * dah / 3) < 0.002 && peakOf(clk, dah / 3, 2 * dah / 3) > 0.4);
+        double tp = peakOf(tone, 0, tone.length), c0 = peakOf(dn, 0, 960) / tp;
+        check("news with relay clicks: a click at the start of the dash, against the tone: " + c0, c0 > 0.5 * mixDown && c0 < 1.3 * mixDown);
+        check("news with relay clicks: a lighter one at its end", peakOf(dn, dah, dah + 960) > 0.1 * Sounder.MIX && peakOf(dn, dah, dah + 960) < peakOf(dn, 0, 960));
+        check("news with relay clicks: under the tone", peakOf(dn, 0, dn.length) < 0.8 * peakOf(tone, 0, tone.length));
         check("news: the words still move on", es.word() == et.word());
-        // With a band: the clacks go round the receiver, as loud as the bulletin is in the filter.
-        Engine eb = new Engine(R, 3, 480); eb.volume = 1; eb.setAudible(true); eb.sounderNews = true; eb.setBed(Bed.OFF);
-        eb.setBand(new Band(R, 5, 5, null)); eb.dialKhz = Band.NEWS; eb.width = Rx.NARROW;
-        eb.load(Keying.build("EEEEEEEEEEEEEEEEEEEE", new Timing(20, 20), R), 0);
-        double[] onNews = engineOut(eb, R * 2);
-        Engine eo = new Engine(R, 3, 480); eo.volume = 1; eo.setAudible(true); eo.sounderNews = true; eo.setBed(Bed.OFF);
-        eo.setBand(new Band(R, 5, 5, null)); eo.dialKhz = Band.NEWS; eo.width = Rx.NARROW;
-        eo.load(Keying.build("EEEEEEEEEEEEEEEEEEEE", new Timing(20, 20), R), 0);
-        engineOut(eo, R / 2);
-        eo.dialKhz = Band.NEWS + 0.25;
-        double[] slightly = engineOut(eo, R * 2);
-        int clacks = 0; for (int i = 960; i < onNews.length; i += 480) if (peakOf(onNews, i, i + 480) > 0.25) clacks++;
-        check("news on the band: clacks when tuned to it: " + clacks, clacks >= 6);
-        check("news on the band: weaker when tuned a little off", peakOf(slightly, R, 2 * R) < 0.7 * peakOf(onNews, R, 2 * R));
-        // The user's typed sending.
-        Engine ex = new Engine(R, 3, 480); ex.volume = 1; ex.setAudible(true); ex.sounderSide = true;
+        // With a band: the clicks go round the receiver, as loud as the bulletin is in the filter.
+        double[] onNews = minus(newsOnBand(true, 0), newsOnBand(false, 0)), slightly = minus(newsOnBand(true, 0.25), newsOnBand(false, 0.25));
+        int clacks = 0; for (int i = 960; i < onNews.length; i += 480) if (peakOf(onNews, i, i + 480) > 0.25 * Sounder.MIX) clacks++;
+        check("news on the band: clicks when tuned to it: " + clacks, clacks >= 6);
+        check("news on the band: weaker clicks when tuned a little off", peakOf(slightly, R, 2 * R) < 0.7 * peakOf(onNews, R, 2 * R));
+        // The user's typed sending: the sidetone, with clicks at its edges.
         Keying tk = Keying.build("T", new Timing(15, 15), R);
-        ex.send(tk);
-        double[] side = engineOut(ex, tk.runs[0] + R / 4);
-        check("sidetone: clacks, not a tone", peakOf(side, 0, 960) > 0.15 && peakOf(side, tk.runs[0] / 3, 2 * tk.runs[0] / 3) < 0.002 && peakOf(side, tk.runs[0], tk.runs[0] + 960) > 0.06);
-        check("sidetone: the receiver is still ducked while sending", ex.transmitting());
+        double[] side0 = sideOut(false, tk), side1 = sideOut(true, tk), ds = minus(side1, side0);
+        check("sidetone with relay clicks: the tone, and a click at each edge", peakOf(side1, tk.runs[0] / 3, 2 * tk.runs[0] / 3) > 0.1 && peakOf(ds, tk.runs[0] / 3, 2 * tk.runs[0] / 3) < 0.002
+            && peakOf(ds, 0, 960) > 0.03 && peakOf(ds, tk.runs[0], tk.runs[0] + 960) > 0.015);
         // The story station.
         Band b = new Band(R, 11, 5, null);
         b.setActivity(0);
         b.setStory(net("AAA -> BBB  BBB DE AAA HELLO HELLO HELLO", "BBB -> AAA  AAA DE BBB GOOD MORNING TO YOU", "AAA -> BBB  BBB DE AAA HOW ARE YOU TODAY"), 0);
         double[] lrT = new double[960], clkT = new double[R * 12], toneT = new double[R * 12];
         for (int n = 0; n < R * 12; n += 480) { java.util.Arrays.fill(lrT, 0); b.render(lrT, 480, Band.STORY, 600, Rx.lo(Rx.NARROW, 600), Rx.hi(Rx.NARROW, 600), 1); for (int i = 0; i < 480; i++) { toneT[n + i] = lrT[2 * i]; clkT[n + i] = b.clicks()[i]; } }
-        check("story: a tone, and no clacks, unless chosen", peakOf(toneT, 0, toneT.length) > 0.05 && peakOf(clkT, 0, clkT.length) == 0);
+        check("story: a tone, and no clicks, unless chosen", peakOf(toneT, 0, toneT.length) > 0.05 && peakOf(clkT, 0, clkT.length) == 0);
         Band c = new Band(R, 11, 5, null);
-        c.setActivity(0); c.setStorySounder(true);
+        c.setActivity(0); c.setRelay(true);
         c.setStory(net("AAA -> BBB  BBB DE AAA HELLO HELLO HELLO", "BBB -> AAA  AAA DE BBB GOOD MORNING TO YOU", "AAA -> BBB  BBB DE AAA HOW ARE YOU TODAY"), 0);
         double[] lr2 = new double[960], clk2 = new double[R * 12], tone2 = new double[R * 12];
         for (int n = 0; n < R * 12; n += 480) { java.util.Arrays.fill(lr2, 0); c.render(lr2, 480, Band.STORY, 600, Rx.lo(Rx.NARROW, 600), Rx.hi(Rx.NARROW, 600), 1); for (int i = 0; i < 480; i++) { tone2[n + i] = lr2[2 * i]; clk2[n + i] = c.clicks()[i]; } }
-        check("story as a sounder: clacks, and no tone: " + peakOf(clk2, 0, clk2.length), peakOf(clk2, 0, clk2.length) > 0.3 && peakOf(tone2, 0, tone2.length) < 0.01 * peakOf(toneT, 0, toneT.length) + 1e-9);
+        check("story with relay clicks: clicks: " + peakOf(clk2, 0, clk2.length), peakOf(clk2, 0, clk2.length) > 0.3 * Sounder.MIX);
+        check("story with relay clicks: the same tone as without", peakOf(minus(tone2, toneT), 0, toneT.length) < 1e-9);
         boolean sameTime = true;
         for (int n = 0; n < R * 12; n += 4800) {
-            if (peakOf(clk2, n, n + 4800) > 0.01 && peakOf(toneT, n - 4800, n + 9600) < 0.01) sameTime = false;   // a clack where no tone was
-            if (peakOf(toneT, n, n + 4800) > 0.01 && peakOf(clk2, n - 9600, n + 14400) < 0.01) sameTime = false;  // a tone with no clack near
+            if (peakOf(clk2, n, n + 4800) > 0.003 && peakOf(toneT, n - 4800, n + 9600) < 0.01) sameTime = false;   // a click where no tone was
+            if (peakOf(toneT, n, n + 4800) > 0.01 && peakOf(clk2, n - 9600, n + 14400) < 0.003) sameTime = false;  // a tone with no click near
         }
-        check("story as a sounder: in step with what the tone would have sent", sameTime);
+        check("story with relay clicks: in step with its tone", sameTime);
         Band f = new Band(R, 11, 5, null);
-        f.setActivity(0); f.setStorySounder(true);
+        f.setActivity(0); f.setRelay(true);
         f.setStory(net("AAA -> BBB  BBB DE AAA HELLO HELLO HELLO", "BBB -> AAA  AAA DE BBB GOOD MORNING TO YOU", "AAA -> BBB  BBB DE AAA HOW ARE YOU TODAY"), 0);
         double far = 0;
         for (int n = 0; n < R * 6; n += 480) { java.util.Arrays.fill(lr2, 0); f.render(lr2, 480, Band.STORY + 3, 600, Rx.lo(Rx.NARROW, 600), Rx.hi(Rx.NARROW, 600), 1); far = Math.max(far, peakOf(f.clicks(), 0, 480)); }
-        check("story as a sounder: silent when tuned away", far == 0);
+        check("story with relay clicks: silent when tuned away", far == 0);
         // The paddle's sidetone.
+        double[] pd0 = paddleOut(null), pd1 = paddleOut(new Sounder(R, 4)), dp2 = minus(pd1, pd0);
+        int dot = new Paddle(R, 20).dotSamples();
+        check("paddle with relay clicks: the tone, and a click at each dit", peakOf(pd1, dot / 3, 2 * dot / 3) > 0.2 && peakOf(dp2, dot / 3, dot - 10) < 0.001
+            && peakOf(dp2, 0, 480) > 0.04 && peakOf(dp2, dot, dot + 480) > 0.02 && peakOf(dp2, 2 * dot, 2 * dot + 480) > 0.04);
+    }
+
+    static double[] minus(double[] a, double[] b) { double[] d = new double[a.length]; for (int i = 0; i < a.length; i++) d[i] = a[i] - b[i]; return d; }
+
+    static double[] newsOnBand(boolean relay, double offKhz) {
+        Engine e = new Engine(R, 3, 480); e.volume = 1; e.setAudible(true); e.relay = relay; e.setBed(Bed.OFF);
+        e.setBand(new Band(R, 5, 5, null)); e.dialKhz = Band.NEWS; e.width = Rx.NARROW;
+        e.load(Keying.build("EEEEEEEEEEEEEEEEEEEE", new Timing(20, 20), R), 0);
+        engineOut(e, R / 2);
+        e.dialKhz = Band.NEWS + offKhz;
+        return engineOut(e, R * 2);
+    }
+
+    static double[] sideOut(boolean relay, Keying tk) {
+        Engine e = new Engine(R, 3, 480); e.volume = 1; e.setAudible(true); e.relay = relay;
+        e.send(tk);
+        return engineOut(e, tk.runs[0] + R / 4);
+    }
+
+    static double[] paddleOut(Sounder snd) {
         Paddle pd = new Paddle(R, 20);
         float[] po = new float[R / 2];
         pd.press(true, true);
-        pd.render(po, po.length, 600, 0.25, null, new Sounder(R, 4));
-        double[] pdd = new double[po.length]; for (int i = 0; i < po.length; i++) pdd[i] = po[i];
-        int dot = pd.dotSamples();
-        check("paddle: a clack at each dit and silence between", peakOf(pdd, 0, 480) > 0.15 && peakOf(pdd, dot / 2, dot - 10) < 0.001 && peakOf(pdd, dot, dot + 480) > 0.06 && peakOf(pdd, 2 * dot, 2 * dot + 480) > 0.15);
+        pd.render(po, po.length, 600, 0.25, null, snd);
+        double[] d = new double[po.length]; for (int i = 0; i < po.length; i++) d[i] = po[i];
+        return d;
     }
 
     static void paddle() {

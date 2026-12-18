@@ -41,11 +41,11 @@ The other station is patient. It asks again kindly, slows down when you ask, and
 2. Band tab: tune to 7010 kHz. The stations talk to each other, each at its own pitch. The story waits while you are tuned away and resumes where you stopped.
 3. Tap the *Story:* line to pick an episode, move along the story, or hear the last over again. How the files work, and a prompt for making new nets: docs/STORIES.md.
 
-## New in {{VERSION}}: the sounder
+## New in {{VERSION}}: relay clicks under the tone
 
-- **A telegraph sounder instead of a tone**, as on the old landlines: a sharp clack when the key closes, a lighter, higher clack when it opens, and silence in between, so you read the gaps. Settings > *Sound*: choose **Tone** or **Sounder** separately for the news, the story station and your own sending (typed text and the paddle). The clacks are made in the app, with no sound files, and each one is a little different.
-- On the band the sounder is as loud as the station is in your filter, and fades as you tune away. It does not go through the receiver's filter, which is made for a tone, so the S-meter does not move for it.
-- Not tried on a phone yet: how the clacks sound through a phone speaker and headphones, and the paddle with the sounder. The clacks, their timing and their levels were tested on a PC.
+- The sounder from 2.19.0 is now **Relay clicks**, one switch in Settings > *Sound*. The tone always plays, so you hear how long each dot and dash is; with the switch on, each key closing and opening also clicks, like a relay, quietly under the tone. It works for the news, the story station and your own sending (typed text and the paddle).
+- The three Tone/Sounder choices from 2.19.0 are gone. If you had chosen Sounder anywhere, turn on Relay clicks once.
+- Not tried on a phone yet: how the clicks sound through a phone speaker and headphones. Their level against the tone and their timing were tested on a PC.
 
 ## Earlier, in 2.18.0: copy practice and feedback on your sending
 

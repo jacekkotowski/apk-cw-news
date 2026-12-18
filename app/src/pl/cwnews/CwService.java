@@ -237,9 +237,8 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
         refreshMin = prefs.getInt("refresh", 30);
         notBefore = Refresher.notBefore(prefs);
         engine.toneHz = prefs.getInt("pitch", 600);
-        // A telegraph sounder instead of the tone: for the news, and for the user's typed sending (the paddle reads it too).
-        engine.sounderNews = prefs.getInt("snews", 0) == 1;
-        engine.sounderSide = prefs.getInt("sside", 0) == 1;
+        // Relay clicks under the tone: the news, the story station and the user's sending (the paddle reads it too).
+        engine.relay = prefs.getInt("relay", 0) == 1;
         engine.volume = volume * duck;
         engine.bedDb = prefs.getInt("bedDb", -24);
         engine.setBed(prefs.getInt("bed", Bed.BAND));
@@ -268,7 +267,7 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
             band.setPlace(Prop.REGION[region][0], Prop.REGION[region][1]);
             band.setRegulars(regulars(prefs, region));
             band.setDx(true);   // now and then a rare station works split in the low part of the band
-            band.setStorySounder(prefs.getInt("sstory", 0) == 1);
+            band.setRelay(prefs.getInt("relay", 0) == 1);
             band.setActivity(2);
             band.setSpeed(wpm, eff);
             // A busy band; the weather is the user's choice, summer static by default (a new key, so that older choices do not apply). No real space weather.

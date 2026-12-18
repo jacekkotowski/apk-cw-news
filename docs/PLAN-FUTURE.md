@@ -1,6 +1,6 @@
 # The future: what a telegraphy fan would add
 
-Proposed on 2026-12-17, after 2.12.1. **F1 (the iambic paddle) is built in 2.13.0, F3 (the weather station) in 2.14.0, F2 (four tabs, Settings accordion) in 2.15.0 F4 (regulars, the net, QSL cards, ADIF, awards) in 2.16.0 and F5 (pile-up and split) in 2.17.0 and F6 (copy practice, feedback on sending) in 2.18.0 and F7's sounder in 2.19.0**; see its status below. The owner agreed to the three decisions (weather station off by default, four tabs, paddle as the default for new installs) and to F3, the old-time weather station with today's real weather, which comes next after the phone test of the paddle. The owner set the order: **the paddle first**. The owner also asked for three things: your own signal on the waterfall, a weather station at 7000 kHz with today's real weather, and a further declutter by folding. Each package below says what it reuses from projects that already solved the problem, and what their licence allows.
+Proposed on 2026-12-17, after 2.12.1. **F1 (the iambic paddle) is built in 2.13.0, F3 (the weather station) in 2.14.0, F2 (four tabs, Settings accordion) in 2.15.0 F4 (regulars, the net, QSL cards, ADIF, awards) in 2.16.0 and F5 (pile-up and split) in 2.17.0 and F6 (copy practice, feedback on sending) in 2.18.0 and F7 as relay clicks in 2.19.0 and 2.20.0**; see its status below. The owner agreed to the three decisions (weather station off by default, four tabs, paddle as the default for new installs) and to F3, the old-time weather station with today's real weather, which comes next after the phone test of the paddle. The owner set the order: **the paddle first**. The owner also asked for three things: your own signal on the waterfall, a weather station at 7000 kHz with today's real weather, and a further declutter by folding. Each package below says what it reuses from projects that already solved the problem, and what their licence allows.
 
 ## Order
 
@@ -12,7 +12,7 @@ Proposed on 2026-12-17, after 2.12.1. **F1 (the iambic paddle) is built in 2.13.
 | F4 | A band that remembers you: regulars, schedules, QSL cards, ADIF | It gives the band a soul. It uses the log the app already keeps. |
 | F5 | You are the DX: pile-up, then split | The most exciting thing in CW. It is much better with F1. |
 | F6 | Copy practice and feedback on your sending (K8), built in 2.18.0 | Copy practice is scored after a contact only, so contacts stay score-free. |
-| F7 | Sounder mode, then American Morse | Atmosphere. The sound is small; American Morse needs its own table. |
+| F7 | Relay clicks under the tone, built in 2.20.0 | Atmosphere, kept small. American Morse is dropped. |
 | F8 | More bands (80 m, 30 m, 20 m) and a 500 kHz time-machine station | Larger: a second dial range and a propagation model for each band. |
 | F9 | Traffic net: pass a radiogram | Reuses `Heard` and `Partner`. |
 | F10 | Vibration and light output | Small, any time. |
@@ -151,11 +151,12 @@ Tests: `WxStation` turns sample records into the expected text (Beaufort from km
 
 **Status: built in 2.18.0**, both points. Choices: an over of a contact between two other stations counts as heard when the receiver was on it at its start or its end. When that contact ends, `CopyCheck` takes from the heard overs each station's call (if it was sent), its own name (NAME, NAME IS, OP), its QTH (a known town after QTH, or after NR for a portable station) and the report it gave (UR, RST, or 5NN). It is offered if there are at least three facts, one besides the calls. Only the last such contact is kept. Scoring: exact counts 1, one letter off counts half (calls, names and towns of four letters or more; one digit for a report), 5NN reads as 599. The page never gets the answers before the check. `Hand` labels each mark and gap from what the decoder read when the reading lines up with the marks, and otherwise sorts them by length. It keeps the last 30 overs in the settings, shows the last over and the average of ten, and gives at most two tips. With the paddle it gives no tips on dashes or the gaps inside letters. Not tested on a phone.
 
-## F7. Sounder mode, then American Morse
+## F7. Relay clicks (was: sounder mode, then American Morse)
 
 - **Sounder.** Instead of a tone: a sharp clack when the key closes and a lighter, higher clack when it opens. These are two short decaying noise bursts, synthesised in code like `Bed`, so no audio files. It can be chosen for the news, the story station and your own sidetone.
   **Status: the sounder is built in 2.19.0.** `Sounder` makes each clack from an impulse and a short burst of noise (decaying in about 1 ms) that ring through resonances: about 150, 850 and 2000 Hz for the strike, and 2600 and 5200 Hz for the lighter return. Each is scaled to a fixed peak (0.9 and 0.45) measured once at the sample rate, and the resonances and level vary a few percent from clack to clack. There are three settings: the news, the story station, and your sending (typed text in `Engine`, the paddle in `Paddle`). On the band the clacks are added after the receiver, scaled by the station's strength and the filter's gain at its pitch. A tone mode is kept for each. Not tested on a phone.
-- **American Morse.** The railroad code, with spaces inside C, O, R, Y and Z, a long dash for L, and its own timing nuances. It needs a separate table in `Morse` and its own tests. Morse News (CPAL) documents American timing; use behaviour only.
+  **Changed in 2.20.0, at the owner's word ("clacks with a tone, so that length is perceptible; just for fun, like a relay switch clicking; we are overdoing"):** the tone always plays and the clicks are mixed under it at `Sounder.MIX` (0.3) of its level. The three Tone/Sounder choices became one switch, Relay clicks (pref `relay`), for the news, the story station and your sending.
+- **American Morse: dropped** by the owner (2.20.0). The app sends International Morse only.
 
 ## F8. More bands and a time machine
 
