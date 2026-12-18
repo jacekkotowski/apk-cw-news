@@ -61,6 +61,10 @@ final class Band {
         /** A fixed element speed (the weather station), or 0 to follow the band's speed. */
         double fixedWpm;
         int stopRun = Integer.MAX_VALUE, logMark;
+        /** For copy practice: the overs of this contact the listener heard (tuned to it at their start or end). */
+        final List<Integer> heardWho = new ArrayList<>();
+        final List<String> heardText = new ArrayList<>();
+        boolean txHeard;
     }
 
     private final int rate;
@@ -112,6 +116,9 @@ final class Band {
     private final Dsp.Rng crowdRng;
     private boolean dxOn, crowdTuned;
     private double dxWait = -1, lastDial = NEWS;
+    /** Copy practice: the last finished contact between two other stations that the listener heard enough of. */
+    private CopyCheck copy;
+    private int copyId;
 
     Band(int rate, long seed, int month, Headlines headlines) {
         this.rate = rate; this.rng = new Dsp.Rng(seed); this.month = month; this.headlines = headlines;
@@ -192,6 +199,7 @@ final class Band {
         Qso q = s.qso = Qso.generate(rng, scene, h == null ? null : Qso.shortHeadline(h), reg < 0 ? null : regs.ops[reg]);
         s.khz = reg >= 0 && homeFree(regs.khz[reg], s) ? regs.khz[reg] : freeFrequency(q.zone);
         s.next = 0; s.who = 0; s.key = null; s.log.setLength(0);
+        s.heardWho.clear(); s.heardText.clear();
         // The generator decides how strong each operator is, so the reports they exchange match what is heard.
         s.op = new Op[q.call.length];
         for (int i = 0; i < s.op.length; i++) s.op[i] = initOp(q, i);
@@ -249,6 +257,7 @@ final class Band {
         s.who = t.who;
         s.run = 0; s.pos = 0; s.wordIdx = -1; s.partial.setLength(0);
         s.logMark = s.log.length();
+        s.txHeard = inPass(s, lastDial);
         if (t.carrier > 0) {
             s.key = Keying.carrier(t.carrier, rate);
             s.words = new String[0];
@@ -280,6 +289,8 @@ final class Band {
         if (s == netSt) { netEnd(s); return; }
         if (s.own == crowdRng && crowdSt.contains(s)) { crowdEnd(s); return; }
         s.key = null;
+        Qso.Tx done = s.qso.tx.get(s.next);
+        if (s.live == null && done.carrier == 0 && (s.txHeard || inPass(s, lastDial))) { s.heardWho.add(done.who); s.heardText.add(done.text); }
         s.next++;
         if (s.live != null) {
             // A live contact waits for the user: the station is not replaced, and what it just sent goes into the transcript.
@@ -292,6 +303,11 @@ final class Band {
             return;
         }
         if (s.next >= s.qso.tx.size()) {
+            if (!s.heardWho.isEmpty()) {
+                CopyCheck c = CopyCheck.of(copyId + 1, s.khz, s.qso.call, s.heardWho, s.heardText);
+                if (c != null) { copy = c; copyId++; }
+                s.heardWho.clear(); s.heardText.clear();
+            }
             s.qso = null;
             s.wait = (int) ((6 + 34 * rng.uniform()) * rate);
         } else {
@@ -999,6 +1015,11 @@ final class Band {
         netSt.lines.clear(); netSt.partial.setLength(0);
         return net;
     }
+
+    /** Copy practice: the last contact heard, or null. */
+    synchronized CopyCheck copyCheck() { return copy; }
+    /** For the page: what to ask for the last contact heard, or null once it has been checked. Never the answers. */
+    synchronized String copyJson() { return copy == null || copy.done ? "null" : copy.askJson(); }
 
     /** For the page: the net and straight key night. */
     synchronized String eventsJson() {

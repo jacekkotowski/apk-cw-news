@@ -1,6 +1,6 @@
 # The future: what a telegraphy fan would add
 
-Proposed on 2026-12-17, after 2.12.1. **F1 (the iambic paddle) is built in 2.13.0, F3 (the weather station) in 2.14.0, F2 (four tabs, Settings accordion) in 2.15.0 F4 (regulars, the net, QSL cards, ADIF, awards) in 2.16.0 and F5 (pile-up and split) in 2.17.0**; see its status below. The owner agreed to the three decisions (weather station off by default, four tabs, paddle as the default for new installs) and to F3, the old-time weather station with today's real weather, which comes next after the phone test of the paddle. The owner set the order: **the paddle first**. The owner also asked for three things: your own signal on the waterfall, a weather station at 7000 kHz with today's real weather, and a further declutter by folding. Each package below says what it reuses from projects that already solved the problem, and what their licence allows.
+Proposed on 2026-12-17, after 2.12.1. **F1 (the iambic paddle) is built in 2.13.0, F3 (the weather station) in 2.14.0, F2 (four tabs, Settings accordion) in 2.15.0 F4 (regulars, the net, QSL cards, ADIF, awards) in 2.16.0 and F5 (pile-up and split) in 2.17.0 and F6 (copy practice, feedback on sending) in 2.18.0**; see its status below. The owner agreed to the three decisions (weather station off by default, four tabs, paddle as the default for new installs) and to F3, the old-time weather station with today's real weather, which comes next after the phone test of the paddle. The owner set the order: **the paddle first**. The owner also asked for three things: your own signal on the waterfall, a weather station at 7000 kHz with today's real weather, and a further declutter by folding. Each package below says what it reuses from projects that already solved the problem, and what their licence allows.
 
 ## Order
 
@@ -11,7 +11,7 @@ Proposed on 2026-12-17, after 2.12.1. **F1 (the iambic paddle) is built in 2.13.
 | F3 | The weather station at 7000 kHz (easter egg) | Small and self-contained. It needs one decision from the owner (network request). |
 | F4 | A band that remembers you: regulars, schedules, QSL cards, ADIF | It gives the band a soul. It uses the log the app already keeps. |
 | F5 | You are the DX: pile-up, then split | The most exciting thing in CW. It is much better with F1. |
-| F6 | Copy practice and feedback on your sending (K8) | Copy practice is scored after a contact only, so contacts stay score-free. |
+| F6 | Copy practice and feedback on your sending (K8), built in 2.18.0 | Copy practice is scored after a contact only, so contacts stay score-free. |
 | F7 | Sounder mode, then American Morse | Atmosphere. The sound is small; American Morse needs its own table. |
 | F8 | More bands (80 m, 30 m, 20 m) and a 500 kHz time-machine station | Larger: a second dial range and a propagation model for each band. |
 | F9 | Traffic net: pass a radiogram | Reuses `Heard` and `Partner`. |
@@ -148,6 +148,8 @@ Tests: `WxStation` turns sample records into the expected text (Beaufort from km
 
 - **Copy practice** *(in `PLAN.md`)*. After a contact you heard, fill in call, name, QTH and report; scored against what was sent. Never during a contact.
 - **Feedback on sending (K8).** A chart of your dah/dit ratio and gaps from the times `KeyDecoder` already measures, for every way of keying (paddle spacing is still yours).
+
+**Status: built in 2.18.0**, both points. Choices: an over of a contact between two other stations counts as heard when the receiver was on it at its start or its end. When that contact ends, `CopyCheck` takes from the heard overs each station's call (if it was sent), its own name (NAME, NAME IS, OP), its QTH (a known town after QTH, or after NR for a portable station) and the report it gave (UR, RST, or 5NN). It is offered if there are at least three facts, one besides the calls. Only the last such contact is kept. Scoring: exact counts 1, one letter off counts half (calls, names and towns of four letters or more; one digit for a report), 5NN reads as 599. The page never gets the answers before the check. `Hand` labels each mark and gap from what the decoder read when the reading lines up with the marks, and otherwise sorts them by length. It keeps the last 30 overs in the settings, shows the last over and the average of ten, and gives at most two tips. With the paddle it gives no tips on dashes or the gaps inside letters. Not tested on a phone.
 
 ## F7. Sounder mode, then American Morse
 

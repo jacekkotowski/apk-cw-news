@@ -121,6 +121,13 @@ final class Qso {
         new Country("LU", 8, -3, 5, "BUENOS AIRES,CORDOBA,ROSARIO", ES, "AR", null, true, "-34,-60,0.5"),
     };
 
+    private static java.util.Set<String> cities;
+    /** Whether a word or two is one of the towns operators give as their QTH. */
+    static synchronized boolean isCity(String s) {
+        if (cities == null) { cities = new java.util.HashSet<>(); for (Country c : COUNTRIES) cities.addAll(Arrays.asList(c.city)); }
+        return cities.contains(s);
+    }
+
     private static final String[] QRP_RIGS = {"KX3", "KX2", "K1", "FT-817", "FT-818", "IC-705", "IC-703", "MCHF", "TRUSDX", "UBITX", "QCX MINI", "MTR-3B", "NORCAL 40A", "SOFTROCK", "HOMEBREW 2 TRANSISTOR RIG", "RS-918 KIT", "QMX"};
     private static final String[] BIG_RIGS = {"IC-7300", "FT-991", "TS-590", "FT-DX10", "K3", "IC-7610", "TS-480", "FT-450", "TS-120S", "IC-756", "HW-101", "FT-710"};
     /** A trailing ^ marks an antenna whose height is worth mentioning. */

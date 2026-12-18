@@ -19,6 +19,9 @@ h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)
 .ctrl #toggle{width:76px;height:76px;background:var(--gold);border:0;color:#10222c;font-size:26px}
 .msg{background:var(--panel);border-radius:8px;padding:12px;margin:14px 0;color:var(--text);font-size:15px}
 .msg:empty{display:none}.bad{color:var(--bad)}
+.hb{padding:8px 0;border-top:1px solid var(--line);font-size:14px}.hb span{float:right;color:var(--dim)}
+.ht{position:relative;height:14px;margin-top:6px;background:var(--bg);border-radius:4px}.ht i{position:absolute;left:0;top:0;height:7px;border-radius:4px;background:var(--gold)}.ht i.avg{top:7px;background:var(--dim)}.ht u{position:absolute;left:50%;top:-2px;bottom:-2px;width:2px;background:var(--text)}
+#copybox h3{font-size:14px;color:var(--dim);margin:10px 0 4px;font-weight:600}.cr{padding:5px 0;border-top:1px solid var(--line);font-size:14px}.cr i{font-style:normal;margin-right:6px}.cr.right i{color:#7fd4a0}.cr.close i{color:var(--gold)}.cr.wrong i,.cr.missed i{color:var(--bad)}.cr small{color:var(--dim)}
 .btn{background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 12px;font:inherit;font-size:15px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .story{padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.story small{color:var(--dim);display:block}.story.heard{color:var(--dim)}.story.cur{color:var(--gold)}
@@ -118,6 +121,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
     </div>
     <div class="nudge" id="cnudge" style="display:none" role="button" tabindex="0">Demo call SP0CWN &middot; set yours &rsaquo;</div>
     <div class="msg bad" id="cerr"></div>
+    <div class="msg" id="copybox" style="display:none"><div id="copyq"></div><div id="copyform"></div><div id="copyres"></div>
+      <div class="row" style="margin-top:8px"><button class="btn" id="copygo">Check my copy</button><button class="btn" id="copyno">Not now</button></div></div>
     <div id="clive" style="display:none">
       <div class="chead"><b id="ccall"></b><button class="btn" id="cnet">Net</button><button class="btn" id="cend">End</button></div>
       <div class="row" id="csplit" style="display:none;margin:4px 0;align-items:center"><span id="csplitt" style="flex:1;font-family:ui-monospace,monospace;font-size:13px"></span><button class="btn" id="ctxhere">TX here</button><button class="btn" id="ctxoff">TX off</button></div>
@@ -160,6 +165,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
   <div class="row" style="margin:0 0 8px"><button class="btn" id="ladif">Export log (ADIF)</button></div>
   <div class="msg bad" id="lerr"></div>
   <details class="sec" id="lcards"><summary><span class="t">QSL cards<small id="lcsum"></small></span></summary><div id="lclist"></div></details>
+  <details class="sec" id="lhand"><summary><span class="t">Your sending<small id="lhsum"></small></span></summary><div id="lhlist"></div></details>
   <details class="sec" id="lawards"><summary><span class="t">Awards<small id="lasum"></small></span></summary><div id="lalist"></div></details>
   <details class="sec" id="lregs"><summary><span class="t">Regulars and schedule<small id="lrsum"></small></span></summary><div id="lrlist"></div></details>
   <h2>Contacts</h2>
@@ -174,6 +180,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
     <b style="color:var(--text)">With the paddle.</b> Send with Paddle (the default for a new install): in a contact, two paddles appear on the Band tab, dits on the left. Key the suggested text; the line You sent shows what was read, and your signal shows on the waterfall in green. End your over with K or KN.<br><br>
     <b style="color:var(--text)">Regulars, the net and QSL cards.</b> Twenty regulars come back on their own days and hours, each on their own frequency; after a contact they remember your name and weather. The old-timer is on 7023 kHz most evenings. The QRS net meets on Wednesdays at about 19:00 on 7036 kHz: tune there and tap Check in to the net. On the first Saturday evening of the month it is straight key night. The Log tab shows your QSL cards (some come via the bureau days later), the awards, and the regulars with their times; Export log sends it as an ADIF file.<br><br>
     <b style="color:var(--text)">Pile-ups and split.</b> On a clear spot tap Pile-up and choose Park, Summit or Rare DX: you call CQ and stations call you, several at once, louder and weaker, a little off your frequency. Send one call with a report (or part of a call, such as SP?, and only those call again), then TU QRZ? for the next. Each contact goes into the log as it is made; QRT ends it. Now and then a rare station appears low in the band and works split: it sends on its own frequency and listens up 1 to 2 kHz. Tap Call the DX, tune up to find the station it is working, tap TX here, tap To the DX, and send your call after its TU.<br><br>
+    <b style="color:var(--text)">Copy practice and your sending.</b> Listen to a contact between two other stations to its end; a Copy check then appears on the Band tab. Write down each station's call, name, QTH and the report it gave, as far as you copied them, and tap Check: it compares them with what was sent while you were listening. It is never offered during a contact of your own. The Log tab's Your sending shows the timing of your last keyed over and the average of the last ten, in dots against the book (dash 3, gaps 1, 3 and 7), with a tip on what to work on first. With the paddle the keyer makes the dots and dashes, so only your spacing counts.<br><br>
     <b style="color:var(--text)">With a key.</b> Set Send with to My key, then tap Set up my key on the Band tab (about 8 seconds; repeat it when the noise changes). Key the suggested text; the line You sent shows what was read.</div>
   </details>
   <details class="sec set-sec" id="s-station"><summary><span class="t">Your station<small id="sum-station"></small></span><button class="q" data-h="h-station" aria-label="About Your station">?</button></summary>
@@ -383,7 +390,7 @@ function qslDraw(c,x){const W=600,H=380,r=Math.min(2,window.devicePixelRatio||1)
  g.font='13px system-ui,sans-serif';g.globalAlpha=.75;g.fillText('QSL '+(x.qsl&&x.qsl.via||'')+'  \u00b7  practice contact, CW News',34,H-34);g.globalAlpha=1;}
 function qslCanvas(x){const c=el('canvas','qsl');c.setAttribute('role','img');c.setAttribute('aria-label','QSL card from '+x.call);qslDraw(c,x);return c;}
 function logTick(){if(!$('log').classList.contains('on')||typeof A.log!=='function')return;
- const j=A.log()+A.logSummary()+Math.floor(Date.now()/60000);if(j===logSig)return;logSig=j;
+ const j=A.log()+A.logSummary()+(typeof A.hand==='function'?A.hand():'')+Math.floor(Date.now()/60000);if(j===logSig)return;logSig=j;
  const sm=JSON.parse(A.logSummary()),rows=JSON.parse(A.log()),l=$('llist'),now=Date.now();
  const seen=qslSeen(),got=qslArrived(rows);
  if(qslNew===null){qslNew=new Set(got.filter(x=>!seen.has(x.id)).map(x=>x.id));got.forEach(x=>seen.add(x.id));try{localStorage.setItem('qslseen',JSON.stringify([...seen].slice(-600)));}catch(e){}}
@@ -404,6 +411,17 @@ function logTick(){if(!$('log').classList.contains('on')||typeof A.log!=='functi
  $('lcsum').textContent=got.length+' received'+(coming?' · '+coming+' on the way':'');
  if(!got.length)cl.append(el('div','msg',coming?'Cards are on their way. Direct cards come within the hour, bureau cards after a few days.':'Finish a contact and a QSL card may follow: some direct, some via the bureau days later.'));
  if($('lcards').open)got.slice(0,30).forEach(x=>cl.append(qslCanvas(x)));
+ // Feedback on sending: the last keyed over and the average of the last ten, in dots, against the book.
+ let hd={n:0};try{hd=typeof A.hand==='function'?JSON.parse(A.hand()):hd;}catch(e){}
+ const hl=$('lhlist');hl.textContent='';$('lhsum').textContent=hd.n?hd.n+(hd.n===1?' over':' overs')+' measured':'nothing yet';
+ if(!hd.n)hl.append(el('div','msg','Key an over with the paddle or your own key, in a contact or not, and its timing shows here. Typed overs have no timing.'));
+ else{hl.append(el('div','msg',hd.advice));
+  hl.append(el('small','','In dots. The line in the middle is the book; gold is your last over, grey the average of your last '+Math.min(10,hd.n)+'.'));
+  [['dash','Dash',3],['inner','Gap inside a letter',1],['letter','Gap between letters',3],['word','Gap between words',7]].forEach(([k,t,b])=>{
+   const L=hd.last[k],G=hd.avg[k];if(L==null&&G==null)return;const keyer=hd.last.with===2&&(k==='dash'||k==='inner');
+   const d=el('div','hb');d.append(el('b','',t),el('span','',(L==null?'\u2013':L.toFixed(1))+' (book '+b+')'+(keyer?' \u00b7 the keyer':'')));
+   const tr=el('div','ht');[['avg',G],['',L]].forEach(([c,v])=>{if(v==null)return;const i=el('i',c);i.style.width=Math.min(100,50*v/b)+'%';tr.append(i);});tr.append(el('u'));d.append(tr);hl.append(d);});
+  hl.append(el('small','','Last over: about '+Math.round(hd.last.wpm)+' WPM with '+(hd.last.with===2?'the paddle':'your key')+'. '+hd.lastAdvice));}
  // Awards.
  let aw=[];try{aw=typeof A.awards==='function'?JSON.parse(A.awards()):[];}catch(e){}
  const al=$('lalist');al.textContent='';
@@ -516,6 +534,7 @@ function contactTick(){
  $('cnudge').style.display=(S.mycall==='SP0CWN'&&!on)?'':'none';
  if(on)$('tuned').textContent='';
  padTick(on);
+ copyTick(on);
  if(!on){$('ctrans').textContent=(S.showtext===1||typeof A.bandCopy!=='function')?'':A.bandCopy();return;}
  buildFold();
  const PK={park:'a park activator',summit:'a summit activator',dx:'a rare call'};
@@ -533,6 +552,37 @@ function contactTick(){
  const d=Math.round((live.khz-(live.split?rxk():live.tx))*1000);
  $('cnet').style.display=Math.abs(d)<10||live.pile?'none':'';$('cnet').textContent=live.split?'To the DX':'Net';
 }
+
+// Copy practice: after a contact between two other stations that you heard, write down what was sent; it is checked
+// against the overs you heard. Offered only between contacts, never during one.
+let copyQ=null;
+const CF={call:'Call',name:'Name',qth:'QTH',rst:'Report it gave'};
+function copyTick(on){
+ const q=live.copy||null;
+ if(!copyQ||(copyQ.state!=='form'&&q&&q.id!==copyQ.q.id)){copyQ=q?{q:q,state:'offer'}:null;copyRender();}
+ else if(copyQ.state==='offer'&&!q){copyQ=null;copyRender();}
+ $('copybox').style.display=copyQ&&!on&&copyQ.state!=='closed'?'':'none';
+}
+function copyRender(){
+ const f=$('copyform'),r=$('copyres');f.textContent='';r.textContent='';
+ if(!copyQ)return;const q=copyQ.q;
+ $('copyq').textContent=copyQ.state==='done'?'Copy check':'Copy check: you heard a contact on '+q.khz.toFixed(1)+' kHz ('+q.overs+' overs). Write down what you copied, then check it against what was sent.';
+ $('copygo').textContent=copyQ.state==='form'?'Check':copyQ.state==='done'?'Close':'Check my copy';
+ $('copyno').style.display=copyQ.state==='done'?'none':'';
+ if(copyQ.state==='form')q.ask.forEach((fs,k)=>{if(!fs.length)return;f.append(el('h3','',k===0?'The station that sent first':'The other station'));
+  fs.forEach(x=>{const i=el('input');i.type='text';i.id='cp'+k+x;i.autocomplete='off';i.setAttribute('autocapitalize','characters');i.placeholder=CF[x];i.setAttribute('aria-label',CF[x]+(k===0?' of the station that sent first':' of the other station'));f.append(i);});});
+ if(copyQ.state==='done'){const o=copyQ.res;r.append(el('div','',o.error?o.error:'You copied '+o.score+' %.'));
+  (o.rows||[]).forEach(x=>{const d=el('div','cr '+x.mark);d.append(el('i','',{right:'\u2713',close:'\u2248',wrong:'\u2717',missed:'\u2717'}[x.mark]),el('b','',CF[x.f]+' '),
+   document.createTextNode(x.mark==='right'?x.sent:(x.you?'you wrote '+x.you+', ':'nothing written, ')+'sent '+x.sent+(x.mark==='close'?' (one letter off)':'')),el('small','',x.st===0?' \u00b7 first station':' \u00b7 other station'));r.append(d);});
+  if(o.n>1)r.append(el('small','','Average of your last '+o.n+' copy checks: '+o.avg+' %.'));}
+}
+$('copygo').onclick=()=>{if(!copyQ)return;
+ if(copyQ.state==='offer'){copyQ.state='form';copyRender();const i=document.querySelector('#copyform input');if(i)i.focus();return;}
+ if(copyQ.state==='done'){copyQ.state='closed';$('copybox').style.display='none';return;}
+ const ans=[0,1].map(k=>['call','name','qth','rst'].map(x=>{const i=$('cp'+k+x);return i?i.value.trim():'';}));
+ let o;try{o=JSON.parse(A.copyAnswer(copyQ.q.id,JSON.stringify(ans)));}catch(e){o={error:'Could not check.'};}
+ copyQ.state='done';copyQ.res=o;copyRender();};
+$('copyno').onclick=()=>{if(copyQ&&typeof A.copySkip==='function')A.copySkip(copyQ.q.id);if(copyQ)copyQ.state='closed';$('copybox').style.display='none';};
 
 // The paddle on the screen: two pads, dits on the left unless swapped in Settings. Each pad follows its own finger,
 // so squeezing both works. The keyer and its sound run in the app; the page only says which pad is down.

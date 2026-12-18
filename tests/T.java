@@ -2327,6 +2327,146 @@ public class T {
         return r;
     }
 
+    static void copyPractice() {
+        String[] calls = {"DL1ABC", "SP9XYZ"};
+        java.util.List<Integer> who = new java.util.ArrayList<>(java.util.Arrays.asList(1, 0, 1, 0));
+        java.util.List<String> tx = new java.util.ArrayList<>(java.util.Arrays.asList(
+            "CQ CQ DE SP9XYZ SP9XYZ K",
+            "SP9XYZ DE DL1ABC DL1ABC K",
+            "DL1ABC DE SP9XYZ GM OM TNX FER CALL <BT> UR RST 579 579 <BT> NAME IS JAN JAN <BT> QTH KRAKOW KRAKOW <BT> HW? DL1ABC DE SP9XYZ KN",
+            "SP9XYZ DE DL1ABC R GM JAN UR 5NN 5NN <BT> OP HANS <BT> QTH NR BUENOS AIRES BK"));
+        CopyCheck c = CopyCheck.of(7, 7012.3, calls, who, tx);
+        check("copy: the station that sent first is first", c != null && c.sent[0][0].equals("SP9XYZ") && c.sent[1][0].equals("DL1ABC"));
+        check("copy: name, QTH and the report each gave", c.sent[0][1].equals("JAN") && c.sent[0][2].equals("KRAKOW") && c.sent[0][3].equals("579") && c.sent[1][1].equals("HANS") && c.sent[1][2].equals("BUENOS AIRES") && c.sent[1][3].equals("5NN"));
+        String ask = c.askJson();
+        check("copy: the page is told what to ask, never the answers: " + ask, ask.contains("\"ask\":[[\"call\",\"name\",\"qth\",\"rst\"],[\"call\",\"name\",\"qth\",\"rst\"]]") && !ask.contains("JAN") && !ask.contains("SP9XYZ") && !ask.contains("579") && ask.contains("\"khz\":7012.3") && ask.contains("\"overs\":4"));
+        String[][] you = {{"sp9xyz", "Jan", "krakow", "579"}, {"DL1ABD", "HANS", "", "599"}};
+        int[][] m = c.grade(you);
+        check("copy: right, a letter off, missed, and 599 for 5NN", m[0][0] == CopyCheck.RIGHT && m[0][1] == CopyCheck.RIGHT && m[1][0] == CopyCheck.CLOSE && m[1][2] == CopyCheck.MISSED && m[1][3] == CopyCheck.RIGHT);
+        check("copy: the score, a close one half: " + c.score(m), c.score(m) == 81);
+        String res = c.resultJson(you, m);
+        check("copy: the result shows what was sent: " + res, res.startsWith("{\"score\":81,") && res.contains("{\"st\":1,\"f\":\"qth\",\"you\":\"\",\"sent\":\"BUENOS AIRES\",\"mark\":\"missed\"}") && res.contains("\"you\":\"DL1ABD\",\"sent\":\"DL1ABC\",\"mark\":\"close\""));
+        check("copy: a wrong report is wrong", c.grade(new String[][]{{"", "", "", "339"}, {}})[0][3] == CopyCheck.WRONG && c.grade(new String[][]{{"", "", "", "589"}, {}})[0][3] == CopyCheck.CLOSE);
+        check("copy: a short name one letter off is wrong", c.grade(new String[][]{{"", "JAM", "", ""}, {}})[0][1] == CopyCheck.WRONG);
+        check("copy: nothing written scores 0", c.score(c.grade(null)) == 0);
+        // Only what was heard: without the long overs there is too little to ask.
+        check("copy: two calls only are too little", CopyCheck.of(1, 7010, calls, new java.util.ArrayList<>(who.subList(0, 2)), new java.util.ArrayList<>(tx.subList(0, 2))) == null);
+        CopyCheck h = CopyCheck.of(2, 7010, calls, new java.util.ArrayList<>(who.subList(0, 3)), new java.util.ArrayList<>(tx.subList(0, 3)));
+        check("copy: what was not heard is not asked", h != null && h.sent[1][1] == null && h.sent[1][2] == null && h.sent[0][1].equals("JAN") && h.askJson().contains("[\"call\"]]"));
+        CopyCheck r = CopyCheck.of(3, 7010, calls, new java.util.ArrayList<>(java.util.Arrays.asList(0, 1, 0)), new java.util.ArrayList<>(java.util.Arrays.asList(
+            "SP9XYZ DE DL1ABC SRI QSB <BT> PSE RPT NAME ES QTH BK", "BK NAME JAN JAN JAN <BT> QTH POTA PARK SP-0123 NR KRAKOW BK", "R TNX OP AGN 73")));
+        check("copy: PSE RPT NAME ES QTH is no name; a park's town after NR", r != null && r.sent[0][1] == null && r.sent[0][2] == null && r.sent[1][1].equals("JAN") && r.sent[1][2].equals("KRAKOW"));
+        check("copy: three or more stations are not asked", CopyCheck.of(4, 7010, new String[]{"A1A", "B2B", "C3C"}, who, tx) == null);
+        // Generated contacts: what is found is a town and a plain name, and most two-station chats give something to ask.
+        int two = 0, asked = 0, both = 0; boolean sane = true;
+        for (int seed = 0; seed < 400; seed++) {
+            Qso q = Qso.generate(new Dsp.Rng(seed), new Qso.Scene(5, 18, 50, 20, false, false), null);
+            if (q.call.length != 2) continue;
+            two++;
+            java.util.List<Integer> w = new java.util.ArrayList<>(); java.util.List<String> t = new java.util.ArrayList<>();
+            for (Qso.Tx x : q.tx) if (x.carrier == 0) { w.add(x.who); t.add(x.text); }
+            CopyCheck k = CopyCheck.of(seed, 7010, q.call, w, t);
+            if (k == null) continue;
+            asked++;
+            if (k.sent[0][1] != null && k.sent[1][1] != null && k.sent[0][2] != null && k.sent[1][2] != null) both++;
+            for (int i = 0; i < 2; i++) {
+                if (k.sent[i][2] != null && !Qso.isCity(k.sent[i][2])) sane = false;
+                if (k.sent[i][1] != null && !k.sent[i][1].matches("[A-Z]{2,}")) sane = false;
+                if (k.sent[i][3] != null && !k.sent[i][3].matches("[345][1-9N][1-9N]C?")) sane = false;
+                if (k.sent[i][0] != null && !java.util.Arrays.asList(q.call).contains(k.sent[i][0])) sane = false;
+            }
+        }
+        check("copy: generated contacts, " + asked + " of " + two + " asked, " + both + " with both names and towns", sane && two > 100 && asked > 0.6 * two && both > 0.3 * two);
+        // On the band: listen to a contact to its end, and it can be checked; then it is not offered again.
+        Band b = new Band(R, 31, 5, null);
+        b.setActivity(1); b.setSpeed(28, 28); b.setPlace(50, 20); b.setClock(5, 10, 3, 18);
+        check("copy: nothing to check before listening", b.copyJson().equals("null"));
+        run(b, 7020, 60, Rx.NORMAL, 1);
+        check("copy: the news is not a contact", b.copyJson().equals("null"));
+        String got = "null"; double f = 7000.5;
+        for (int tries = 0; tries < 12 && got.equals("null"); tries++) {
+            f = b.next(f, 1);
+            for (int i = 0; i < 90 && got.equals("null") && b.clearAt(f) == false; i++) { run(b, f, 5, Rx.NORMAL, 1); got = b.copyJson(); }
+        }
+        check("copy: after a contact heard to its end: " + got, !got.equals("null") && got.contains("\"ask\":[["));
+        CopyCheck bc = b.copyCheck();
+        String[][] all = new String[2][4];
+        for (int k = 0; k < 2; k++) for (int i = 0; i < 4; i++) all[k][i] = bc.sent[k][i];
+        check("copy: everything right is 100", bc.score(bc.grade(all)) == 100 && Math.abs(bc.khz - f) < 0.6);
+        bc.done = true;
+        check("copy: checked, not offered again", b.copyJson().equals("null"));
+    }
+
+    /** Key times for a text: marks and gaps in ms at the given dot, with the dash and the gaps in dots, and some jitter. */
+    static double[][] keyed(String text, double dot, double dash, double inner, double letter, double word, double jitter, long seed) {
+        Dsp.Rng r = new Dsp.Rng(seed);
+        java.util.List<Double> mk = new java.util.ArrayList<>(), gp = new java.util.ArrayList<>();
+        java.util.List<java.util.List<String>> w = Morse.parse(text);
+        for (int i = 0; i < w.size(); i++) for (int c = 0; c < w.get(i).size(); c++) {
+            String code = w.get(i).get(c);
+            for (int e = 0; e < code.length(); e++) {
+                mk.add(dot * (code.charAt(e) == '-' ? dash : 1) * (1 + jitter * r.gauss()));
+                boolean lastEl = e == code.length() - 1, lastCh = c == w.get(i).size() - 1, lastW = i == w.size() - 1;
+                if (lastEl && lastCh && lastW) continue;
+                gp.add(dot * (!lastEl ? inner : !lastCh ? letter : word) * (1 + jitter * r.gauss()));
+            }
+        }
+        double[][] out = new double[2][];
+        out[0] = new double[mk.size()]; out[1] = new double[gp.size()];
+        for (int i = 0; i < mk.size(); i++) out[0][i] = mk.get(i);
+        for (int i = 0; i < gp.size(); i++) out[1][i] = gp.get(i);
+        return out;
+    }
+
+    static void hand() {
+        String t = "CQ CQ DE SP0CWN SP0CWN K";
+        double[][] k = keyed(t, 60, 3, 1, 3, 7, 0.05, 1);
+        Hand.Over o = Hand.measure(k[0], k[1], t, Hand.KEY, 1000);
+        Hand.Over oc = Hand.measure(k[0], k[1], null, Hand.KEY, 1000);
+        check("hand: by length alone, the same: " + oc.line(), Math.abs(oc.dash - o.dash) < 0.05 && Math.abs(oc.letter - o.letter) < 0.1 && Math.abs(oc.word - o.word) < 0.1);
+        check("hand: a reading that does not fit falls back to lengths", Hand.measure(k[0], k[1], "CQ", Hand.KEY, 0).line().equals(oc.line().replaceFirst("^1000", "0")));
+        check("hand: a tidy hand is near 3, 1, 3, 7: " + o.line(), Math.abs(o.dash - 3) < 0.25 && Math.abs(o.inner - 1) < 0.15 && Math.abs(o.letter - 3) < 0.3 && Math.abs(o.word - 7) < 0.6 && Math.abs(o.wpm - 20) < 1.5 && !o.alike);
+        check("hand: close to the book: " + Hand.advice(o), Hand.advice(o).startsWith("Your timing is close to the book: dashes 3."));
+        Hand.Over sh = Hand.measure(keyed(t, 60, 2.2, 1, 3, 7, 0.05, 2)[0], keyed(t, 60, 2.2, 1, 3, 7, 0.05, 2)[1], t, Hand.KEY, 0);
+        check("hand: short dashes: " + Hand.advice(sh), Hand.advice(sh).startsWith("Your dashes are short, 2.2 dots"));
+        double[][] lt = keyed("PARIS PARIS PARIS", 80, 3, 1, 1.8, 7, 0.06, 3);
+        Hand.Over lo = Hand.measure(lt[0], lt[1], "PARIS PARIS PARIS", Hand.KEY, 0);
+        check("hand: letters run together: " + Hand.advice(lo) + " " + lo.line(), Hand.advice(lo).contains("Your letters run together: 1.8 dots"));
+        double[][] wt = keyed("TNX FER CALL UR RST 579", 70, 3, 1, 3, 4, 0.05, 4);
+        Hand.Over wo = Hand.measure(wt[0], wt[1], "TNX FER CALL UR RST 579", Hand.KEY, 0);
+        check("hand: words run together: " + Hand.advice(wo) + " " + wo.line(), Hand.advice(wo).contains("Your words run together: 4."));
+        Hand.Over w1 = Hand.measure(wt[0], wt[1], "TNXFERCALLURRST579", Hand.KEY, 0);
+        check("hand: read as one long word: " + Hand.advice(w1), w1.noWordGaps && Hand.advice(w1).startsWith("No pauses between words were heard"));
+        double[][] ln = keyed("TNX FER CALL UR RST 579", 70, 3, 2.1, 3.2, 7, 0.04, 5);
+        String la = Hand.advice(Hand.measure(ln[0], ln[1], "TNX FER CALL UR RST 579", Hand.KEY, 0));
+        check("hand: long gaps inside letters: " + la, la.contains("The gaps inside your letters are long, 2.1 dots"));
+        double[][] al = keyed("TNX FER CALL UR RST 579", 70, 1.35, 1, 3, 7, 0.08, 6);
+        Hand.Over ao = Hand.measure(al[0], al[1], null, Hand.KEY, 0);
+        check("hand: dots and dashes alike: " + Hand.advice(ao), ao.alike && Hand.advice(ao).startsWith("Your dots and dashes are hard to tell apart"));
+        // The paddle makes the elements: only the spacing is the sender's.
+        double[][] pd = keyed(t, 60, 3, 1, 1.9, 7, 0, 7);
+        Hand.Over po = Hand.measure(pd[0], pd[1], t, Hand.PADDLE, 0);
+        check("hand: with the paddle only the spacing: " + Hand.advice(po), Hand.advice(po).startsWith("Your letters run together") && !Hand.advice(po).contains("dashes"));
+        double[][] pg = keyed(t, 60, 3, 1, 3, 7, 0, 8);
+        check("hand: the paddle with good spacing", Hand.advice(Hand.measure(pg[0], pg[1], t, Hand.PADDLE, 0)).startsWith("Your spacing is close to the book: 3.0 dots between letters and 7.0 between words"));
+        check("hand: too few marks", Hand.measure(new double[]{60, 180, 60}, new double[]{60, 60}, "U", Hand.KEY, 0) == null);
+        double[][] ee = keyed("EEEEE EEEE", 60, 3, 1, 3, 7, 0.03, 9);
+        Hand.Over eo = Hand.measure(ee[0], ee[1], "EEEEE EEEE", Hand.KEY, 0);
+        check("hand: dots only: no dash length, no complaint about dashes", eo != null && Double.isNaN(eo.dash) && !eo.alike && !Hand.advice(eo).contains("dash"));
+        // The saved history.
+        Hand.Over back = Hand.Over.parse(o.line());
+        check("hand: a saved over reads back", back != null && back.line().equals(o.line()) && Double.isNaN(Hand.Over.parse(eo.line()).dash));
+        java.util.List<Hand.Over> hist = new java.util.ArrayList<>();
+        for (int i = 0; i < 35; i++) hist.add(Hand.measure(k[0], k[1], t, Hand.KEY, i));
+        java.util.List<Hand.Over> kept = Hand.parseAll(Hand.saveAll(hist));
+        check("hand: the last 30 overs are kept", kept.size() == 30 && kept.get(0).at == 5 && kept.get(29).at == 34);
+        kept.add(sh);
+        String j = Hand.json(kept);
+        check("hand: for the page: " + j.substring(0, Math.min(200, j.length())), j.startsWith("{\"n\":31,\"last\":{") && j.contains("\"avg\":{") && j.contains("\"lastAdvice\":\"Your dashes are short") && j.contains("\"advice\":\"Your timing is close"));
+        check("hand: nothing yet", Hand.json(new java.util.ArrayList<Hand.Over>()).equals("{\"n\":0}"));
+        check("hand: the average", Math.abs(Hand.average(java.util.Arrays.asList(o, sh)).dash - (o.dash + sh.dash) / 2) < 1e-9);
+    }
+
     static void logbook() {
         java.util.List<Logbook.Rec> l = new java.util.ArrayList<>();
         l.add(rec(5, "SP2ABC", true, 5, 5, "SOTA", "SP/BZ-001"));
@@ -2730,8 +2870,9 @@ public class T {
     }
 
     public static void main(String[] a) throws Exception {
+        if (a.length == 1 && a[0].equals("f6")) { copyPractice(); hand(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("f5")) { pileup(); dx(); crowdOnBand(); System.out.println(ok + " passed, " + bad + " failed"); return; }
-        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); wx(); regulars(); net(); logbook(); pileup(); dx(); crowdOnBand(); if (a.length == 0) { audio(); receiver(); noise(); }
+        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); wx(); regulars(); net(); logbook(); pileup(); dx(); crowdOnBand(); copyPractice(); hand(); if (a.length == 0) { audio(); receiver(); noise(); }
         if (a.length == 1 && a[0].equals("targets")) learnerTargets();
         if (a.length > 1) { FeedParser.Feed f = FeedParser.parse(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(a[1])), "https://x.example/"); System.out.println("real feed: " + f.title + ", " + f.items.size() + " items, first: " + TextNorm.story(f.title, f.items.get(0).title, f.items.get(0).summary, 1, true)); }
         System.out.println(ok + " passed, " + bad + " failed");

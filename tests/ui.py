@@ -21,6 +21,8 @@ panel:()=>JSON.stringify({s:0.3,n:1,t:[window.txK||7015,window.txD||0],w:[[7012.
 Object.assign(window.Android,{
 pileup:k=>{calls.push(['pileup',k]);window.live={on:true,pile:['park','summit','dx'][k],worked:0,waiting:3,call:'',stage:0,done:false,sending:true,khz:7026,tx:7026,hint:'3 stations are calling. Send one call and a report.',suggest:'DL1ABC 5NN',lines:['DL1ABC: DL1ABC','F5XY: F5XY F5XY'],partial:''};return '';},
 callDx:()=>{calls.push(['calldx']);window.live={on:true,split:true,listenLo:7005.3,listenHi:7006.3,call:'FT5ZM',stage:0,done:false,sending:false,khz:7004.3,tx:7004.3,splitOn:false,hint:'FT5ZM works split, listening up 1 to 2 kHz.',suggest:'SP0CWN',lines:['FT5ZM: TU UP'],partial:''};return '';},
+copyAnswer:(id,a)=>{calls.push(['copy',id,JSON.parse(a)]);return JSON.stringify({score:81,rows:[{st:0,f:'call',you:'SP9XYZ',sent:'SP9XYZ',mark:'right'},{st:0,f:'name',you:'JAM',sent:'JAN',mark:'wrong'},{st:1,f:'call',you:'DL1ABD',sent:'DL1ABC',mark:'close'},{st:1,f:'rst',you:'',sent:'5NN',mark:'missed'}],avg:74,n:3,total:3});},copySkip:id=>calls.push(['copyskip',id]),
+hand:()=>JSON.stringify(window.handD||{n:0}),
 txHere:()=>{calls.push(['txhere']);window.live.tx=7005.62;window.live.splitOn=true;},txOff:()=>{calls.push(['txoff']);window.live.tx=7020;window.live.splitOn=false;}});
 """
 page_url = pathlib.Path('app/assets/index.html').resolve().as_uri()
@@ -161,6 +163,28 @@ with sync_playwright() as p:
     g.click('#ctxoff'); assert calls()[-1] == ['txoff']
     g.click('#cnet'); assert calls()[-1] == ['net']
     g.click('#cend'); g.wait_for_timeout(100)
+    # Copy practice: offered between contacts only, with just the fields that were sent; checked, then the result.
+    g.evaluate("window.live={on:false,canAnswer:true,canCall:true,tx:7015,summary:'',copy:{id:5,khz:7012.3,overs:6,ask:[['call','name'],['call','rst']]}}"); g.wait_for_timeout(700)
+    assert g.is_visible('#copybox') and 'a contact on 7012.3 kHz (6 overs)' in g.inner_text('#copyq') and g.inner_text('#copygo') == 'Check my copy', g.inner_text('#copybox')
+    g.click('#copygo'); assert g.locator('#copyform input').count() == 4 and g.inner_text('#copygo') == 'Check'
+    assert g.inner_text('#copyform').split('\n') == ['The station that sent first', 'The other station'], g.inner_text('#copyform')
+    g.fill('#cp0call', 'sp9xyz'); g.fill('#cp0name', 'jam'); g.fill('#cp1call', 'DL1ABD'); g.wait_for_timeout(800)
+    assert g.input_value('#cp0call') == 'sp9xyz', 'typing survives the page ticks'
+    g.click('#copygo'); g.wait_for_timeout(100)
+    assert calls()[-1] == ['copy', 5, [['sp9xyz','jam','',''],['DL1ABD','','','']]], calls()[-1]
+    cr = g.inner_text('#copyres')
+    assert 'You copied 81 %.' in cr and 'you wrote JAM, sent JAN' in cr and '(one letter off)' in cr and 'nothing written, sent 5NN' in cr and 'Average of your last 3 copy checks: 74 %.' in cr, cr
+    g.locator('#copybox').screenshot(path='out_test/ui_copy.png')
+    g.evaluate("window.live={on:false,canAnswer:true,canCall:true,tx:7015,summary:'',copy:null}"); g.wait_for_timeout(700)
+    assert g.is_visible('#copyres'), 'the result stays until closed'
+    g.click('#copygo'); assert not g.is_visible('#copybox')
+    g.evaluate("window.live={on:false,canAnswer:true,canCall:true,tx:7015,summary:'',copy:{id:6,khz:7030.1,overs:4,ask:[['call','qth'],[]]}}"); g.wait_for_timeout(700)
+    assert g.is_visible('#copybox') and '7030.1' in g.inner_text('#copyq')
+    g.evaluate("window.live={on:true,call:'DL1ABC',stage:1,done:false,sending:false,khz:7015.12,tx:7015,suggest:'',lines:[],copy:{id:6,khz:7030.1,overs:4,ask:[['call','qth'],[]]}}"); g.wait_for_timeout(700)
+    assert not g.is_visible('#copybox'), 'never during a contact'
+    g.evaluate("window.live={on:false,canAnswer:true,canCall:true,tx:7015,summary:'',copy:{id:6,khz:7030.1,overs:4,ask:[['call','qth'],[]]}}"); g.wait_for_timeout(700)
+    g.click('#copyno'); assert calls()[-1] == ['copyskip', 6] and not g.is_visible('#copybox')
+    g.evaluate("window.live={on:false,canAnswer:true,canCall:true,tx:7015,summary:''}"); g.wait_for_timeout(700)
     # The DX on the waterfall tag, and the tuned line at its frequency and among its callers.
     g.evaluate("window.evx={skn:false,net:false,netKhz:7036,checkIn:false,dx:{call:'FT5ZM',khz:7004.3,lo:7005.3,hi:7006.3},pile:false};window.live={on:false,canAnswer:false,canCallDx:true,canCall:false,tx:7004.3,summary:''};window.dialV=7004.3"); g.wait_for_timeout(1300)
     assert 'DX FT5ZM 7004.3 UP' in g.inner_text('#contest') and 'works split' in g.inner_text('#tuned'), (g.inner_text('#contest'), g.inner_text('#tuned'))
@@ -178,6 +202,14 @@ with sync_playwright() as p:
     g.click('#llist .lg:nth-child(3)'); g.wait_for_timeout(100); assert g.locator('#llist canvas.qsl').count() == 1, 'a tap shows the card'
     assert '2 received \u00b7 1 on the way' in g.inner_text('#lcsum'), g.inner_text('#lcsum')
     g.click('#lcards > summary'); g.wait_for_timeout(150); assert g.locator('#lclist canvas.qsl').count() == 2
+    g.click('#lhand > summary'); g.wait_for_timeout(100)
+    assert 'nothing yet' in g.inner_text('#lhsum') and 'Typed overs have no timing' in g.inner_text('#lhlist')
+    g.evaluate("window.handD={n:4,last:{at:1,with:2,wpm:18.2,dash:3,inner:1,letter:1.9,word:6.8,alike:false},avg:{at:1,with:2,wpm:18,dash:3,inner:1,letter:2.4,word:null,alike:false},advice:'Your letters run together: 2.4 dots between them.',lastAdvice:'Your letters run together: 1.9 dots between them.'};logSig=''"); g.wait_for_timeout(1300)
+    hl = g.inner_text('#lhlist')
+    assert '4 overs measured' in g.inner_text('#lhsum') and hl.startswith('Your letters run together: 2.4') and 'Gap between letters' in hl and '1.9 (book 3)' in hl and 'the keyer' in hl and 'about 18 WPM with the paddle' in hl, hl
+    assert g.locator('#lhlist .hb').count() == 4 and g.locator('#lhlist .ht i').count() == 7, g.locator('#lhlist .ht i').count()
+    g.locator('#lhand').screenshot(path='out_test/ui_hand.png')
+    g.click('#lhand > summary')
     g.click('#lawards > summary'); g.wait_for_timeout(100); aw = g.inner_text('#lalist')
     assert '\u2713 Worked all regulars' in aw and '5 / 10' in aw and 'Step 1 of 4 reached' in aw and '1 of 2 earned' in g.inner_text('#lasum'), aw
     g.click('#lregs > summary'); g.wait_for_timeout(100); rg = g.inner_text('#lrlist')

@@ -126,6 +126,22 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Feedback on sending: measures a keyed over and keeps the last 30 in the settings. */
+    private void noteHand(KeyDecoder d, int with) {
+        int n = d.marks();
+        if (n < 8) return;
+        double[] m = new double[n], g = new double[n - 1];
+        for (int i = 0; i < n; i++) { m[i] = d.markEndMs(i) - d.markStartMs(i); if (i + 1 < n) g[i] = d.markStartMs(i + 1) - d.markEndMs(i); }
+        Hand.Over o = Hand.measure(m, g, d.text(), with, System.currentTimeMillis());
+        if (o == null) return;
+        synchronized (handLock) {
+            java.util.List<Hand.Over> h = Hand.parseAll(prefs.getString("hand", ""));
+            h.add(o);
+            prefs.edit().putString("hand", Hand.saveAll(h)).apply();
+        }
+    }
+    private final Object handLock = new Object();
+
     private boolean online() {
         ConnectivityManager cm = getSystemService(ConnectivityManager.class);
         Network n = cm.getActiveNetwork();
@@ -266,6 +282,7 @@ public class MainActivity extends Activity {
             Band b = CwService.band;
             Live p = b == null ? null : b.livePartner();
             lastJson = d.timingsJson(""); lastText = d.text();
+            noteHand(d, Hand.KEY);
             if (p != null) {
                 double wpm = Math.max(5, Math.min(40, d.wpm()));
                 b.userOver(Heard.parse(d.letters(), p.expect()), (d.lastUpMs() - d.markStartMs(0)) / 1000.0, wpm, CwService.txKhz(), 0);
@@ -424,6 +441,7 @@ public class MainActivity extends Activity {
                 if (d.marks() == 0 || !d.overEnded(now, prefs.getInt("manners", 0))) continue;
                 Live partner = b == null ? null : b.livePartner();
                 String text = d.text();
+                noteHand(d, Hand.PADDLE);
                 if (partner != null) b.userOver(Heard.parse(d.letters(), partner.expect()), (d.lastUpMs() - d.markStartMs(0)) / 1000.0, profile().sendWpm, CwService.txKhz(), 0);
                 d.reset();
                 heard = "";
@@ -634,6 +652,8 @@ public class MainActivity extends Activity {
                 o.put("canCallDx", b != null && CwService.engine != null && !on && b.dxNear(CwService.rxKhz()) != null);
                 o.put("tx", CwService.txKhz());
                 o.put("splitOn", !Double.isNaN(CwService.split));
+                // Copy practice is offered only between contacts.
+                if (!on && b != null) o.put("copy", new JSONObject("{\"c\":" + b.copyJson() + "}").opt("c"));
                 synchronized (liveLock) {
                     o.put("summary", on ? "" : summary);
                     if (on && contact instanceof Pileup) logPile(((Pileup) contact).takeLogged(false), System.currentTimeMillis());
@@ -849,6 +869,39 @@ public class MainActivity extends Activity {
             String t = prefs.getString("saved", "[]");
             runOnUiThread(() -> startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t).putExtra(Intent.EXTRA_SUBJECT, "CW News key timings"), "Export")));
         }
+        // ---- copy practice and feedback on sending ----
+
+        /**
+         * Checks what the user copied of the last contact they heard: answers is a JSON list of two lists (one per
+         * station) of call, name, QTH and report. Returns the result with the average of the last ten checks.
+         */
+        @JavascriptInterface public String copyAnswer(int id, String answers) {
+            Band b = CwService.band;
+            CopyCheck c = b == null ? null : b.copyCheck();
+            if (c == null || c.id != id || c.done) return "{\"error\":\"That contact can no longer be checked.\"}";
+            try {
+                org.json.JSONArray a = new org.json.JSONArray(answers);
+                String[][] you = new String[2][4];
+                for (int k = 0; k < 2 && k < a.length(); k++) { org.json.JSONArray r = a.optJSONArray(k); for (int f = 0; f < 4 && r != null && f < r.length(); f++) you[k][f] = r.optString(f, ""); }
+                int[][] m = c.grade(you);
+                c.done = true;
+                int score = c.score(m);
+                String hist = prefs.getString("copyhist", "");
+                hist = (hist.isEmpty() ? "" : hist + ",") + score;
+                String[] all = hist.split(",");
+                StringBuilder keep = new StringBuilder(); int sum = 0, n = 0;
+                for (int i = Math.max(0, all.length - 10); i < all.length; i++) { if (keep.length() > 0) keep.append(','); keep.append(all[i]); sum += Integer.parseInt(all[i]); n++; }
+                prefs.edit().putString("copyhist", keep.toString()).putInt("copychecks", prefs.getInt("copychecks", 0) + 1).apply();
+                JSONObject o = new JSONObject(c.resultJson(you, m));
+                o.put("avg", Math.round(sum / (double) n)); o.put("n", n); o.put("total", prefs.getInt("copychecks", 0));
+                return o.toString();
+            } catch (Exception e) { return "{\"error\":\"Could not read the answers.\"}"; }
+        }
+        /** Not now: the last contact heard is not offered again. */
+        @JavascriptInterface public void copySkip(int id) { Band b = CwService.band; CopyCheck c = b == null ? null : b.copyCheck(); if (c != null && c.id == id) c.done = true; }
+        /** Feedback on sending: the last keyed over and the average of the last ten, with advice. */
+        @JavascriptInterface public String hand() { synchronized (handLock) { return Hand.json(Hand.parseAll(prefs.getString("hand", ""))); } }
+
         @JavascriptInterface public String log() { try { return db.logJson(200); } catch (Exception e) { return "[]"; } }
         @JavascriptInterface public String logSummary() { return "{\"contacts\":" + db.logCount() + ",\"countries\":" + db.logCountries() + "}"; }
         /** The awards, from the whole log. */
