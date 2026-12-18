@@ -84,9 +84,17 @@ public class MainActivity extends Activity {
             Live p = contact;
             if (p == null) return;
             contact = null;
-            Partner.Contact c = p.result();
+            CwService.split = Double.NaN;
             long now = System.currentTimeMillis();
             Regulars regs = CwService.regulars;
+            if (p instanceof Pileup) {
+                Pileup pu = (Pileup) p;
+                logPile(pu.takeLogged(true), now);
+                int n = pu.worked();
+                summary = n == 0 ? "" : "Pile-up: " + n + (n == 1 ? " contact" : " contacts") + " in the log. Thank you for the activation.";
+                return;
+            }
+            Partner.Contact c = p.result();
             int reg = regs == null ? -1 : regs.index(c.call);
             if (c.overs > 0) {
                 Logbook.Rec r = new Logbook.Rec();
@@ -103,6 +111,18 @@ public class MainActivity extends Activity {
             summary = c.complete
                 ? "Contact with " + who + ". You sent " + (c.rstSent.isEmpty() ? "no report" : c.rstSent) + " and received " + (c.rstRcvd.isEmpty() ? "none" : c.rstRcvd) + ". Thank you for the contact."
                 : c.overs == 0 ? "" : "Contact with " + who + " ended early. That is fine; it is in the log as not finished.";
+        }
+    }
+
+    /** The contacts of the user's own pile-up go into the log one by one, as they are made. */
+    private void logPile(java.util.List<Partner.Contact> l, long now) {
+        Regulars regs = CwService.regulars;
+        int myPower = profile().power;
+        for (Partner.Contact c : l) {
+            Logbook.Rec r = new Logbook.Rec();
+            r.at = now; r.call = c.call; r.name = c.name; r.qth = c.qth; r.sent = c.rstSent; r.rcvd = c.rstRcvd; r.khz = contactKhz; r.complete = c.complete; r.overs = c.overs;
+            r.power = c.power; r.myPower = myPower; r.site = c.site; r.ref = c.ref; r.regular = regs != null && regs.index(c.call) >= 0;
+            db.addLog(r);
         }
     }
 
@@ -248,7 +268,7 @@ public class MainActivity extends Activity {
             lastJson = d.timingsJson(""); lastText = d.text();
             if (p != null) {
                 double wpm = Math.max(5, Math.min(40, d.wpm()));
-                b.userOver(Heard.parse(d.letters(), p.expect()), (d.lastUpMs() - d.markStartMs(0)) / 1000.0, wpm, CwService.dial, 0);
+                b.userOver(Heard.parse(d.letters(), p.expect()), (d.lastUpMs() - d.markStartMs(0)) / 1000.0, wpm, CwService.txKhz(), 0);
             }
             d.reset();
             heard = "";
@@ -404,7 +424,7 @@ public class MainActivity extends Activity {
                 if (d.marks() == 0 || !d.overEnded(now, prefs.getInt("manners", 0))) continue;
                 Live partner = b == null ? null : b.livePartner();
                 String text = d.text();
-                if (partner != null) b.userOver(Heard.parse(d.letters(), partner.expect()), (d.lastUpMs() - d.markStartMs(0)) / 1000.0, profile().sendWpm, CwService.dial, 0);
+                if (partner != null) b.userOver(Heard.parse(d.letters(), partner.expect()), (d.lastUpMs() - d.markStartMs(0)) / 1000.0, profile().sendWpm, CwService.txKhz(), 0);
                 d.reset();
                 heard = "";
                 sent = text;
@@ -455,10 +475,10 @@ public class MainActivity extends Activity {
             int all = CwService.newsAll.getAndSet(0), on = CwService.newsOn.getAndSet(0);
             int tAll = CwService.txAll.getAndSet(0), tOn = CwService.txOn.getAndSet(0);
             Keyer k = keyer;
-            // Your own signal: the share of the time your key was down, at your transmit frequency (the dial).
+            // Your own signal: the share of the time your key was down, at your transmit frequency (the dial, or the split one).
             double tx = tAll == 0 ? 0 : Math.min(1, tOn / (double) tAll);
             if (k != null && k.keyDown) tx = Math.max(tx, 0.5);
-            return String.format(java.util.Locale.ROOT, "{\"s\":%.4f,\"n\":%.2f,\"t\":[%.3f,%.2f],\"w\":", CwService.meter, all == 0 ? 0 : Math.min(1, on / (double) all), CwService.dial, tx) + (b == null ? "[]" : b.waterfallJson()) + "}";
+            return String.format(java.util.Locale.ROOT, "{\"s\":%.4f,\"n\":%.2f,\"t\":[%.3f,%.2f],\"w\":", CwService.meter, all == 0 ? 0 : Math.min(1, on / (double) all), CwService.txKhz(), tx) + (b == null ? "[]" : b.waterfallJson()) + "}";
         }
         @JavascriptInterface public void setRit(int hz) {
             int v = Math.max(-500, Math.min(500, hz));
@@ -611,8 +631,13 @@ public class MainActivity extends Activity {
                 o.put("canAnswer", b != null && CwService.engine != null && !on && b.cqNear(CwService.rxKhz()) != null);
                 o.put("canCall", b != null && CwService.engine != null && !on && b.clearAt(CwService.dial));
                 o.put("canCheckIn", b != null && CwService.engine != null && !on && b.canCheckIn(CwService.rxKhz()));
-                o.put("tx", CwService.dial);
-                synchronized (liveLock) { o.put("summary", on ? "" : summary); }
+                o.put("canCallDx", b != null && CwService.engine != null && !on && b.dxNear(CwService.rxKhz()) != null);
+                o.put("tx", CwService.txKhz());
+                o.put("splitOn", !Double.isNaN(CwService.split));
+                synchronized (liveLock) {
+                    o.put("summary", on ? "" : summary);
+                    if (on && contact instanceof Pileup) logPile(((Pileup) contact).takeLogged(false), System.currentTimeMillis());
+                }
                 return o.toString();
             } catch (Exception e) { return "{\"on\":false}"; }
         }
@@ -664,6 +689,39 @@ public class MainActivity extends Activity {
             synchronized (liveLock) { contact = n; contactKhz = Net.KHZ; summary = ""; }
             return "";
         }
+        /**
+         * Your own pile-up: you call CQ on the dial as a park (0) or summit (1) activator or a rare call (2), and stations
+         * call you, some on top of each other. You pick them out one by one, until you send QRT.
+         */
+        @JavascriptInterface public String pileup(int kind) {
+            Band b = CwService.band;
+            Engine e = CwService.engine;
+            if (b == null || e == null) return "Press play to start the band.";
+            if (b.hasLive()) return "A contact is already running.";
+            if (!b.clearAt(CwService.dial)) return "Another station is on this frequency. Tune to a clear one.";
+            Profile me = profile();
+            double khz = CwService.dial;
+            Pileup p = new Pileup(new Dsp.Rng(System.nanoTime()), b.scene(), me, Math.max(0, Math.min(2, kind)), khz);
+            Keying k = Keying.build(p.cqText(), new Timing(me.sendWpm, me.sendWpm), CwService.RATE);
+            double after = k.totalSamples / (double) CwService.RATE;
+            if (!b.startPileup(p, after)) return "A contact is already running.";
+            e.send(k);
+            synchronized (liveLock) { contact = p; contactKhz = khz; summary = ""; }
+            return "";
+        }
+        /** Starts calling the DX station that works split, tuned to it or to its callers. */
+        @JavascriptInterface public String callDx() {
+            Band b = CwService.band;
+            if (b == null || CwService.engine == null) return "Press play to start the band.";
+            Dx d = b.joinDx(CwService.rxKhz(), profile());
+            if (d == null) return "The DX is not on the air now.";
+            synchronized (liveLock) { contact = d; contactKhz = d.baseKhz(); summary = ""; }
+            return "";
+        }
+        /** Split: from now on you transmit where the receiver is tuned now, wherever you tune afterwards. */
+        @JavascriptInterface public void txHere() { CwService.split = CwService.rxKhz(); }
+        /** Split off: you transmit on the dial again. */
+        @JavascriptInterface public void txOff() { CwService.split = Double.NaN; }
         /** Plays what the user typed and gives it to the partner as an over. */
         @JavascriptInterface public String sendText(String text) {
             Band b = CwService.band;
@@ -676,7 +734,7 @@ public class MainActivity extends Activity {
             Keying k = Keying.build(t, new Timing(me.sendWpm, me.sendWpm), CwService.RATE);
             double secs = k.totalSamples / (double) CwService.RATE;
             e.send(k);
-            b.userOver(Heard.parse(t, p.expect()), secs, me.sendWpm, CwService.dial, secs);
+            b.userOver(Heard.parse(t, p.expect()), secs, me.sendWpm, CwService.txKhz(), secs);
             return "";
         }
         /** Puts the dial on the live station and clears RIT. */

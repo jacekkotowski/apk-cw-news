@@ -59,6 +59,16 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
     static volatile String storyOn = "";
     /** Where the receiver actually listens, in kHz. */
     static double rxKhz() { return dial + rit / 1000.0; }
+    /** Split: where the user transmits when it is not the dial (NaN: on the dial). Set by TX here, cleared by TX off. */
+    static volatile double split = Double.NaN;
+    /** Where the user's signal goes out: on their own pile-up, its frequency; else the split frequency or the dial. */
+    static double txKhz() {
+        Band b = band;
+        double p = b == null ? Double.NaN : b.pileKhz();
+        if (!Double.isNaN(p)) return p;
+        double s = split;
+        return Double.isNaN(s) ? dial : s;
+    }
 
     private final ConcurrentLinkedQueue<Runnable> cmds = new ConcurrentLinkedQueue<>();
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -254,6 +264,7 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
             int region = Math.max(0, Math.min(Prop.REGION.length - 1, prefs.getInt("region", 0)));
             band.setPlace(Prop.REGION[region][0], Prop.REGION[region][1]);
             band.setRegulars(regulars(prefs, region));
+            band.setDx(true);   // now and then a rare station works split in the low part of the band
             band.setActivity(2);
             band.setSpeed(wpm, eff);
             // A busy band; the weather is the user's choice, summer static by default (a new key, so that older choices do not apply). No real space weather.

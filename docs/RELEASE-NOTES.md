@@ -41,7 +41,14 @@ The other station is patient. It asks again kindly, slows down when you ask, and
 2. Band tab: tune to 7010 kHz. The stations talk to each other, each at its own pitch. The story waits while you are tuned away and resumes where you stopped.
 3. Tap the *Story:* line to pick an episode, move along the story, or hear the last over again. How the files work, and a prompt for making new nets: docs/STORIES.md.
 
-## New in {{VERSION}}: a band that remembers you
+## New in {{VERSION}}: you are the DX
+
+- **Your own pile-up.** On a clear spot tap **Pile-up** and choose **Park**, **Summit** or **Rare DX**. You call CQ POTA, CQ SOTA or plain CQ, and stations call you: several at once, some loud and some weak, some fast, a little off your frequency, more of them for a rare call. Pick one out with their call and a report (SP9ABC 5NN): they come back with theirs and TU. Then TU QRZ? and the next ones call. Heard only part of a call? Send it with a question mark, such as SP? or ?BC, and only those that match call again. Get a letter wrong and they send their call again. Some callers in a park pile-up are in a park themselves and send P2P with their park. Each contact goes into the log as you make it; **QRT** ends the pile-up.
+- **A DX station that works split.** Now and then a rare station turns up low in the band. It sends on its own frequency and listens 1 to 2 kHz up, where its callers are. A tag on the waterfall shows it. Tune to it or to its callers and tap **Call the DX**. Calling on its own frequency only gets you "UP UP" from the others. Tune up, find the station it is working, tap **TX here** (you now transmit there), tap **To the DX** to listen to it again, and send your call after its TU. It moves a little after each contact. When it comes back with your call and a report, send TU 5NN. It goes off the air after a while with QRT.
+- Your own signal on the waterfall shows where you transmit, also when that is not where you listen.
+- Not tried on a phone yet: the pile-up and the split station in real use, the timing of overlapping callers in the sound, and the new buttons on a phone screen. The pile-up and the split station were tested on a PC.
+
+## Earlier, in 2.16.0: a band that remembers you
 
 - **Twenty regulars.** The band now has regulars, made once for your phone: each has a fixed call, name, town, rig, key and fist, and comes back on their own days and hours on their own frequency. After a finished contact they remember you: next time they greet you by name ("GM JACEK GUD TO CU AGN"), ask if you are still on the same rig, ask about the weather you had last time, and count your contacts ("THIS IS OUR QSO NR 3"). Sometimes a regular answers your CQ.
 - **The old-timer on 7023 kHz**, most evenings, on a bug.

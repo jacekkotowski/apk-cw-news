@@ -2379,6 +2379,284 @@ public class T {
         check("19 of 20 is not all", Logbook.awardsJson(all, g).matches(".*\"regulars\".*?\"n\":19,.*\"done\":false.*"));
     }
 
+    /** Runs a crowd without the band: each over takes as long as its Morse at 20 WPM; the overs are collected. */
+    public static final class CrowdSim {
+        final Crowd c; double t; final java.util.List<String> log = new java.util.ArrayList<>();
+        final java.util.Map<Integer, Double> busy = new java.util.HashMap<>();
+        final java.util.Map<Integer, java.util.List<Crowd.Burst>> q = new java.util.HashMap<>();
+        final java.util.List<Double> khz = new java.util.ArrayList<>();
+        CrowdSim(Crowd c) { this.c = c; }
+        void go(double secs) {
+            for (double e = 0; e < secs; e += 0.05) {
+                t += 0.05;
+                for (Crowd.Burst b : c.advance(0.05)) q.computeIfAbsent(b.who, k -> new java.util.ArrayList<>()).add(b);
+                for (Integer w : new java.util.ArrayList<>(q.keySet())) {
+                    Double until = busy.get(w);
+                    if (until != null && until <= t) { busy.remove(w); c.sent(w); until = null; }
+                    java.util.List<Crowd.Burst> l = q.get(w);
+                    if (until == null && !l.isEmpty()) {
+                        Crowd.Burst b = l.remove(0);
+                        busy.put(w, t + Keying.build(b.text, new Timing(20 * b.speed, 20 * b.speed), 1000).totalSamples / 1000.0);
+                        log.add(c.ops().get(w).call + ": " + b.text);
+                        khz.add(c.khz(w));
+                    }
+                }
+            }
+        }
+        /** Runs until everyone has finished sending and nothing has started for a second (at most 40 s). */
+        void settle() {
+            double idle = 0, until = t + 40, from = t;
+            while (t < until) {
+                int n = log.size();
+                go(0.05);
+                boolean quiet = busy.isEmpty() && log.size() == n;
+                for (java.util.List<Crowd.Burst> l : q.values()) if (!l.isEmpty()) quiet = false;
+                idle = quiet ? idle + 0.05 : 0;
+                if (idle >= 1.0 && t - from >= 2.5) return;
+            }
+        }
+        void user(String text, double tx) { log.add("YOU: " + text); khz.add(tx); c.userOver(Heard.parse(text, c.expect()), 1.0, tx); }
+        String last() { return log.isEmpty() ? "" : log.get(log.size() - 1); }
+        java.util.List<String> since(int from) { return new java.util.ArrayList<>(log.subList(from, log.size())); }
+        boolean any(int from, String part) { for (String l : since(from)) if (l.contains(part)) return true; return false; }
+    }
+
+    static void pileup() {
+        Qso.Scene sc = new Qso.Scene(5, 18, 50, 20, false, false);
+        check("partial: SP? is the start", Pileup.matches("SP2ABC", "SP?") && !Pileup.matches("DL1SP", "SP?"));
+        check("partial: ?BC is the end", Pileup.matches("SP2ABC", "?BC") && !Pileup.matches("SP2ABD", "?BC"));
+        check("partial: S?2 is one letter in between", Pileup.matches("SP2ABC", "S?2") && !Pileup.matches("SPP2ABC", "S?2?") && Pileup.matches("SP2ABC", "?2A?"));
+        Pileup p = new Pileup(new Dsp.Rng(3), sc, ME, Pileup.PARK, 7030);
+        check("the user's CQ", p.cqText().equals("CQ POTA CQ POTA DE SP0CWN SP0CWN K"));
+        check("three to six callers in a park pile-up: " + p.calls().size(), p.calls().size() >= 3 && p.calls().size() <= 6);
+        check("the callers call near the user's frequency", Math.abs(p.khz(0) - 7030) <= 0.4 && Math.abs(p.khz(1) - 7030) <= 0.4);
+        CrowdSim m = new CrowdSim(p);
+        p.start(2);
+        m.go(1.5);
+        check("nobody calls during the user's CQ", m.log.isEmpty());
+        m.go(7);
+        int calling = m.log.size();
+        check("several call at once: " + m.log, calling >= 2);
+        check("the hint says how many call", p.hint().contains("stations are calling") && p.stage() == Partner.CALL);
+        String first = p.suggest();
+        check("the suggestion: a caller's call and a report: " + first, first.endsWith(" 5NN") && p.calls().contains(first.substring(0, first.length() - 4)));
+        String who = first.substring(0, first.length() - 4);
+        int at = m.log.size();
+        m.user(first, 7030); m.settle();
+        check("they come back with a report and TU: " + m.since(at), m.any(at, who + ": ") && (m.last().contains("TU") || m.last().contains("73")) && m.last().contains("5"));
+        check("only they answer", m.since(at).size() == 2);
+        java.util.List<Partner.Contact> lg = p.takeLogged(false);
+        check("logged at once, finished", lg.size() == 1 && lg.get(0).call.equals(who) && lg.get(0).complete && lg.get(0).rstSent.equals("5NN") && !lg.get(0).rstRcvd.isEmpty());
+        check("next: TU QRZ?", p.suggest().equals("TU QRZ?") && p.hint().startsWith("In the log"));
+        at = m.log.size();
+        m.user("TU QRZ?", 7030); m.settle();
+        check("TU QRZ? and the next ones call: " + m.since(at), m.since(at).size() >= 2 && !m.any(at, who + ":"));
+        // A part of a call with ?: only those that match call again.
+        String other = null;
+        for (String l : m.since(at + 1)) { String c = l.substring(0, l.indexOf(':')); if (!c.equals("YOU")) { other = c; break; } }
+        String part = other.substring(0, 2) + "?";
+        at = m.log.size();
+        m.user(part, 7030); m.settle();
+        int match = 0, lids = 0;
+        for (String l : m.since(at + 1)) { if (Pileup.matches(l.substring(0, l.indexOf(':')), part)) match++; else lids++; }
+        check("a partial call: those that match call again: " + m.since(at), match >= 1 && lids <= 1);
+        // A wrong letter: they send their call again; with it right and a report, it is done.
+        String bust = other.substring(0, other.length() - 1) + (other.endsWith("Q") ? "X" : "Q");
+        at = m.log.size();
+        m.user(bust + " 5NN", 7030); m.settle();
+        check("a busted call is corrected: " + m.since(at), m.any(at, other + ": ") && m.last().contains(other) && p.hint().startsWith("Not quite"));
+        at = m.log.size();
+        m.user(other + " 5NN", 7030); m.settle();
+        check("then worked: " + m.since(at), m.last().startsWith(other + ": ") && (m.last().contains("TU") || m.last().contains("73")));
+        check("two worked", p.worked() == 2 && p.takeLogged(false).size() == 1);
+        // A call without a report: they send theirs and wait for yours.
+        m.user("TU QRZ?", 7030); m.settle();
+        String c3 = p.suggest().replace(" 5NN", "");
+        at = m.log.size();
+        m.user(c3, 7030); m.settle();
+        check("no report: they send theirs first: " + m.since(at), m.last().startsWith(c3 + ": ") && !m.last().contains("TU") && p.suggest().equals("5NN TU"));
+        at = m.log.size();
+        m.user("AGN", 7030); m.settle();
+        check("AGN: they repeat", m.last().startsWith(c3 + ": ") && m.since(at).size() == 2);
+        m.user("5NN TU", 7030); m.settle();
+        check("then TU, and it is done", m.last().startsWith(c3 + ": ") && m.last().contains("T") && p.worked() == 3);
+        // Silence: they call again a few times, then wait.
+        m.user("QRZ?", 7030);
+        int before = m.log.size();
+        m.go(100);
+        int calls = m.log.size() - before;
+        m.go(30);
+        check("unanswered, they call again, a few times: " + calls, calls >= 3 && m.log.size() - before == calls);
+        // A started contact that is left unfinished is logged at the end, not finished.
+        String c4 = p.suggest().replace(" 5NN", "");
+        if (c4.equals("QRZ?")) { m.user("QRZ?", 7030); m.settle(); c4 = p.suggest().replace(" 5NN", ""); }
+        m.user(c4, 7030); m.go(4);
+        at = m.log.size();
+        m.user("QRT", 7030); m.settle();
+        check("QRT: a 73 or two, then gone: " + m.since(at), p.gone() && p.done() && m.since(at).size() <= 3 && p.stage() == Partner.DONE && p.hint().startsWith("QRT"));
+        java.util.List<Partner.Contact> end = p.takeLogged(true);
+        boolean unfinished = false; for (Partner.Contact k : end) if (k.call.equals(c4) && !k.complete) unfinished = true;
+        check("the unfinished one is in the log as unfinished", unfinished);
+        check("the summary is not logged", p.result().overs == 0);
+        // Park to park: some callers are in a park themselves, and say so.
+        boolean p2p = false;
+        for (int seed = 0; seed < 60 && !p2p; seed++) {
+            Pileup q = new Pileup(new Dsp.Rng(seed), sc, ME, Pileup.PARK, 7030);
+            CrowdSim n = new CrowdSim(q); q.start(1); n.go(6);
+            for (int k = 0; k < 8; k++) {
+                String sg = q.suggest();
+                if (!sg.endsWith(" 5NN")) { n.user("QRZ?", 7030); n.go(6); continue; }
+                n.user(sg, 7030); n.go(5);
+                if (n.last().contains(" P2P ")) { java.util.List<Partner.Contact> l2 = q.takeLogged(false); p2p = !l2.isEmpty() && l2.get(l2.size() - 1).site.equals("POTA") && !l2.get(l2.size() - 1).ref.isEmpty(); break; }
+                n.user("TU QRZ?", 7030); n.go(6);
+            }
+        }
+        check("park to park: P2P and their park in the log", p2p);
+        Pileup d = new Pileup(new Dsp.Rng(4), sc, ME, Pileup.DX, 7030);
+        check("a rare call draws a bigger pile-up: " + d.calls().size(), d.calls().size() >= 6 && d.cqText().equals("CQ CQ DE SP0CWN SP0CWN K"));
+        Pileup sm = new Pileup(new Dsp.Rng(4), sc, ME, Pileup.SUMMIT, 7030);
+        check("a summit: a few callers, CQ SOTA", sm.calls().size() <= 4 && sm.cqText().startsWith("CQ SOTA"));
+    }
+
+    static void dx() {
+        Qso.Scene sc = new Qso.Scene(5, 18, 50, 20, false, false);
+        Dx d = new Dx(new Dsp.Rng(5), sc, 7004.2, 900);
+        check("a rare call: " + d.dxCall, d.dxCall.matches("[0-9A-Z]{2,5}[0-9][A-Z]{1,2}") && d.ops().get(0).call.equals(d.dxCall));
+        CrowdSim m = new CrowdSim(d);
+        m.go(90);
+        check("it calls CQ UP: " + m.log.get(0), m.log.get(0).equals(d.dxCall + ": CQ DE " + d.dxCall + " " + d.dxCall + " UP"));
+        boolean callersUp = true, dxOwn = true;
+        for (int i = 0; i < m.log.size(); i++) {
+            double f = m.khz.get(i);
+            if (m.log.get(i).startsWith(d.dxCall + ":")) { if (Math.abs(f - 7004.2) > 1e-9) dxOwn = false; }
+            else if (f < 7004.2 + Dx.UP_LO - 0.11 || f > 7004.2 + Dx.UP_HI + 0.11) callersUp = false;
+        }
+        check("the DX sends on its frequency, the callers call up 1 to 2 kHz", dxOwn && callersUp);
+        check("it works its callers: " + d.contacts(), d.contacts() >= 2);
+        // A contact: the DX sends a call and a report, that station answers with TU, the DX sends TU.
+        int i5 = -1;
+        for (int i = 0; i < m.log.size() - 2; i++) if (m.log.get(i).startsWith(d.dxCall + ": ") && m.log.get(i).endsWith(" 5NN") && !m.log.get(i).contains("?")) { i5 = i; break; }
+        String worked = i5 < 0 ? "" : m.log.get(i5).substring(d.dxCall.length() + 2).replace(" 5NN", "");
+        boolean answered = false;
+        for (int i = i5 + 1; i5 >= 0 && i < m.log.size(); i++) if (m.log.get(i).startsWith(worked + ": ") && m.log.get(i).contains("TU")) { answered = true; break; }
+        check("a contact of the pile-up: " + worked, answered);
+        check("it listens up, near the station it worked last", d.listenKhz() >= 7004.2 + Dx.UP_LO && d.listenKhz() <= 7004.2 + Dx.UP_HI && Math.abs(d.listenKhz() - d.lastWorkedKhz()) <= 0.14);
+        // On the DX's own frequency nobody is heard, and someone sends UP.
+        d.join(ME);
+        check("calling: send your call", d.suggest().equals("SP0CWN") && d.hint().contains("split") && d.stage() == Partner.CALL);
+        int at = m.log.size();
+        m.user("SP0CWN SP0CWN", 7004.2); m.go(8);
+        boolean up = false;
+        for (int i = at; i < m.log.size(); i++) if (m.log.get(i).matches("[A-Z0-9/]+: (UP|UP UP|UP 1|QSX UP)") && Math.abs(m.khz.get(i) - 7004.2) < 0.25) up = true;
+        check("on its own frequency: UP UP", up && d.hint().contains("own frequency"));
+        // Far from where it listens: never picked.
+        boolean picked = false;
+        for (int k = 0; k < 12; k++) { m.user("SP0CWN", d.listenKhz() > 7004.2 + 1.5 ? 7004.2 + Dx.UP_LO + 0.02 : 7004.2 + Dx.UP_HI - 0.02); m.go(7); if (d.stage() == Partner.EXCHANGE) picked = true; }
+        check("calling far from where it listens: not heard", !picked && !d.worked());
+        // Where it worked the last station, after each TU: picked in the end.
+        Dx w = new Dx(new Dsp.Rng(8), sc, 7003.0, 900);
+        CrowdSim n = new CrowdSim(w);
+        w.join(ME);
+        int tries = 0;
+        String seen = "";
+        for (double e = 0; e < 600 && w.stage() != Partner.EXCHANGE; e += 0.05) {
+            n.go(0.05);
+            String l = n.last();
+            if (!l.equals(seen)) { seen = l; if (l.startsWith(w.dxCall + ": ") && (l.endsWith(" TU") || l.endsWith("UP") || l.endsWith("UP 1-2"))) { n.user("SP0CWN", w.lastWorkedKhz()); tries++; }
+                if (l.equals(w.dxCall + ": SP0?") || l.equals(w.dxCall + ": SP?")) n.user("SP0CWN", w.lastWorkedKhz()); }
+        }
+        for (int k = 0; k < 400 && !n.any(0, w.dxCall + ": SP0CWN 5"); k++) n.go(0.05);
+        n.go(0.05); while (!n.busy.isEmpty()) n.go(0.05);
+        check("called where it worked last, after its TU: it comes back: " + tries, w.stage() == Partner.EXCHANGE && tries >= 1 && tries <= 12 && n.any(0, w.dxCall + ": SP0CWN 5"));
+        check("then: TU 5NN", w.suggest().equals("TU 5NN") && w.hint().contains("came back to you"));
+        at = n.log.size();
+        n.user("TU 5NN", w.lastWorkedKhz()); n.go(8);
+        check("it thanks you and goes on: " + n.since(at), n.any(at, w.dxCall + ": TU") && w.worked() && w.done() && w.stage() == Partner.DONE);
+        Partner.Contact k = w.result();
+        check("in the log: both reports", k.call.equals(w.dxCall) && k.complete && k.rstSent.equals("5NN") && k.rstRcvd.equals("5NN") && k.overs >= 2);
+        w.join(ME);
+        check("worked before: still worked", w.worked() && w.result().complete);
+        // It heard only part of your call: send it again.
+        boolean partial = false, then = false;
+        for (int seed = 0; seed < 80 && !then; seed++) {
+            Dx x = new Dx(new Dsp.Rng(seed), sc, 7002.0, 900);
+            CrowdSim y = new CrowdSim(x); x.join(ME);
+            String sn = "";
+            for (double e = 0; e < 300 && !x.done(); e += 0.05) {
+                y.go(0.05);
+                String l = y.last();
+                if (l.equals(sn)) continue;
+                sn = l;
+                if (l.equals(x.dxCall + ": SP0?")) { partial = true; y.user("SP0CWN", x.lastWorkedKhz()); }
+                else if (l.startsWith(x.dxCall + ": SP0CWN 5")) { then = partial; if (!partial) break; }
+                else if (l.startsWith(x.dxCall + ": ") && (l.endsWith(" TU") || l.endsWith("UP"))) y.user("SP0CWN", x.lastWorkedKhz());
+            }
+        }
+        check("part of your call: SP0?, you send it again, it comes back", partial && then);
+        // Its time is up: QRT.
+        Dx z = new Dx(new Dsp.Rng(9), sc, 7005.0, 30);
+        CrowdSim zz = new CrowdSim(z);
+        zz.go(200);
+        check("its time is up: QRT and gone", z.gone() && zz.any(0, z.dxCall + ": QRT"));
+    }
+
+    static void crowdOnBand() {
+        Band b = new Band(R, 97, 5, null);
+        b.setActivity(1); b.setSpeed(22, 22); b.setPlace(50, 20); b.setClock(5, 10, 3, 18);
+        run(b, 7020, 400, Rx.NORMAL, 1);
+        check("no DX unless switched on", b.dx() == null && b.eventsJson().contains("\"dx\":null"));
+        b.setDx(true);
+        run(b, 7020, 400, Rx.NORMAL, 1);
+        Dx d = b.dx();
+        check("with it on, a DX comes by itself", d != null && b.eventsJson().contains("\"dx\":{\"call\":\"" + d.dxCall));
+        double base = d.baseKhz();
+        check("the DX in the low part of the band", base >= 7001.5 && base <= 7007.4);
+        check("Signal finds the DX", Math.abs(b.next(base - 0.3, 1) - base) < 1e-9 || b.next(base - 0.3, 1) < base);
+        check("no CQ on the DX or among its callers", !b.clearAt(base) && !b.clearAt(base + 1.5));
+        boolean noSlot = true; for (double f : b.slotKhz()) if (f > base - 0.5 && f < base + Dx.UP_HI + 0.3) noSlot = false;
+        check("the other stations keep out of its way", noSlot);
+        run(b, base + 1.5, 20, Rx.WIDE, 1);
+        String wf = b.waterfallJson();
+        int up = 0; for (String e : wf.replace("[[", "").replace("]]", "").split("\\],\\[")) { double f = Double.parseDouble(e.split(",")[0]); if (f > base + 0.8 && f < base + 2.2) up++; }
+        check("its callers on the waterfall, up: " + up, up >= 3);
+        // The user calls the DX from the contact card.
+        check("the DX can be called from its frequency or its callers'", b.dxNear(base) == d && b.dxNear(base + 1.4) == d && b.dxNear(base + 3) == null);
+        check("joined", b.joinDx(base, ME) == d && b.hasLive() && b.liveJson().contains("\"split\":true") && b.liveJson().contains("\"call\":\"" + d.dxCall));
+        b.userOver(Heard.parse("SP0CWN", d.expect()), 1.5, 15, base, 1.5);
+        boolean up2 = false;
+        for (int i = 0; i < 12 && !up2; i++) { run(b, base, 1, Rx.WIDE, 1); up2 = b.liveJson().matches(".*\"[A-Z0-9/]+: (UP|UP UP|UP 1|QSX UP)\".*"); }
+        check("called on its frequency: someone sends UP: " + b.liveJson(), up2);
+        // Called where it works, again and again: in the end it comes back, and the contact closes after TU.
+        double t = 0;
+        while (d.stage() != Partner.EXCHANGE && t < 600) { b.userOver(Heard.parse("SP0CWN", d.expect()), 1.5, 15, d.lastWorkedKhz(), 1.5); run(b, base, 3, Rx.WIDE, 1); t += 3; }
+        check("the DX comes back to you: " + t, d.stage() == Partner.EXCHANGE);
+        for (int i = 0; i < 30 && !b.liveJson().contains(d.dxCall + ": SP0CWN 5"); i++) run(b, base, 1, Rx.WIDE, 1);
+        check("heard on the DX's frequency: " + b.liveJson(), b.liveJson().contains(d.dxCall + ": SP0CWN 5"));
+        b.userOver(Heard.parse("TU 5NN", d.expect()), 1.5, 15, d.lastWorkedKhz(), 1.5);
+        for (int i = 0; i < 15 && b.hasLive(); i++) run(b, base, 1, Rx.WIDE, 1);
+        check("TU: worked, the card closes, the DX goes on", d.worked() && !b.hasLive() && b.dx() == d);
+        // A pile-up of your own: the DX goes, the callers come after your CQ, on your frequency.
+        Pileup p = new Pileup(new Dsp.Rng(2), b.scene(), ME, Pileup.PARK, 7026.3);
+        check("a pile-up starts", b.startPileup(p, 2) && b.dx() == null && b.hasLive() && b.pileKhz() == 7026.3);
+        boolean keyed = false;
+        for (int i = 0; i < 80 && !keyed; i++) { run(b, 7026.3, 0.1, Rx.WIDE, 1); keyed = b.crowdKeying() >= 1; }
+        check("callers call", keyed && b.liveJson().contains("\"pile\":\"park\""));
+        run(b, 7026.3, 8, Rx.WIDE, 1);
+        check("what they sent is in the card: " + b.liveJson(), b.liveJson().contains("\"lines\":[\"") && !b.clearAt(7026.3));
+        String sg = p.suggest();
+        String who = sg.replace(" 5NN", "");
+        b.userOver(Heard.parse(sg, p.expect()), 2, 15, 7027.9, 2);   // the TX stays on the pile-up's frequency
+        for (int i = 0; i < 12 && !b.liveJson().contains(who + ": R ") && !b.liveJson().contains(who + ": TU"); i++) run(b, 7026.3, 1, Rx.WIDE, 1);
+        check("they answer with their report: " + b.liveJson(), (b.liveJson().contains(who + ": R ") || b.liveJson().contains(who + ": TU")) && b.liveJson().contains("\"worked\":1"));
+        b.userOver(Heard.parse("QRT", p.expect()), 1, 15, 7026.3, 1);
+        for (int i = 0; i < 20 && b.hasLive(); i++) run(b, 7026.3, 1, Rx.WIDE, 1);
+        check("QRT: the pile-up ends", !b.hasLive() && b.pileKhz() != b.pileKhz() && p.gone());
+        Pileup p2 = new Pileup(new Dsp.Rng(3), b.scene(), ME, Pileup.DX, 7026.3);
+        b.startPileup(p2, 1); run(b, 7026.3, 5, Rx.WIDE, 1);
+        b.endLive();
+        check("End stops a pile-up at once", !b.hasLive() && b.crowdKeying() == 0 && Double.isNaN(b.pileKhz()));
+    }
+
     static void paddle() {
         int A = Paddle.IAMBIC_A, B = Paddle.IAMBIC_B, r = 8000;
         eq("20 WPM dit is 60 ms at 48 kHz", new Paddle(48000, 20).dotSamples(), 2880);
@@ -2452,7 +2730,8 @@ public class T {
     }
 
     public static void main(String[] a) throws Exception {
-        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); wx(); regulars(); net(); logbook(); if (a.length == 0) { audio(); receiver(); noise(); }
+        if (a.length == 1 && a[0].equals("f5")) { pileup(); dx(); crowdOnBand(); System.out.println(ok + " passed, " + bad + " failed"); return; }
+        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); wx(); regulars(); net(); logbook(); pileup(); dx(); crowdOnBand(); if (a.length == 0) { audio(); receiver(); noise(); }
         if (a.length == 1 && a[0].equals("targets")) learnerTargets();
         if (a.length > 1) { FeedParser.Feed f = FeedParser.parse(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(a[1])), "https://x.example/"); System.out.println("real feed: " + f.title + ", " + f.items.size() + " items, first: " + TextNorm.story(f.title, f.items.get(0).title, f.items.get(0).summary, 1, true)); }
         System.out.println(ok + " passed, " + bad + " failed");

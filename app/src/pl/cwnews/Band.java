@@ -104,10 +104,19 @@ final class Band {
     private Net net;
     private int netDay = -1;
     private boolean netTuned;
+    // A crowd (a pile-up calling the user, or a DX working split with its callers): one station per operator, the
+    // station that holds the live contact, its own random source, whether a DX comes by itself, and when the next does.
+    private Crowd crowd;
+    private final List<Station> crowdSt = new ArrayList<>();
+    private Station holder;
+    private final Dsp.Rng crowdRng;
+    private boolean dxOn, crowdTuned;
+    private double dxWait = -1, lastDial = NEWS;
 
     Band(int rate, long seed, int month, Headlines headlines) {
         this.rate = rate; this.rng = new Dsp.Rng(seed); this.month = month; this.headlines = headlines;
         regRng = new Dsp.Rng(seed * 0x2545F4914F6CDD1DL + 0x1234567L);
+        crowdRng = new Dsp.Rng(seed * 0x9E3779B97F4A7C15L + 0x5DEECE66DL);
         sky = new Sky(seed * 31 + 7);
         setActivity(1);
     }
@@ -164,7 +173,7 @@ final class Band {
             // Most stations go where their kind gathers; some do not care, and a full corner spills over.
             double[] z = zoneRange(tries < 12 && rng.chance(0.85) ? zone : Qso.ANYWHERE);
             double f = z[0] + (z[1] - z[0]) * rng.uniform();
-            boolean ok = Math.abs(f - NEWS) > 0.4 && (st == null || Math.abs(f - STORY) > 0.4) && (netSt == null || Math.abs(f - Net.KHZ) > 0.5);
+            boolean ok = Math.abs(f - NEWS) > 0.4 && (st == null || Math.abs(f - STORY) > 0.4) && (netSt == null || Math.abs(f - Net.KHZ) > 0.5) && !inCrowd(f);
             for (Station s : slots) if (s.qso != null && Math.abs(s.khz - f) < MIN_GAP_KHZ) ok = false;
             if (ok) return f;
         }
@@ -269,6 +278,7 @@ final class Band {
         if (s == st) { storyEnd(s); return; }
         if (s == wx) { wxEnd(s); return; }
         if (s == netSt) { netEnd(s); return; }
+        if (s.own == crowdRng && crowdSt.contains(s)) { crowdEnd(s); return; }
         s.key = null;
         s.next++;
         if (s.live != null) {
@@ -360,9 +370,150 @@ final class Band {
             renderStation(n, lr, frames, dialKhz, toneHz, loHz, hiHz, sign, slow, dt, chirpKeep);
             if (in) { contactHere = true; if (n.onFrames > on0) keyedHere = true; }
         }
+        lastDial = dialKhz;
+        if (dxOn && crowd == null) { if (dxWait < 0) dxWait = 120 + 240 * crowdRng.uniform(); dxWait -= dt; if (dxWait <= 0) startDx(); }
+        if (crowd != null) {
+            for (Crowd.Burst b : crowd.advance(dt)) {
+                Station c = crowdStation(b.who);
+                c.khz = crowd.khz(b.who);
+                queue(c, new Qso.Tx(0, b.text, b.speed, 0));
+            }
+            boolean any = false, in = false;
+            for (Station c : crowdSt) {
+                if (c == null) continue;
+                int on0 = c.onFrames;
+                renderStation(c, lr, frames, dialKhz, toneHz, loHz, hiHz, sign, slow, dt, chirpKeep);
+                if (c.key != null) any = true;
+                if (inPass(c, dialKhz)) { in = true; contactHere = true; if (c.onFrames > on0) keyedHere = true; }
+            }
+            crowdTuned = in;
+            if (holder != null && holder.live != null && crowd instanceof Pileup) holder.idle = any ? 0 : holder.idle + frames;
+            if (crowd.gone() && !any) endCrowd();
+        }
         quietFrames = keyedHere ? 0 : quietFrames + frames;
         busyHere = contactHere;
     }
+
+    // ---- the crowd: a pile-up calling the user, or a DX working split ----
+
+    private boolean inPass(Station s, double dialKhz) {
+        Op o = s.op[s.who];
+        return o.strength >= UNHEARD && Rx.gain(lo, hi, tone + sign * (s.khz + o.offsetKhz + o.drifted - dialKhz) * 1000) > 0.25;
+    }
+
+    /** Whether f is where the crowd is: the DX's frequency and its callers up 1 to 2 kHz (a pile-up keeps its own spot clear). */
+    private boolean inCrowd(double f) {
+        if (crowd == null) return false;
+        double b = crowd.baseKhz();
+        if (crowd instanceof Dx) return f > b - 0.5 && f < b + Dx.UP_HI + 0.3;
+        return Math.abs(f - b) < 0.6;
+    }
+
+    private Station crowdStation(int who) {
+        while (crowdSt.size() <= who) crowdSt.add(null);
+        Station x = crowdSt.get(who);
+        if (x != null) return x;
+        x = new Station();
+        x.own = crowdRng;
+        x.qso = Qso.live(crowd.ops().get(who));
+        x.op = new Op[]{crowdOp(x.qso, crowdRng)};
+        x.khz = crowd.khz(who);
+        x.wait = 1 << 30;
+        crowdSt.set(who, x);
+        if (who == 0 && crowd instanceof Dx) holder = x;
+        return x;
+    }
+
+    /** One station of the crowd: its strength from the path, its fading and its key. */
+    private Op crowdOp(Qso q, Dsp.Rng r) {
+        Op o = new Op();
+        double loss = q.lossDb[0];
+        o.strength = PEAK * Math.pow(10, -0.8 * loss / 20);
+        o.depthDb = Math.min(8, q.qsbDb[0]);
+        o.p1 = 2 * Math.PI * r.uniform(); o.p2 = 2 * Math.PI * r.uniform();
+        o.w1 = 2 * Math.PI / (10 + 30 * r.uniform()); o.w2 = 2 * Math.PI / (2 + 6 * r.uniform());
+        o.wander = o.wanderTarget = r.uniform();
+        o.g0 = o.g1 = gain(o);
+        o.fist = Fist.of(q.key[0], false, r);
+        if (q.chirp[0]) o.chirpHz = (r.chance(0.5) ? 1 : -1) * (10 + 25 * r.uniform());
+        if (q.drift[0]) o.driftKhzPerS = (r.chance(0.5) ? 1 : -1) * 0.0004;
+        return o;
+    }
+
+    private void crowdEnd(Station s) {
+        s.key = null;
+        Qso.Tx t = s.qso.tx.get(s.next);
+        s.next++;
+        s.partial.setLength(0);
+        if (holder != null && holder.live != null) {
+            if (inPass(s, lastDial)) holder.lines.add(s.qso.call[0] + ": " + t.text);
+            while (holder.lines.size() > 60) holder.lines.remove(0);
+            holder.idle = 0;
+        }
+        s.wait = s.next < s.qso.tx.size() ? Math.max(1, (int) (s.qso.tx.get(s.next).pause * rate)) : 1 << 30;
+        crowd.sent(crowdSt.indexOf(s));
+        // The user's contact with the DX is over: the card closes and the DX goes on with its pile-up.
+        if (s == holder && crowd instanceof Dx && holder.live != null && holder.live.done()) { holder.live = null; holder.lines.clear(); }
+    }
+
+    private void endCrowd() {
+        crowd = null; crowdSt.clear(); holder = null; crowdTuned = false;
+        dxWait = 1500 + 1500 * crowdRng.uniform();
+    }
+
+    /** Lets a rare DX working split come by itself now and then (off by default, and in the tests). */
+    synchronized void setDx(boolean on) { dxOn = on; }
+
+    /** A DX starts now in the low part of the band, working split. False if a crowd is already on. */
+    synchronized boolean startDx() {
+        if (crowd != null) return false;
+        double base = 7001.5 + 5.8 * crowdRng.uniform();
+        base = Math.round(base * 10) / 10.0;
+        Dx d = new Dx(new Dsp.Rng(crowdRng.nextInt(1 << 30) * 0x2545F4914F6CDD1DL + 17), scene(), base, 900 + 600 * crowdRng.uniform());
+        crowd = d;
+        crowdStation(0);
+        for (Station x : slots) if (x.qso != null && x.live == null && inCrowd(x.khz)) { x.qso = null; x.key = null; x.wait = 5 * rate; }
+        return true;
+    }
+
+    /** The user's pile-up starts on its frequency; the callers come after the user's CQ (afterS seconds). */
+    synchronized boolean startPileup(Pileup p, double afterS) {
+        if (liveStation() != null) return false;
+        if (crowd != null) endCrowd();
+        crowd = p;
+        holder = new Station();
+        holder.khz = p.baseKhz();
+        holder.qso = Qso.group(new ArrayList<Qso.Op>());
+        holder.live = p;
+        holder.wait = 1 << 30;
+        p.start(afterS);
+        return true;
+    }
+
+    /** The DX near rx (on its frequency or among its callers), if the user may call it now. */
+    synchronized Dx dxNear(double rxKhz) {
+        if (!(crowd instanceof Dx) || liveStation() != null) return null;
+        double b = crowd.baseKhz();
+        return rxKhz > b - 0.4 && rxKhz < b + Dx.UP_HI + 0.3 ? (Dx) crowd : null;
+    }
+
+    /** The user starts calling the DX: it becomes the live contact. */
+    synchronized Dx joinDx(double rxKhz, Profile me) {
+        Dx d = dxNear(rxKhz);
+        if (d == null) return null;
+        d.join(me);
+        crowdStation(0);
+        holder.live = d;
+        holder.lines.clear(); holder.partial.setLength(0);
+        return d;
+    }
+
+    /** The user's transmit frequency while a pile-up runs (it stays where it started), or NaN. */
+    synchronized double pileKhz() { return crowd instanceof Pileup ? crowd.baseKhz() : Double.NaN; }
+    /** For the page: the DX on the band, or null. */
+    synchronized Dx dx() { return crowd instanceof Dx ? (Dx) crowd : null; }
+    /** For the tests: the crowd's stations that are keying now, and their frequencies. */
+    synchronized int crowdKeying() { int n = 0; for (Station c : crowdSt) if (c != null && c.key != null) n++; return n; }
 
     /** One busy station's block: its fading and drift, then its keying sample by sample. The story station uses it too. */
     private void renderStation(Station s, double[] lr, int frames, double dialKhz, double toneHz, double loHz, double hiHz, int sign, boolean slow, double dt, double chirpKeep) {
@@ -614,9 +765,8 @@ final class Band {
     synchronized String activityJson() {
         StringBuilder b = new StringBuilder("[");
         boolean first = true;
-        for (int k = 0; k <= slots.size() + 2; k++) {
-            Station s = k < slots.size() ? slots.get(k) : k == slots.size() ? st : k == slots.size() + 1 ? wx : netSt;
-            if (s == null || s.qso == null) continue;
+        for (Station s : every()) {
+            if (s.qso == null || s.op.length == 0) continue;
             Op o = s.op[s.who];
             if (!first) b.append(',');
             first = false;
@@ -632,9 +782,8 @@ final class Band {
     synchronized String waterfallJson() {
         StringBuilder b = new StringBuilder("[");
         boolean first = true;
-        for (int k = 0; k <= slots.size() + 2; k++) {
-            Station s = k < slots.size() ? slots.get(k) : k == slots.size() ? st : k == slots.size() + 1 ? wx : netSt;
-            if (s == null || s.qso == null) continue;
+        for (Station s : every()) {
+            if (s.qso == null || s.op.length == 0) continue;
             Op o = s.op[s.who];
             double duty = s.allFrames == 0 ? 0 : s.onFrames / (double) s.allFrames;
             s.onFrames = s.allFrames = 0;
@@ -645,14 +794,23 @@ final class Band {
         return b.append(']').toString();
     }
 
+    /** Every station that can be on the air: the slots, the story, the weather station, the net and the crowd. */
+    private List<Station> every() {
+        List<Station> l = new ArrayList<>(slots);
+        if (st != null) l.add(st);
+        if (wx != null) l.add(wx);
+        if (netSt != null) l.add(netSt);
+        for (Station c : crowdSt) if (c != null) l.add(c);
+        return l;
+    }
+
     /** The station nearest the dial among those the filter lets through, not counting the story. */
     private Station tuned(double dialKhz) { return tuned(dialKhz, false); }
 
     private Station tuned(double dialKhz, boolean withStory) {
         Station best = null; double bestKhz = Double.MAX_VALUE;
-        for (int k = 0; k <= slots.size() + 2; k++) {
-            Station s = k < slots.size() ? slots.get(k) : !withStory ? null : k == slots.size() ? st : k == slots.size() + 1 ? wx : netSt;
-            if (s == null || s.qso == null) continue;
+        for (Station s : withStory ? every() : slots) {
+            if (s.qso == null || s.op.length == 0) continue;
             double away = Math.abs(s.khz - dialKhz);
             if (away < bestKhz && Rx.gain(lo, hi, tone + sign * (s.khz - dialKhz) * 1000) > 0.1) { bestKhz = away; best = s; }
         }
@@ -677,6 +835,7 @@ final class Band {
         if (st != null) f.add(STORY);
         if (wx != null) f.add(WX);
         if (netSt != null) f.add(Net.KHZ);
+        if (crowd instanceof Dx) f.add(crowd.baseKhz());
         for (Station s : slots) if (s.qso != null && heard(s)) f.add(s.khz);
         double best = Double.NaN, wrap = Double.NaN;
         for (double x : f) {
@@ -700,6 +859,7 @@ final class Band {
         // So is the weather station, also in the silence between its bulletins.
         if (wx != null && wxTuned) return Double.NaN;
         if (netSt != null && netTuned) return Double.NaN;
+        if (crowd != null && (crowdTuned || holder != null && holder.live != null)) return Double.NaN;
         if (!(quietFrames >= quietS * rate && !busyHere) && quietFrames < deadS * rate) return Double.NaN;
         Station best = null; double bestScore = 0;
         for (Station s : slots) {
@@ -842,7 +1002,8 @@ final class Band {
 
     /** For the page: the net and straight key night. */
     synchronized String eventsJson() {
-        return "{\"skn\":" + skn() + ",\"net\":" + (netSt != null) + ",\"netKhz\":" + num(Net.KHZ) + ",\"checkIn\":" + (netSt != null && net.takingCheckIns()) + "}";
+        String dx = crowd instanceof Dx ? "{\"call\":" + quote(((Dx) crowd).dxCall) + ",\"khz\":" + num(crowd.baseKhz()) + ",\"lo\":" + num(crowd.baseKhz() + Dx.UP_LO) + ",\"hi\":" + num(crowd.baseKhz() + Dx.UP_HI) + "}" : "null";
+        return "{\"skn\":" + skn() + ",\"net\":" + (netSt != null) + ",\"netKhz\":" + num(Net.KHZ) + ",\"checkIn\":" + (netSt != null && net.takingCheckIns()) + ",\"dx\":" + dx + ",\"pile\":" + (crowd instanceof Pileup) + "}";
     }
 
     /** A regular on the air now and not on the band, to answer the user's CQ; -1 if none. Uses the caller's random source. */
@@ -886,6 +1047,7 @@ final class Band {
         if (st != null && Math.abs(khz - STORY) <= 0.4) return false;
         if (wx != null && Math.abs(khz - WX) <= 0.4) return false;
         if (netSt != null && Math.abs(khz - Net.KHZ) <= 0.5) return false;
+        if (inCrowd(khz)) return false;
         for (Station s : slots) if (s.qso != null && Math.abs(s.khz - khz) < MIN_GAP_KHZ) return false;
         return true;
     }
@@ -901,6 +1063,7 @@ final class Band {
 
     private Station liveStation() {
         for (Station s : slots) if (s.live != null) return s;
+        if (holder != null && holder.live != null) return holder;
         return netSt != null && netSt.live != null ? netSt : null;
     }
 
@@ -951,6 +1114,7 @@ final class Band {
         if (s == null) return;
         s.idle = 0;
         s.lines.add("YOU: " + h.text.trim());
+        if (s.live instanceof Crowd) { ((Crowd) s.live).userOver(h, afterS, s.live instanceof Pileup ? crowd.baseKhz() : txKhz); return; }
         Qso.Tx t = s.live.hear(h, seconds, (txKhz - s.khz) * 1000, wpm);
         queue(s, t == null || afterS <= 0 ? t : new Qso.Tx(t.who, t.text, t.speed, t.pause + afterS, t.carrier));
     }
@@ -958,7 +1122,7 @@ final class Band {
     /** Silence is passed to the partner once a second: a gentle prompt, and in the end a kind sign-off. */
     synchronized void tickLive() {
         Station s = liveStation();
-        if (s == null || s.key != null || s.next < s.qso.tx.size()) return;
+        if (s == null || s == holder || s.key != null || s.next < s.qso.tx.size()) return;
         queue(s, s.live.silence(s.idle / (double) rate));
     }
 
@@ -973,6 +1137,11 @@ final class Band {
         Station s = liveStation();
         if (s == null) return;
         if (s == netSt) { net.leave(); s.live = null; s.lines.clear(); s.partial.setLength(0); if (net.done()) netSt = null; return; }
+        if (s == holder) {
+            if (crowd instanceof Dx) { ((Dx) crowd).leave(); s.live = null; s.lines.clear(); s.partial.setLength(0); }
+            else endCrowd();
+            return;
+        }
         s.live = null; s.qso = null; s.key = null; s.lines.clear(); s.partial.setLength(0);
         s.wait = (int) ((6 + 34 * rng.uniform()) * rate);
     }
@@ -986,7 +1155,14 @@ final class Band {
         for (int i = from; i < s.lines.size(); i++) { if (i > from) l.append(','); l.append(quote(s.lines.get(i))); }
         l.append(']');
         Live p = s.live;
-        return "{\"on\":true,\"net\":" + (s == netSt) + ",\"call\":" + quote(p.call()) + ",\"stage\":" + p.stage() + ",\"done\":" + p.done() + ",\"sending\":" + (s.key != null)
+        String extra = "";
+        boolean sending = s.key != null;
+        if (p instanceof Pileup) {
+            Pileup u = (Pileup) p;
+            extra = ",\"pile\":" + quote(Pileup.KIND[u.kind]) + ",\"worked\":" + u.worked() + ",\"waiting\":" + u.waiting();
+            for (Station c : crowdSt) if (c != null && c.key != null) sending = true;
+        } else if (p instanceof Dx) extra = ",\"split\":true,\"listenLo\":" + num(s.khz + Dx.UP_LO) + ",\"listenHi\":" + num(s.khz + Dx.UP_HI);
+        return "{\"on\":true,\"net\":" + (s == netSt) + extra + ",\"call\":" + quote(p.call()) + ",\"stage\":" + p.stage() + ",\"done\":" + p.done() + ",\"sending\":" + sending
             + ",\"khz\":" + num(s.khz) + ",\"hint\":" + quote(p.hint()) + ",\"suggest\":" + quote(p.suggest()) + ",\"lines\":" + l + ",\"partial\":" + quote(s.partial.toString().trim()) + "}";
     }
 

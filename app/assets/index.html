@@ -113,12 +113,15 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
   <pre id="ctrans"></pre>
   <div id="cbox" style="margin-top:12px">
     <div id="cstart">
-      <div class="row"><button class="btn" id="cans">Answer the CQ</button><button class="btn" id="ccq">Call CQ</button></div>
+      <div class="row"><button class="btn" id="cans">Answer the CQ</button><button class="btn" id="ccq">Call CQ</button><button class="btn" id="cpile" aria-expanded="false">Pile-up</button></div>
+      <div class="row" id="cpiles" style="display:none;margin-top:6px"><button class="btn" data-k="0">Park</button><button class="btn" data-k="1">Summit</button><button class="btn" data-k="2">Rare DX</button></div>
     </div>
     <div class="nudge" id="cnudge" style="display:none" role="button" tabindex="0">Demo call SP0CWN &middot; set yours &rsaquo;</div>
     <div class="msg bad" id="cerr"></div>
     <div id="clive" style="display:none">
       <div class="chead"><b id="ccall"></b><button class="btn" id="cnet">Net</button><button class="btn" id="cend">End</button></div>
+      <div class="row" id="csplit" style="display:none;margin:4px 0;align-items:center"><span id="csplitt" style="flex:1;font-family:ui-monospace,monospace;font-size:13px"></span><button class="btn" id="ctxhere">TX here</button><button class="btn" id="ctxoff">TX off</button></div>
+      <div class="msg" id="chint" style="display:none;color:var(--dim)"></div>
       <div class="sug" id="csug" style="display:none"><div id="csugt"></div><div class="row"><button class="btn" id="csugsend">Send this</button><button class="btn" id="cuse">Edit</button></div></div>
       <div id="pad" style="display:none">
         <div id="psent" style="font-family:ui-monospace,monospace;font-size:14px;margin:8px 2px 0;overflow-wrap:anywhere"></div>
@@ -170,6 +173,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
     <b style="color:var(--text)">Stories.</b> Settings, Story station: choose a net or add your own .txt file. Tune the Band tab to 7010 kHz and listen to the stations talking to each other; it resumes where you stopped. Tap the Story line to pick an episode, move along the story, or hear the last over again.<br><br>
     <b style="color:var(--text)">With the paddle.</b> Send with Paddle (the default for a new install): in a contact, two paddles appear on the Band tab, dits on the left. Key the suggested text; the line You sent shows what was read, and your signal shows on the waterfall in green. End your over with K or KN.<br><br>
     <b style="color:var(--text)">Regulars, the net and QSL cards.</b> Twenty regulars come back on their own days and hours, each on their own frequency; after a contact they remember your name and weather. The old-timer is on 7023 kHz most evenings. The QRS net meets on Wednesdays at about 19:00 on 7036 kHz: tune there and tap Check in to the net. On the first Saturday evening of the month it is straight key night. The Log tab shows your QSL cards (some come via the bureau days later), the awards, and the regulars with their times; Export log sends it as an ADIF file.<br><br>
+    <b style="color:var(--text)">Pile-ups and split.</b> On a clear spot tap Pile-up and choose Park, Summit or Rare DX: you call CQ and stations call you, several at once, louder and weaker, a little off your frequency. Send one call with a report (or part of a call, such as SP?, and only those call again), then TU QRZ? for the next. Each contact goes into the log as it is made; QRT ends it. Now and then a rare station appears low in the band and works split: it sends on its own frequency and listens up 1 to 2 kHz. Tap Call the DX, tune up to find the station it is working, tap TX here, tap To the DX, and send your call after its TU.<br><br>
     <b style="color:var(--text)">With a key.</b> Set Send with to My key, then tap Set up my key on the Band tab (about 8 seconds; repeat it when the noise changes). Key the suggested text; the line You sent shows what was read.</div>
   </details>
   <details class="sec set-sec" id="s-station"><summary><span class="t">Your station<small id="sum-station"></small></span><button class="q" data-h="h-station" aria-label="About Your station">?</button></summary>
@@ -340,9 +344,10 @@ function bandPaint(b){
  const near=b.act.some(a=>heard(a.k)),atNews=heard(b.news);
  const w=b.wx||{on:false},atWx=!!(w.on&&heard(w.khz)),ev0=b.events||{},atNet=!!(ev0.net&&heard(ev0.netKhz));
  const wxLine=()=>'Weather station QWX: '+(w.real?'today\'s weather for '+w.place+', observed '+w.obs.slice(0,2)+':'+w.obs.slice(2)+' UTC':'made-up weather'+(w.place?' for '+w.place:''))+'. A bulletin, then a minute of silence.';
- $('tuned').textContent=!b.on?'Press play to start the band.':atNews?'Tuned to your news bulletin.':atWx?wxLine():atNet?'The weekly QRS net at 12 WPM. '+(ev0.checkIn?'The net control is taking check-ins.':'Listen to the round of comments.'):near&&heard(7023)?'The old-timer\'s frequency, 7023 kHz.':near?'A station is on this frequency.':'Nothing here. Use Signal to jump to the next one.';
+ const dx=ev0.dx,atDx=!!(dx&&heard(dx.khz)),inDx=!!(dx&&!atDx&&rxk()>=dx.lo-0.15&&rxk()<=dx.hi+0.15);
+ $('tuned').textContent=!b.on?'Press play to start the band.':atDx?dx.call+', a rare station, works split: it listens up 1 to 2 kHz. Tap Call the DX.':inDx?'The callers of '+dx.call+'. It listens near the station it worked last. Tap Call the DX.':atNews?'Tuned to your news bulletin.':atWx?wxLine():atNet?'The weekly QRS net at 12 WPM. '+(ev0.checkIn?'The net control is taking check-ins.':'Listen to the round of comments.'):near&&heard(7023)?'The old-timer\'s frequency, 7023 kHz.':near?'A station is on this frequency.':'Nothing here. Use Signal to jump to the next one.';
  storyPaint(b,heard);
- const ev=b.events||{},tags=[];if(b.contest)tags.push(b.contest+' weekend');if(ev.skn)tags.push('Straight key night');if(ev.net)tags.push('QRS net on '+(+ev.netKhz).toFixed(0));
+ const ev=b.events||{},tags=[];if(b.contest)tags.push(b.contest+' weekend');if(ev.skn)tags.push('Straight key night');if(ev.net)tags.push('QRS net on '+(+ev.netKhz).toFixed(0));if(ev.dx)tags.push('DX '+ev.dx.call+' '+(+ev.dx.khz).toFixed(1)+' UP');
  $('contest').textContent=tags.join(' \u00b7 ');
  $('bplay').innerHTML=(curStatus==='playing'||curStatus==='waiting')?'&#10074;&#10074; Pause':'&#9654; Play';
 }
@@ -476,7 +481,13 @@ $('ctemp').onchange=()=>{if($('ctemp').value==='')return;const v=$('ctext').valu
  if(v.indexOf(' DE ')<0&&last.startsWith('WX HR ')&&last.indexOf(' TEMP ')<0)$('ctext').value=v+' TEMP '+$('ctemp').value+' C';else addSeg('WX HR'+tempTxt());};
 $('cclear').onclick=()=>{$('ctext').value='';};
 $('csugsend').onclick=()=>{if(live.suggest){$('cerr').textContent=A.sendText(live.suggest);contactTick();}};
-$('cans').onclick=()=>{$('cerr').textContent=live&&live.canCheckIn&&typeof A.checkIn==='function'?A.checkIn():A.answer();contactTick();};
+$('cans').onclick=()=>{$('cerr').textContent=live&&live.canCheckIn&&typeof A.checkIn==='function'?A.checkIn():live&&live.canCallDx&&typeof A.callDx==='function'?A.callDx():A.answer();contactTick();};
+// Pile-up: you call CQ as an activator or a rare station, and the callers come. Three kinds, shown on a tap.
+$('cpile').onclick=()=>{const o=$('cpiles').style.display==='none';$('cpiles').style.display=o?'':'none';$('cpile').setAttribute('aria-expanded',o?'true':'false');};
+document.querySelectorAll('#cpiles button').forEach(x=>x.onclick=()=>{$('cpiles').style.display='none';$('cpile').setAttribute('aria-expanded','false');
+ $('cerr').textContent=typeof A.pileup==='function'?A.pileup(+x.dataset.k):'';contactTick();});
+$('ctxhere').onclick=()=>{if(typeof A.txHere==='function')A.txHere();contactTick();};
+$('ctxoff').onclick=()=>{if(typeof A.txOff==='function')A.txOff();contactTick();};
 $('ccq').onclick=()=>{$('cerr').textContent=A.callCq();contactTick();};
 $('csend').onclick=()=>{const r=A.sendText(wrapOver($('ctext').value));$('cerr').textContent=r;if(!r)$('ctext').value='';contactTick();};
 $('cuse').onclick=()=>{if(live.suggest){$('ctext').value=live.suggest;$('cbuild').open=true;}};
@@ -496,22 +507,31 @@ function contactTick(){
  $('clive').style.display=on?'':'none';$('cstart').style.display=on?'none':'';
  // One button: Answer when a station calls CQ in the filter, otherwise Call CQ.
  // At the QRS net while it takes check-ins, the same button checks in.
- const ans=!!(live.canAnswer||live.canCheckIn);
- $('cans').disabled=!ans;$('ccq').disabled=!live.canCall;$('cans').textContent=live.canCheckIn?'Check in to the net':'Answer the CQ';
+ // Near the DX that works split, it calls the DX.
+ const ans=!!(live.canAnswer||live.canCheckIn||live.canCallDx);
+ $('cans').disabled=!ans;$('ccq').disabled=!live.canCall;$('cans').textContent=live.canCheckIn?'Check in to the net':live.canCallDx?'Call the DX':'Answer the CQ';
  $('cans').style.display=ans?'':'none';$('ccq').style.display=ans?'none':'';
+ $('cpile').style.display=ans||typeof A.pileup!=='function'?'none':'';$('cpile').disabled=!live.canCall;if(ans||!live.canCall)$('cpiles').style.display='none';
  $('csum').textContent=live.summary||'';
  $('cnudge').style.display=(S.mycall==='SP0CWN'&&!on)?'':'none';
  if(on)$('tuned').textContent='';
  padTick(on);
  if(!on){$('ctrans').textContent=(S.showtext===1||typeof A.bandCopy!=='function')?'':A.bandCopy();return;}
  buildFold();
- $('ccall').textContent=(live.net?'In the QRS net, net control '+live.call:'In contact with '+live.call)+(live.sending?' \u00b7 sending':'');
+ const PK={park:'a park activator',summit:'a summit activator',dx:'a rare call'};
+ $('ccall').textContent=(live.pile?'Pile-up as '+(PK[live.pile]||live.pile)+' \u00b7 '+live.worked+' worked':live.split?'Calling '+live.call+', split':live.net?'In the QRS net, net control '+live.call:'In contact with '+live.call)+(live.sending?' \u00b7 sending':'');
+ // Split: where you transmit, and how far up from the DX; TX here moves it to where you listen now.
+ $('csplit').style.display=live.split?'':'none';
+ if(live.split){const up=live.tx-live.khz;$('csplitt').textContent='TX '+(+live.tx).toFixed(2)+(Math.abs(up)<0.005?' \u00b7 on the DX':' \u00b7 UP '+up.toFixed(2))+' \u00b7 it listens '+(+live.listenLo).toFixed(1)+'\u2013'+(+live.listenHi).toFixed(1);
+  $('ctxoff').style.display=live.splitOn?'':'none';}
+ $('chint').style.display=(live.split||live.pile)&&S.hint!==0&&live.hint?'':'none';$('chint').textContent=live.hint||'';
  $('csug').style.display=S.hint===0||!live.suggest?'none':'';$('csugt').textContent=live.suggest||'';
  const st=S.showtext||0,lines=(live.lines||[]).filter(x=>st!==1||x.startsWith('YOU:'));
  let t=lines.join('\n');if(st===2&&live.partial)t+=(t?'\n':'')+live.call+': '+live.partial;
  $('ctrans').textContent=t;
- const d=Math.round((live.khz-live.tx)*1000);
- $('cnet').style.display=Math.abs(d)<10?'none':'';
+ // Net puts the dial on the station; in a split contact it is the way back to the DX after tuning up.
+ const d=Math.round((live.khz-(live.split?rxk():live.tx))*1000);
+ $('cnet').style.display=Math.abs(d)<10||live.pile?'none':'';$('cnet').textContent=live.split?'To the DX':'Net';
 }
 
 // The paddle on the screen: two pads, dits on the left unless swapped in Settings. Each pad follows its own finger,

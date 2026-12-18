@@ -1,6 +1,6 @@
 # The future: what a telegraphy fan would add
 
-Proposed on 2026-12-17, after 2.12.1. **F1 (the iambic paddle) is built in 2.13.0, F3 (the weather station) in 2.14.0, F2 (four tabs, Settings accordion) in 2.15.0 and F4 (regulars, the net, QSL cards, ADIF, awards) in 2.16.0**; see its status below. The owner agreed to the three decisions (weather station off by default, four tabs, paddle as the default for new installs) and to F3, the old-time weather station with today's real weather, which comes next after the phone test of the paddle. The owner set the order: **the paddle first**. The owner also asked for three things: your own signal on the waterfall, a weather station at 7000 kHz with today's real weather, and a further declutter by folding. Each package below says what it reuses from projects that already solved the problem, and what their licence allows.
+Proposed on 2026-12-17, after 2.12.1. **F1 (the iambic paddle) is built in 2.13.0, F3 (the weather station) in 2.14.0, F2 (four tabs, Settings accordion) in 2.15.0 F4 (regulars, the net, QSL cards, ADIF, awards) in 2.16.0 and F5 (pile-up and split) in 2.17.0**; see its status below. The owner agreed to the three decisions (weather station off by default, four tabs, paddle as the default for new installs) and to F3, the old-time weather station with today's real weather, which comes next after the phone test of the paddle. The owner set the order: **the paddle first**. The owner also asked for three things: your own signal on the waterfall, a weather station at 7000 kHz with today's real weather, and a further declutter by folding. Each package below says what it reuses from projects that already solved the problem, and what their licence allows.
 
 ## Order
 
@@ -141,6 +141,8 @@ Tests: `WxStation` turns sample records into the expected text (Beaufort from km
 
 - **Pile-up.** You are a park or summit activator, or a rare call, and stations call you, some on top of each other, with different strengths, speeds and offsets. You pick a call out (a partial "SP?" works, as on the air), work them, and the next ones call. Ends when you send QRT. *(In `PLAN.md`.)*
 - **Split.** A DX station listens up 1 to 2 kHz; you find where the last caller was worked and call there. *(In `PLAN.md`.)*
+
+**Status: built in 2.17.0**, both points. Choices: a pile-up is started from the contact card on a clear spot (Park, Summit or Rare DX: 3 to 6, 2 to 4 or 6 to 10 callers at first, newcomers as the spot spreads). Each caller is its own station on the band, so overlapping callers really overlap, with their own strength, speed (0.85 to 1.35 times) and offset (up to 400 Hz). A partial with ? matches the start (SP?), the end (?BC) or one letter (S?2); one letter wrong brings the call again; a call without a report gets their report first. Each contact is logged as it is made; QRT ends it, and a started, unfinished one is logged as not finished. The split DX comes by itself every 25 to 50 minutes between 7001.5 and 7007.3 kHz for 15 to 25 minutes, with 8 to 13 callers 1 to 2 kHz up; it picks the caller nearest where it listens, and the user only if they called within 120 Hz of that after its TU or UP (a better chance with each try). Calling on its own frequency brings UP from a caller. Not tested on a phone.
 
 ## F6. Practice that fits the app
 
