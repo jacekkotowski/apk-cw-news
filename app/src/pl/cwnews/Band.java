@@ -887,6 +887,9 @@ final class Band {
      * the filter, unless nothing has been keyed there for deadS seconds. Otherwise, after quietS seconds of silence it
      * names the strongest station that can be heard; a lone CQ or a contact about to end counts for less.
      */
+    /** The "When a contact ends" setting: 0 stays; 1, 2, 3 go to the strongest after 10, 30 or 60 s of quiet. */
+    static double followDelayS(int setting) { return setting <= 0 ? 0 : setting == 1 ? 10 : setting == 2 ? 30 : 60; }
+
     synchronized double follow(double rxKhz, double quietS, double deadS) {
         for (Station s : slots) if (s.live != null) return Double.NaN;
         // Tuned to the story, it stays: the story is never left by itself.

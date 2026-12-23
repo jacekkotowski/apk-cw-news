@@ -332,6 +332,23 @@ public class T {
         check("follow names a station on the band", !Double.isNaN(jump) && listed(b, jump));
         check("follow does not return to the frequency just left", Math.abs(jump - dial) > 0.25);
         check("a second call straight after a jump stays", Double.isNaN(b.follow(jump, 2.5, 75)));
+        // The setting: Never, or after 10, 30 or 60 s. With 30 s the receiver does not leave within 29 s of the contact ending.
+        check("follow delays: never, 10, 30, 60 s", Band.followDelayS(0) == 0 && Band.followDelayS(1) == 10 && Band.followDelayS(2) == 30 && Band.followDelayS(3) == 60);
+        Band b2 = new Band(R, 21, 5, null);
+        b2.setClock(5, 19.5);
+        double d2 = Double.NaN;
+        for (int i = 0; i < 60 * 100 && Double.isNaN(d2); i++) {
+            java.util.Arrays.fill(buf, 0); b2.render(buf, 480, Band.NEWS, 600);
+            if (i % 100 == 0) { double f = b2.next(7000, 1); if (f != Band.NEWS && f >= 7000) d2 = f; }
+        }
+        int ended = -1; double j2 = Double.NaN; int at = -1;
+        for (int i = 0; i < 100 * 600 && Double.isNaN(j2); i++) {
+            java.util.Arrays.fill(buf, 0); b2.render(buf, 480, d2, 600);
+            if (ended < 0) { if (!listed(b2, d2)) ended = i; else continue; }
+            j2 = b2.follow(d2, 30, 75); if (!Double.isNaN(j2)) at = i - ended;
+        }
+        check("follow after 30 s: not within 29 s of the contact ending (moved after " + at / 100.0 + " s)", ended >= 0 && (Double.isNaN(j2) || at >= 2900));
+        check("follow after 30 s: but within 80 s", !Double.isNaN(j2) && at <= 8000);
         // With nothing else on the band there is nowhere to go, however long it has been quiet.
         int idle = 0; boolean never = true;
         for (int seed = 1; seed <= 40; seed++) {

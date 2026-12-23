@@ -449,9 +449,11 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
                 if (!trackOn) { track.play(); trackOn = true; }
                 Band fb = band;
                 if (fb != null && ++liveBlocks % 100 == 0) fb.tickLive();
-                if (follow == 1 && fb != null && !paused && ++followBlocks % 50 == 0 && !engine.newsHeard()
-                    && System.currentTimeMillis() - lastUserTune > 20000) {
-                    double f = fb.follow(rxKhz(), 2.5, 75);
+                // Waits the chosen time of quiet on the frequency (and as long after the user last tuned) before moving.
+                double wait = Band.followDelayS(follow);
+                if (wait > 0 && fb != null && !paused && ++followBlocks % 50 == 0 && !engine.newsHeard()
+                    && System.currentTimeMillis() - lastUserTune > Math.max(20, wait) * 1000) {
+                    double f = fb.follow(rxKhz(), wait, Math.max(75, 2.5 * wait));
                     if (!Double.isNaN(f)) { dial = f - rit / 1000.0; prefs.edit().putFloat("dial", (float) dial).apply(); }
                 }
                 if (sleepAt > 0) {

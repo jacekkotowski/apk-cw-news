@@ -41,7 +41,13 @@ The other station is patient. It asks again kindly, slows down when you ask, and
 2. Band tab: tune to 7010 kHz. The stations talk to each other, each at its own pitch. The story waits while you are tuned away and resumes where you stopped.
 3. Tap the *Story:* line to pick an episode, move along the story, or hear the last over again. How the files work, and a prompt for making new nets: docs/STORIES.md.
 
-## New in {{VERSION}}: a bigger waterfall, a tidier contact
+## New in {{VERSION}}: it waits before going to the strongest signal
+
+- Going to the strongest signal no longer jumps away in the pause between two overs. Before, it moved after 2.5 seconds without keying. Settings > *Contacts* > *When a contact ends, wait this long, then go to the strongest signal*: **Never** (the default), **10 s**, **30 s** or **1 min**. If you chose "Go to the strongest" before, it now waits 10 s.
+- The wait starts again whenever someone keys on your frequency, and it never moves within that time of you turning the knob.
+- Not tried on a phone yet. The wait was tested on a PC.
+
+## Earlier, in 2.20.2: a bigger waterfall, a tidier contact
 
 - The waterfall on the Band tab is taller (132 instead of 92 points), so signals are easier to see and tap.
 - In a contact with the paddle or your own key, the card shows only what to key: **Send this**, **Edit** and **Build my own over** are for typing, and appear only when Send with is Typing.
