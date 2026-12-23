@@ -3151,6 +3151,250 @@ public class T {
         check("very wide filter: more noise comes in, as with a real wide filter", db(Math.sqrt(e1 / e2)) > 1.5);
     }
 
+    // ---- skeds with the Elmer ----
+
+    static Elmer.Sked sk;
+    static final StringBuilder talk = new StringBuilder();
+    static Qso.Tx el(Qso.Tx t) { if (t != null) talk.append("  EL: ").append(t.text).append('\n'); return t; }
+    static Qso.Tx you(String text) { talk.append("YOU: ").append(text).append('\n'); return el(sk.hear(Heard.parse(text, sk.expect()), 4, 0, 15)); }
+    static Qso.Tx hush(double s) { talk.append("     (silent " + Math.round(s) + " s)\n"); return el(sk.silence(s)); }
+    static Qso.Tx first() { return el(nextOver(sk)); }
+    static Elmer.Sked sked(Elmer e, Elmer.Memory m, int n, boolean viaCq, long seed) {
+        talk.append("== Sked ").append(n).append(viaCq ? ", you answer his CQ" : ", he calls you").append(" ==\n");
+        return sk = new Elmer.Sked(e, m, me(0), n, viaCq, new Dsp.Rng(seed), new Qso.Scene(5, 12));
+    }
+
+    static void skeds() {
+        Profile me = me(0);
+        Elmer e = Elmer.of(42, new Qso.Scene(0, 12)), e2 = Elmer.of(42, new Qso.Scene(6, 3));
+        check("elmer: the same seed gives the same operator, whatever the hour: " + e.call + " " + e.name, e.call.equals(e2.call) && e.name.equals(e2.name) && e.qth.equals(e2.qth) && e.rig.equals(e2.rig));
+        check("elmer: a paddle, a clean signal, no portable or QRP", e.op.key.equals("PADDLE") && !e.op.chirp && !e.op.rough && !e.op.qrp && e.op.site == null);
+        check("elmer: on 7028, the FISTS meeting place", Elmer.KHZ == 7028.0);
+        Elmer.Memory m = new Elmer.Memory();
+        talk.setLength(0);
+
+        // Sked 1: he calls you; reports only; 73.
+        sked(e, m, 1, false, 1);
+        Qso.Tx t = first();
+        check("sked 1: he calls you for the sked: " + t.text, t.text.equals(me.call + " " + me.call + " DE " + e.call + " " + e.call + " SKED K"));
+        t = you(e.call + " DE " + me.call + " K");
+        check("sked 1: he introduces himself gently and gives a report: " + t.text, t.text.contains("I AM UR ELMER") && t.text.contains("UR RST 5") && t.text.endsWith(" K"));
+        t = you("R TNX UR RST 579 579 K");
+        check("sked 1: the report is enough; he closes and sets the next sked: " + t.text, t.text.contains("NXT SKED") && t.text.contains("SKED TMW SAME QRG?"));
+        t = you("OK TNX 73 <SK>");
+        check("sked 1: your 73 ends it: " + (t == null ? null : t.text), sk.done() && sk.complete());
+        sk.record();
+        check("sked 1: remembered as done, nothing hard", m.finished(1) && m.last == 1 && m.hard.isEmpty());
+        check("sked 1: the summary for the card: " + sk.summary(), sk.summary().startsWith("Sked 1 with " + e.call + " done, all without help") && sk.summary().contains("Next: Your name"));
+
+        // Sked 2: he names himself first, asks yours; a missing name gets a short question; ? gets "SEND:"; copying it counts with help.
+        sked(e, m, 2, true, 2);
+        t = you(e.call + " DE " + me.call + " K");
+        check("sked 2: answering his CQ starts it; his report first: " + t.text, t.text.contains("TNX FER CALL") && t.text.contains("UR RST"));
+        t = you("UR RST 589 589 K");
+        check("sked 2: he models his name, then asks yours: " + t.text, t.text.contains("NAME HR IS " + e.name) && t.text.contains("UR NAME?"));
+        t = you("R TNX K");
+        check("sked 2: no name in the over: just the short question: " + t.text, t.text.contains("NAME?") && !t.text.contains("SEND:"));
+        t = you("?");
+        check("sked 2: ? gets what to send, once K: " + t.text, t.text.contains("SEND: NAME HR " + me.name) && !t.text.endsWith(" K K"));
+        t = you("NAME HR " + me.name + " " + me.name + " K");
+        check("sked 2: he uses your name, not HR: " + t.text, t.text.contains("R FB " + me.name) && !t.text.contains("FB HR"));
+        for (int i = 0; i < 3 && !sk.done(); i++) you("TNX 73 <SK>");
+        sk.record();
+        check("sked 2: done with help on the name, and that is remembered", sk.complete() && m.hard.contains(Elmer.E_NAME) && sk.summary().contains("with help: your name"));
+
+        // Sked 3 asks first what was hard last time.
+        sked(e, m, 3, false, 3); first();
+        t = you(e.call + " DE " + me.call + " K");
+        check("sked 3: he starts with what needed help last time: " + t.text, t.text.contains("LAST TIME NAME WAS HARD"));
+
+        // A silent learner: help after half a minute, then a kind sign-off after three silences. Never a fail.
+        sked(e, new Elmer.Memory(), 3, false, 33); first();
+        Qso.Tx h1 = hush(31);
+        check("silence: after half a minute he says what to send: " + (h1 == null ? null : h1.text), h1 != null && h1.text.contains("SEND:"));
+        hush(31); Qso.Tx h3 = hush(31);
+        check("silence: three times, a kind goodbye, no fail: " + (h3 == null ? null : h3.text), h3 != null && h3.text.contains("NO PROB") && h3.text.contains("CU TMW") && sk.done() && !sk.complete());
+
+        // Sked 4: you ask back; he answers what you asked.
+        Elmer.Memory m4 = new Elmer.Memory(); for (int i = 1; i <= 3; i++) m4.finish(i); m4.last = 3;
+        sked(e, m4, 4, false, 4); first();
+        you(e.call + " DE " + me.call + " K");
+        you("UR RST 579 579 <BT> NAME " + me.name + " <BT> QTH " + me.qth + " K");
+        t = you("UR NAME? UR QTH? K");
+        check("sked 4: your questions are answered: " + t.text, t.text.contains(e.name) && t.text.contains(e.qth));
+        for (int i = 0; i < 4 && !sk.done(); i++) { Qso.Tx x = you("73 TU"); if (x == null) break; }
+        check("sked 4: complete once you asked", sk.complete());
+
+        // Sked 7: the surprise question takes YES or NO.
+        Elmer.Memory m7 = new Elmer.Memory(); for (int i = 1; i <= 6; i++) m7.finish(i); m7.last = 6;
+        sked(e, m7, 7, false, 7); first();
+        you(e.call + " DE " + me.call + " K");
+        you("UR RST 599 599 <BT> NAME " + me.name + " <BT> QTH " + me.qth + " <BT> UR QTH? K");
+        t = you("RIG " + me.rig + " ANT " + me.ant + " <BT> WX SUNNY K");
+        for (int i = 0; i < 3 && !t.text.contains("BTW"); i++) t = you("FB TNX K");
+        check("sked 7: his surprise question comes: " + t.text, t.text.contains("BTW") && t.text.contains("?"));
+        t = you("YES K");
+        check("sked 7: YES answers it, and the QSO closes: " + t.text, t.text.contains("TNX FER QSO") && sk.progress() == 1);
+
+        // Sked 8: you lead; he answers your CQ and follows; your 73 ends it.
+        Elmer.Memory m8 = new Elmer.Memory(); for (int i = 1; i <= 7; i++) m8.finish(i); m8.last = 7;
+        sked(e, m8, 8, false, 8);
+        t = first();
+        check("sked 8: he asks you to call CQ: " + t.text, t.text.contains("PSE CALL CQ"));
+        t = you("CQ CQ DE " + me.call + " " + me.call + " K");
+        check("sked 8: he answers your CQ: " + t.text, t.text.startsWith(me.call + " DE " + e.call) || t.text.startsWith(me.call + " " + me.call + " DE " + e.call));
+        t = you(e.call + " DE " + me.call + " <BT> TNX CALL <BT> UR RST 599 599 <BT> NAME " + me.name + " <BT> QTH " + me.qth + " <BT> HW? K");
+        check("sked 8: he follows your lead with his report: " + t.text, t.text.contains("RST"));
+        t = you("TNX FER QSO 73 <SK>");
+        check("sked 8: your close ends the QSO: " + (t == null ? null : t.text), sk.done() && sk.complete());
+
+        // Sked 10: the others' words are not his.
+        Elmer.Memory m10 = new Elmer.Memory(); for (int i = 1; i <= 9; i++) m10.finish(i); m10.last = 9;
+        sked(e, m10, 10, false, 10); first();
+        t = you(e.call + " DE " + me.call + " K");
+        check("sked 10: he warns about the QRM: " + t.text, t.text.contains("TDY QRM") && t.text.contains("COPY ONLY ME"));
+        you("UR RST 579 579 K");
+        java.util.Set<String> other = new java.util.HashSet<>(java.util.Arrays.asList("DL4XYZ", "OP", "HANS", "QTH", "MUNICH", "TNX", "FER"));
+        sk.others(other);
+        t = you("OP HANS QTH MUNICH K");
+        check("sked 10: copying the other station: " + t.text, t.text.contains("THAT WAS THE OTHER STN"));
+        talk.append("     (the other station: DL4XYZ ... OP HANS QTH MUNICH ...)\n");
+
+        // The stranger's debrief.
+        Partner.Contact c = new Partner.Contact(); c.call = "G4ABC"; c.overs = 3; c.yourName = ""; c.complete = true;
+        check("stranger: the debrief names what was missing: " + Elmer.debrief(c), Elmer.debrief(c).contains("NAME"));
+        Elmer.Memory md = new Elmer.Memory(); md.last = 12; md.debrief = Elmer.debrief(c);
+        sked(e, md, 9, true, 12);
+        t = you(e.call + " DE " + me.call + " K");
+        check("stranger: told at the next sked: " + t.text, t.text.contains("UR QSO WID G4ABC") && md.debrief.isEmpty());
+
+        // Memory survives a save.
+        Elmer.Memory back = Elmer.Memory.load(m.save());
+        check("memory: saved and loaded: " + m.save(), back.done == m.done && back.last == m.last && back.hard.equals(m.hard) && back.eff == m.eff);
+        check("memory: a broken setting gives a fresh memory", Elmer.Memory.load("x|y").done == 0);
+        check("meaning: plain English for his overs: " + Elmer.plain("R FB <BT> UR RST 579 <BT> HW? K"), Elmer.plain("R FB <BT> UR RST 579 <BT> HW? K").toLowerCase().contains("report"));
+
+        // ---- on the band ----
+        Band b = new Band(R, 5, 5, null); b.setActivity(0); b.setClock(5, 12);
+        b.setElmer(e, 18, 10);
+        double[] lr = new double[960];
+        double lo = Rx.lo(Rx.WIDE, 600), hi = Rx.hi(Rx.WIDE, 600);
+        int firstCq = -1; boolean visitor = false, calling = false;
+        for (int k = 0; k < 30 * 60 * 100; k++) {
+            java.util.Arrays.fill(lr, 0); b.render(lr, 480, 7028, 600, lo, hi, 1);
+            if (k % 50 == 0) {
+                String x = b.elmerText();
+                if (firstCq < 0 && x.startsWith("CQ")) firstCq = k / 100;
+                if (x.startsWith(me.call) || (!x.isEmpty() && !x.startsWith("CQ") && !x.startsWith("TU"))) visitor = true;
+                if (b.elmerCalling(7028)) calling = true;
+            }
+            if (firstCq >= 0 && visitor && k > 6 * 60 * 100) break;
+        }
+        check("band: the Elmer calls CQ on 7028 within 4 minutes: " + firstCq + " s", firstCq >= 0 && firstCq <= 240);
+        check("band: now and then he works a slow station you can listen to", visitor);
+        check("band: while he calls, you can answer him", calling);
+        check("band: no other station within 450 Hz of him", b.speedsIn(7027.55, 7028.45).isEmpty());
+        Band night = new Band(R, 6, 5, null); night.setActivity(0); night.setClock(5, 2.0); night.setElmer(e, 18, 10);
+        for (int k = 0; k < 6 * 60 * 100; k++) { java.util.Arrays.fill(lr, 0); night.render(lr, 480, 7028, 600, lo, hi, 1); }
+        check("band: at night he is quiet", night.elmerText().isEmpty());
+
+        // Answering his CQ: the sked runs on his station, and he goes back to calling CQ after it.
+        Elmer.Memory mb = new Elmer.Memory();
+        Elmer.Sked bs = new Elmer.Sked(e, mb, me, 1, true, new Dsp.Rng(9), b.scene());
+        List<Qso.Op> ops = new java.util.ArrayList<>(); ops.add(e.op);
+        check("band: the sked starts on his station", b.elmerStart(bs, ops) && b.livePartner() == bs);
+        b.userOver(Heard.parse(e.call + " DE " + me.call + " K", bs.expect()), 3, 15, 7028);
+        String json = "";
+        for (int k = 0; k < 120 * 100 && !json.contains("TNX FER CALL"); k++) { java.util.Arrays.fill(lr, 0); b.render(lr, 480, 7028, 600, lo, hi, 1); if (k % 100 == 0) { b.tickLive(); json = b.liveJson(); } }
+        check("band: he answers you on the air", json.contains("TNX FER CALL") && json.contains("\"sked\":1"));
+        b.userOver(Heard.parse("R TNX UR RST 579 579 K", bs.expect()), 3, 15, 7028);
+        for (int k = 0; k < 120 * 100 && !json.contains("SKED TMW"); k++) { java.util.Arrays.fill(lr, 0); b.render(lr, 480, 7028, 600, lo, hi, 1); if (k % 100 == 0) { b.tickLive(); json = b.liveJson(); } }
+        b.userOver(Heard.parse("OK TNX 73 <SK>", bs.expect()), 3, 15, 7028);
+        for (int k = 0; k < 240 * 100 && b.hasLive(); k++) { java.util.Arrays.fill(lr, 0); b.render(lr, 480, 7028, 600, lo, hi, 1); if (k % 100 == 0) b.tickLive(); }
+        check("band: the sked ends by itself after his 73", !b.hasLive() && bs.complete());
+        boolean again = false;
+        for (int k = 0; k < 6 * 60 * 100 && !again; k++) { java.util.Arrays.fill(lr, 0); b.render(lr, 480, 7028, 600, lo, hi, 1); if (k % 50 == 0 && b.elmerText().startsWith("CQ")) again = true; }
+        check("band: afterwards he calls CQ again", again);
+
+        // The crowd sked: three stations 150 to 400 Hz either side, closer and louder as it goes on, gone at the end.
+        Elmer.Sked cs = new Elmer.Sked(e, m10, me, 10, false, new Dsp.Rng(11), b.scene());
+        if (b.hasLive()) b.endLive();
+        check("crowd: the sked starts", b.elmerStart(cs, ops));
+        java.util.Arrays.fill(lr, 0); b.render(lr, 480, 7028, 600, lo, hi, 1);
+        List<double[]> qa = b.crowdAround();
+        boolean far = qa.size() == 3, sides = false;
+        for (double[] q : qa) { double d = Math.abs(q[0] - 7028); if (d < 0.27 || d > 0.41) far = false; }
+        if (qa.size() == 3) sides = (qa.get(0)[0] < 7028) != (qa.get(1)[0] < 7028);
+        check("crowd: three stations 0.28 to 0.4 kHz from him at the start, on both sides", far && sides);
+        nextOver(cs); cs.hear(Heard.parse(e.call + " DE " + me.call + " K", cs.expect()), 3, 0, 15);
+        cs.hear(Heard.parse("UR RST 579 579 <BT> NAME " + me.name + " <BT> QTH " + me.qth + " <BT> WX SUNNY K", cs.expect()), 3, 0, 15);
+        java.util.Arrays.fill(lr, 0); b.render(lr, 480, 7028, 600, lo, hi, 1);
+        List<double[]> qb = b.crowdAround();
+        boolean near = qb.size() == 3;
+        for (int i = 0; i < qb.size(); i++) { double d = Math.abs(qb.get(i)[0] - 7028); if (d < 0.14 || d > 0.23 || qb.get(i)[1] >= qa.get(i)[1]) near = false; }
+        check("crowd: by the end they are 150 to 220 Hz from him and louder (progress " + cs.progress() + ")", near);
+        b.endLive();
+        java.util.Arrays.fill(lr, 0); b.render(lr, 480, 7028, 600, lo, hi, 1);
+        check("crowd: gone when the sked ends", b.crowdAround().isEmpty());
+
+        // The relay sked: the two stations 250 Hz below and above, so one in each ear with binaural.
+        Lesson rl = new Lesson(new Dsp.Rng(12), b.scene(), me, Lesson.RELAY, e);
+        List<Qso.Op> rops = new java.util.ArrayList<>(rl.ops);
+        b.elmerStart(rl, rops);
+        double[] off = b.liveOffsets();
+        Qso.Tx ri = nextOver(rl);
+        check("relay sked: he is the teacher and says so: " + ri.text, rl.call().equals(e.call) && ri.text.contains("TDY A RELAY"));
+        check("relay sked: A at -0.25 kHz and B at +0.25 kHz", off != null && Math.abs(off[0] - 7027.75) < 1e-9 && Math.abs(off[1] - 7028.25) < 1e-9);
+        b.endLive();
+
+        // The slow corner: 10 to 14 WPM spacing in 7026 to 7031; off by default.
+        Band sc = new Band(R, 7, 5, null); sc.setClock(5, 18); sc.setSlowCorner(true); sc.setElmer(e, 18, 10);
+        int seen = 0, slowOk = 0;
+        for (int k = 0; k < 20 * 60 * 100; k++) {
+            java.util.Arrays.fill(lr, 0); sc.render(lr, 480, 7020, 600, lo, hi, 1);
+            if (k % 1000 == 0) for (double[] x : sc.speedsIn(Band.SLOW_LO, Band.SLOW_HI)) { seen++; if (x[2] >= 10 && x[2] <= 14 && x[1] >= x[2]) slowOk++; }
+        }
+        check("slow corner: its stations send 10 to 14 WPM with wide spacing: " + slowOk + " of " + seen, seen > 0 && slowOk == seen);
+
+        // ---- binaural for listening ----
+        // A distant storm front sits to one side: its crashes are louder there, and the far ear hears them later.
+        Lightning on = new Lightning(new Dsp.Rng(21), R, 0.05), offL = new Lightning(new Dsp.Rng(21), R, 0.05);
+        on.weather(10, 0.8, 1); offL.weather(10, 0.8, 1); on.setBinaural(true);
+        double eL = 0, eR = 0; long lagSum = 0; int lagN = 0; int lastL = -1, lastR = -1;
+        for (int i = 0; i < 60 * R; i++) {
+            on.step(); offL.step();
+            eL += on.l * on.l; eR += on.r * on.r;
+            if (on.l != 0 && lastL < 0) lastL = i; if (on.r != 0 && lastR < 0) lastR = i;
+            if (lastL >= 0 && lastR >= 0) { if (Math.abs(lastL - lastR) < 40) { lagSum += lastL - lastR; lagN++; } lastL = lastR = -1; }
+        }
+        double front = on.front(), side = db(Math.sqrt(eR / eL));
+        System.out.printf("binaural static: front %.2f, right ear %.1f dB over left, mean lag %.1f samples (left behind right +)%n", front, side, lagN == 0 ? 0 : lagSum / (double) lagN);
+        check("binaural static: a distant storm is on its side", Math.signum(side) == Math.signum(front) && Math.abs(side) > 1);
+        check("binaural static: the same flashes as without binaural (timing kept)", on.flashes == offL.flashes && on.ticks == offL.ticks);
+        Lightning near2 = new Lightning(new Dsp.Rng(22), R, 0.05); near2.weather(10, 0.5, 2.5); near2.setBinaural(true);
+        double nL = 0, nR = 0; for (int i = 0; i < 120 * R; i++) { near2.step(); nL += near2.l * near2.l; nR += near2.r * near2.r; }
+        check("binaural static: a storm overhead crashes from all round: " + String.format("%.1f dB", db(Math.sqrt(nR / nL))), Math.abs(db(Math.sqrt(nR / nL))) < 3);
+        // The radar from a little right of centre.
+        Radar rd = new Radar(R, 5, 0.6); rd.setMode(Radar.OFTEN); rd.setBinaural(true); rd.startNow();
+        double rL = 0, rR = 0; double[] rb = new double[960];
+        for (int k = 0; k < 300; k++) { java.util.Arrays.fill(rb, 0); rd.render(rb, 480, rd.centerKhz()); for (int i = 0; i < 480; i++) { rL += rb[2 * i] * rb[2 * i]; rR += rb[2 * i + 1] * rb[2 * i + 1]; } }
+        double rdb = db(Math.sqrt(rR / rL));
+        check("binaural radar: a little to the right: " + String.format("%.1f dB", rdb), rdb > 0.5 && rdb < 3.5);
+        // A sweep travels from left to right as it climbs through the passband.
+        Ionosonde so = new Ionosonde(R, 5, 0.6); so.setMode(2); so.setBinaural(true); so.startNow(25);
+        double dialS = 0; double[] sb = new double[96]; double lastPan = -2; boolean mono = true; int inBand = 0;
+        for (int k = 0; k < 40000 && so.on(); k++) {
+            if (dialS == 0) dialS = so.khz() + 1.0;
+            java.util.Arrays.fill(sb, 0); so.render(sb, 48, dialS, 600, 1);
+            double hz = 600 + (so.khz() - dialS) * 1000;
+            if (hz > 100 && hz < 1100) { inBand++; if (so.pan < lastPan - 1e-9) mono = false; lastPan = so.pan; }
+        }
+        check("binaural sweep: its pan only moves left to right (" + inBand + " blocks in the passband)", mono && inBand > 20 && lastPan > 0.8);
+    }
+
+    /** The transcripts of skeds 1, 4, 8 and 10 for the report. */
+    static void skedTalk() { talk.setLength(0); skeds(); System.out.println(talk); }
+
     /**
      * A long run of the band as the app sets it up: the rare DX made new callers until a fixed table of 32 overflowed,
      * about a quarter of an hour in, and the exception stopped the sound (2.22.0 and before).
@@ -3443,13 +3687,15 @@ public class T {
     public static void main(String[] a) throws Exception {
         if (a.length == 1 && a[0].equals("soak")) { soak(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("spatial")) { spatial(); System.out.println(ok + " passed, " + bad + " failed"); return; }
+        if (a.length == 1 && a[0].equals("skeds")) { skeds(); System.out.println(ok + " passed, " + bad + " failed"); return; }
+        if (a.length == 1 && a[0].equals("skedtalk")) { skedTalk(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("lesson")) { lessons(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("iono")) { ionosphere(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("fix")) { paddleSpacing(); glass(); offFrequency(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("f7")) { sounder(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("f6")) { copyPractice(); hand(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("f5")) { pileup(); dx(); crowdOnBand(); System.out.println(ok + " passed, " + bad + " failed"); return; }
-        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); wx(); regulars(); net(); logbook(); pileup(); dx(); crowdOnBand(); copyPractice(); hand(); sounder(); paddleSpacing(); glass(); offFrequency(); ionosphere(); lessons(); spatial(); soak(); if (a.length == 0) { audio(); receiver(); noise(); }
+        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); wx(); regulars(); net(); logbook(); pileup(); dx(); crowdOnBand(); copyPractice(); hand(); sounder(); paddleSpacing(); glass(); offFrequency(); ionosphere(); lessons(); spatial(); skeds(); soak(); if (a.length == 0) { audio(); receiver(); noise(); }
         if (a.length == 1 && a[0].equals("targets")) learnerTargets();
         if (a.length > 1) { FeedParser.Feed f = FeedParser.parse(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(a[1])), "https://x.example/"); System.out.println("real feed: " + f.title + ", " + f.items.size() + " items, first: " + TextNorm.story(f.title, f.items.get(0).title, f.items.get(0).summary, 1, true)); }
         System.out.println(ok + " passed, " + bad + " failed");

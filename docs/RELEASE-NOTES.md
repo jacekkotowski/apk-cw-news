@@ -16,7 +16,7 @@ An Android app that turns the news into Morse code, and a practice band where yo
 
 **The practice band**
 1. Settings > *Your station*: enter your callsign (a made-up one works), name and QTH. Settings > *Band*: choose your region.
-2. Band tab: tap *Play*. Turn the knob, tap the waterfall, or use the *Signal* buttons to find a station. The button under the left Signal button switches the filter between Wide and Narrow. The text window under the knob shows what the station you are tuned to sends, to check what you copied by ear (Settings > Show their text turns it off).
+2. Band tab: tap *Play*. Turn the knob, tap the waterfall, or use the *Signal* buttons to find a station. The button under the left Signal button switches the filter (Wide, Very wide, Narrow); the one under it turns binaural on, for headphones. The text window under the knob shows what the station you are tuned to sends, to check what you copied by ear (Settings > Show their text turns it off).
 3. When a station calls CQ, tap **Answer the CQ**. On a clear spot the same button says **Call CQ**.
 4. Tap **Send this** to send the suggested text, or key it on the paddles (see below). The tabs over the contact (*Buttons*, *Typing*, *Paddle*, *Key*) switch how you send, at any moment. To build your own over on the *Buttons* tab, use the coloured buttons: **Tell** (RST, Name, QTH, Weather and temperature, Rig, Ant), **Ask** (Name?, QTH?, Weather?, Rig?) and **Say** (Call, R, AGN?, QRS, 73), then **Send**. **Net** puts the dial on the other station. **End** logs the contact in the Log tab.
 
@@ -41,7 +41,25 @@ The other station is patient. It asks again kindly, slows down when you ask, and
 2. Band tab: tune to 7010 kHz. The stations talk to each other, each at its own pitch. The story waits while you are tuned away and resumes where you stopped.
 3. Tap the *Story:* line to pick an episode, move along the story, or hear the last over again. How the files work, and a prompt for making new nets: docs/STORIES.md.
 
-## New in {{VERSION}}: it no longer stops after a quarter of an hour; lessons on the air; binaural
+## New in {{VERSION}}: skeds with your Elmer on 7028, a band plan on the waterfall, binaural for everything
+
+- **Your Elmer on 7028 kHz.** An experienced operator now lives on 7028, the FISTS CW Club's meeting place on 40 m. He is the same operator every time, with his own call, name, QTH and stories. Every few minutes he calls CQ slowly when the frequency is quiet (not at night), and now and then he works another slow station: you can listen to how he does it.
+- **Skeds: QSO lessons on the air, in Morse only.** Answer his CQ, or tap **Skeds with <his call>** on the Band tab, and he gives you the next sked. Each sked is a real QSO; the first is only reports, which you know, and each one keeps everything before and adds one thing:
+  1. reports; 2. your name; 3. your QTH; 4. asking him back; 5. rig and antenna; 6. weather; 7. a surprise question (YES or NO is fine); 8. you lead: you call CQ, he answers; 9. a story; 10. copy him in a crowd; 11. relay a message; 12. a stranger, a patient station that is not him.
+  
+  He shows each new thing about himself first ("NAME HR IS ARI ARI <BT> UR NAME?"). If something is missing he asks just for that ("NAME?"). Send **?** and he tells you what to send ("SEND: NAME HR JACEK JACEK K"). If you say nothing for half a minute he helps too, and after three silences he closes kindly ("NO PROB <BT> CU TMW SAME QRG"). There is no fail.
+  
+  He remembers between skeds. What needed help is asked first next time, and after the stranger he tells you how it went. His spacing follows your own Farnsworth setting; when you need help he slows down, and when everything goes first time he speeds up a little.
+  
+  During a sked the screen shows no hints and no suggested text: help comes from him, in Morse. **Meaning** (off by default) shows his last over in plain English.
+- **Copy in a crowd** (sked 10): two or three other stations call 150 to 400 Hz either side of him, coming closer and louder as the QSO goes on. If you send their words he says "THAT WAS THE OTHER STN". In the relay (sked 11) the two stations are 250 Hz below and above, so with binaural one is in each ear. For both, a line suggests headphones while binaural is off; the app never turns it on by itself.
+- **The slow corner, 7026 to 7031 kHz** (Settings > Band, on by default): stations there send at 10 to 14 WPM with wide spacing, and sometimes call CQ FISTS or CQ QRS. As FISTS advises, open the filter (Very wide) to hear calls a little off the frequency.
+- **A band plan on the waterfall**: the stations that keep to one frequency carry their call, read upwards, with a short tick at the top: the weather station, the story station, the news, the old-timer, your Elmer (in gold), the QRS net and the rare DX when it is on. The slow corner is a thin green bar.
+- **Binaural for everything** (the new **Binaural** button next to Filter, or Settings > Sound). A distant storm crashes from its own side, a storm overhead from all round. The radar comes from a little to the right, a sweep travels from your left ear to your right as it climbs, and echoes sound a little wider than the station. Off, the sound is exactly as before.
+- Drills: the old Words, Numbers and Expressions lessons are under the skeds. Their progress is kept.
+- Not tried on a phone yet: everything above was tested on a PC (unit tests, a scripted page test, and recordings of a crowd sked and a minute at 7028).
+
+## Earlier, in 2.23.0: it no longer stops after a quarter of an hour; lessons on the air; binaural
 
 - **Fixed: playing stopped by itself after about 15 to 20 minutes.** The rare DX station (from 2.17.0) keeps adding new callers, and after the 32nd a fixed-size table overflowed. The error stopped the sound. The table now grows (a long pile-up had the same limit). Tested by running the band as the app sets it up for 48 simulated hours without an error; before the fix it stopped after 16 to 21 minutes every time. Should anything in the band fail again, the band now starts afresh and the sound goes on, and a note at the top says what happened.
 - **Lessons on the air** (Band tab, on a clear spot: *Lessons*). Seven steps with a patient station, for anyone shy of a real contact:

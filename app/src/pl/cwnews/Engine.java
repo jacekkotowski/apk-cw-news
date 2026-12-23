@@ -169,6 +169,7 @@ final class Engine {
             rx.setHang(hang);
             bd.weather(wx);
             rx.weather(wx[0], wx[1], wx[2]);
+            rx.storm().setBinaural(bd.binaural());
             // The bulletin is one station on the band. Its pitch is its distance from the dial, kept inside what a
             // sampled tone can be; far outside the filter it waits, from the start of the current word, until you tune back.
             int sign = side == 1 ? -1 : 1;

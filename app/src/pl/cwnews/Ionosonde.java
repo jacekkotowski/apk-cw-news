@@ -21,9 +21,22 @@ final class Ionosonde {
     private int mode;
     private double wait, khz = Double.NaN, khzPerS, amp, phase;
     long sweeps;
+    // Binaural (off by default): the sweep is placed by its pitch as the stations are, so it travels from the left
+    // ear to the right one as it climbs through the passband. The far ear hears it later and quieter.
+    private boolean binaural;
+    private double[] ring;
+    private int ringAt;
+    /** The pan of the last sample, -1 left to 1 right (for the tests). */
+    double pan;
 
     /** @param peak a full-strength station's amplitude in the band's mix */
     Ionosonde(int rate, long seed, double peak) { this.rate = rate; this.peak = peak; r = new Dsp.Rng(seed); }
+
+    /** Binaural: off by default. */
+    void setBinaural(boolean on) {
+        binaural = on;
+        if (on && ring == null) ring = new double[(int) (Band.BIN_ITD_S * rate) + 3];
+    }
 
     void setMode(int m) {
         int n = Math.max(0, Math.min(2, m));
@@ -64,8 +77,20 @@ final class Ionosonde {
                 phase += 2 * Math.PI * hz / rate;
                 if (phase > 2 * Math.PI) phase -= 2 * Math.PI;
                 double v = amp * Math.min(1, (hz - 30) / 100) * Math.sin(phase);
-                lr[2 * i] += v; lr[2 * i + 1] += v;
-            }
+                if (!binaural) { lr[2 * i] += v; lr[2 * i + 1] += v; }
+                else {
+                    double p = Math.max(-1, Math.min(1, (hz - toneHz) / Band.BIN_HZ)), ap = Math.abs(p);
+                    pan = p;
+                    int n = ring.length;
+                    ring[ringAt] = v;
+                    double at = ringAt - ap * Band.BIN_ITD_S * rate;
+                    while (at < 0) at += n;
+                    int i0 = (int) at; double f = at - i0, lt = ring[i0 % n] * (1 - f) + ring[(i0 + 1) % n] * f;
+                    if (++ringAt >= n) ringAt = 0;
+                    double far = 1 - Band.BIN_FAR * ap;
+                    if (p >= 0) { lr[2 * i] += lt * far; lr[2 * i + 1] += v; } else { lr[2 * i] += v; lr[2 * i + 1] += lt * far; }
+                }
+            } else if (binaural) { ring[ringAt] = 0; if (++ringAt >= ring.length) ringAt = 0; }
             khz += step;
         }
         if (khz > TO_KHZ) { khz = Double.NaN; wait = -EVERY_S[Math.max(1, mode)] * Math.log(1 - r.uniform()); if (mode == 0) wait = 0; }

@@ -31,9 +31,27 @@ final class Radar {
     private int pulseLeft, impulsesLeft;
     private double amp;
     long pulses;
+    // Binaural (off by default): from a fixed direction a little right of centre, far away and wide. The left ear
+    // hears each impulse LATE samples later, quieter, and with a level of its own (a source that wide is not a point).
+    private boolean binaural;
+    private Dsp.Rng wr;
+    private double[] late;
+    private int lateAt, LATE;
+    static final double PAN = 0.3;
 
     /** @param peak a full-strength station's amplitude in the band's mix */
     Radar(int rate, long seed, double peak) { this.rate = rate; this.peak = peak; r = new Dsp.Rng(seed); }
+
+    /** Binaural: off by default. Its own random source, so the pulses are the same either way. */
+    void setBinaural(boolean on) {
+        binaural = on;
+        if (on && late == null) {
+            wr = new Dsp.Rng(0x4AD4L);
+            LATE = (int) Math.round(PAN * Band.BIN_ITD_S * rate);
+            late = new double[LATE + 2];
+        }
+    }
+    private double wide() { return wr.uniform(); }
 
     /** Off, Sometimes (a session every 40 minutes or so) or Often (every 6). */
     void setMode(int m) {
@@ -99,11 +117,18 @@ final class Radar {
                 sinceSec -= period;
                 pulseLeft = len; impulsesLeft = IMPULSES; amp = a; pulses++;
             }
+            if (binaural) { lr[2 * i] += late[lateAt]; late[lateAt] = 0; if (++lateAt >= late.length) lateAt = 0; }
             if (pulseLeft > 0) {
                 if (impulsesLeft > 0 && r.uniform() * pulseLeft < impulsesLeft) {
                     impulsesLeft--;
                     double v = amp * (0.6 + 0.8 * r.uniform()) * (r.uniform() < 0.5 ? -1 : 1);
-                    lr[2 * i] += v; lr[2 * i + 1] += v;
+                    if (!binaural) { lr[2 * i] += v; lr[2 * i + 1] += v; }
+                    else {
+                        // From one fixed direction, a little to the right, and wide: the left ear later, quieter, and a little different each pulse.
+                        int n = late.length;
+                        late[(lateAt + LATE) % n] += v * (1 - Band.BIN_FAR * PAN) * (0.8 + 0.4 * wide());
+                        lr[2 * i + 1] += v;
+                    }
                 }
                 pulseLeft--;
             }

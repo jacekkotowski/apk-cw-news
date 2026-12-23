@@ -33,6 +33,8 @@ final class Lesson implements Live {
     }
 
     final int kind;
+    /** The Elmer when he teaches this lesson (the relay sked), or null. */
+    final Elmer elmer;
     private final Dsp.Rng r;
     private final Profile me;
     /** Operator 0 is the teacher (for the relay, the station asking); operator 1 is the far station of the relay. */
@@ -46,10 +48,14 @@ final class Lesson implements Live {
     private static final int R_ASK = 0, R_CALL = 1, R_PASS = 2, R_BACK = 3, R_END = 4;
     private boolean[] got;
 
-    Lesson(Dsp.Rng r, Qso.Scene scene, Profile me, int kind) {
+    Lesson(Dsp.Rng r, Qso.Scene scene, Profile me, int kind) { this(r, scene, me, kind, null); }
+
+    /** With a teacher: the Elmer teaches it (his relay sked), otherwise a new operator. */
+    Lesson(Dsp.Rng r, Qso.Scene scene, Profile me, int kind, Elmer teacher) {
         this.r = r; this.me = me; this.kind = Math.max(0, Math.min(COUNT - 1, kind));
+        elmer = teacher;
         Qso.Gen g = new Qso.Gen(r, scene, null, new ArrayList<Qso.Tx>());
-        Qso.Op t = g.op(Qso.CHATTY);
+        Qso.Op t = teacher != null ? g.materialize(teacher.op) : g.op(Qso.CHATTY);
         t.key = "PADDLE"; t.chirp = false; t.rough = false; t.drift = false;
         ops.add(t);
         if (this.kind == RELAY) {
@@ -151,7 +157,9 @@ final class Lesson implements Live {
             case NUMBERS: return y + " DE " + T + " <BT> " + g + " " + n + " <BT> LESSON 2 NUMBERS <BT> I SEND <BT> U SEND IT BACK <BT> AGN IF U MISS IT K";
             case PHRASES: return y + " DE " + T + " <BT> " + g + " " + n + " <BT> LESSON 3 <BT> EXPRESSIONS WE ALL USE <BT> SEND THEM BACK K";
             case ABOUT: return y + " DE " + T + " <BT> " + g + " " + n + " <BT> LESSON 4 <BT> NW I ASK <BT> U TELL ME ABT U K";
-            default: return y + " DE " + T + " <BT> " + g + " <BT> " + ops.get(1).call + " CANT HR ME <BT> PSE QSP? K";
+            default:
+                if (elmer != null) return y + " DE " + T + " <BT> " + g + " " + n + " <BT> TDY A RELAY <BT> MY FRIEND " + ops.get(1).call + " CANT HR ME <BT> PSE QSP? K";
+                return y + " DE " + T + " <BT> " + g + " <BT> " + ops.get(1).call + " CANT HR ME <BT> PSE QSP? K";
         }
     }
 

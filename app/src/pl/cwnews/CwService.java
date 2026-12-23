@@ -61,6 +61,19 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
     static volatile String storyOn = "";
     /** Where the receiver actually listens, in kHz. */
     static double rxKhz() { return dial + rit / 1000.0; }
+
+    private static Elmer elmer;
+    /** The user's Elmer: one operator for good, made from a seed kept in the settings. */
+    static synchronized Elmer elmer(android.content.SharedPreferences prefs) {
+        long seed = prefs.getLong("elmerSeed", 0);
+        if (seed == 0) { seed = System.nanoTime() | 1; prefs.edit().putLong("elmerSeed", seed).apply(); }
+        if (elmer == null || elmer.seed != seed) elmer = Elmer.of(seed, new Qso.Scene(0, 12));
+        return elmer;
+    }
+    /** He sends his characters at the user's speed, between 15 and 20 WPM, with wide spacing. */
+    static int elmerWpm(android.content.SharedPreferences prefs) { return Math.max(15, Math.min(20, prefs.getInt("wpm", 20))); }
+    /** His spacing: the user's own Farnsworth speed, moved by what he learned about them in the skeds. */
+    static int elmerEff(android.content.SharedPreferences prefs) { return Elmer.Memory.load(prefs.getString("elmerMem", "")).effFor(prefs.getInt("eff", 12), elmerWpm(prefs)); }
     /** Split: where the user transmits when it is not the dial (NaN: on the dial). Set by TX here, cleared by TX off. */
     static volatile double split = Double.NaN;
     /** Where the user's signal goes out: on their own pile-up, its frequency; else the split frequency or the dial. */
@@ -304,6 +317,9 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
             band.setManMade(prefs.getInt("manmade", Radar.SOMETIMES));
             band.setEchoes(true);
             band.setBinaural(prefs.getInt("binaural", 0) == 1);
+            // The Elmer lives on 7028 with the slow corner around him (on by default).
+            band.setElmer(elmer(prefs), elmerWpm(prefs), elmerEff(prefs));
+            band.setSlowCorner(prefs.getInt("slowCorner", 1) == 1);
             band.setActivity(2);
             band.setSpeed(wpm, eff);
             // A busy band; the weather is the user's choice, summer static by default (a new key, so that older choices do not apply). No real space weather.

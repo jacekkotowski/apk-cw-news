@@ -43,12 +43,37 @@ final class Lightning {
     private final int[] gaps = new int[MAX_STROKES];
     private int gapAt;
 
+    // Binaural (off by default): each flash and each burst of crackle comes from a direction, -1 left to 1 right. A
+    // distant storm front keeps to one side; a storm nearby throws its flashes from all round. The ear away from the
+    // impulse hears it up to ITD later and quieter. Its own random source, so the static's timing is the same either way.
+    private boolean binaural;
+    private Dsp.Rng prng;
+    private double front, flashPan, cracklePan;
+    private double[] dl, dr;
+    private int dAt;
+    static final double FAR = Band.BIN_FAR;
+
     // What happened, for the tests.
     long flashes, intraCloud, strokeFlashes, strokeCount, gapCount, kCount, ticks;
     double gapLogSum, kLogSum, lastCrackleDb, lastStrokeDb; int lastFlashSamples;
 
     /** @param perUnit the RMS that white noise of deviation 1 leaves in the normal filter */
     Lightning(Dsp.Rng rng, int rate, double perUnit) { this.rng = rng; this.rate = rate; this.perUnit = perUnit; }
+
+    /** Binaural static: off by default. */
+    void setBinaural(boolean on) {
+        binaural = on;
+        if (on && prng == null) {
+            prng = new Dsp.Rng(0xB1A0L);
+            front = 1.6 * prng.uniform() - 0.8;
+            int n = (int) (Band.BIN_ITD_S * rate) + 2;
+            dl = new double[n]; dr = new double[n];
+        }
+    }
+    /** The storm front's direction, -1 to 1 (for the tests). */
+    double front() { return front; }
+    /** The direction of the last flash (for the tests). */
+    double flashPan() { return flashPan; }
 
     void weather(double ticksPerS, double crashEveryS, double crashGain) { this.ticksPerS = ticksPerS; this.crashEveryS = crashEveryS; this.crashGain = crashGain; }
 
@@ -73,6 +98,10 @@ final class Lightning {
 
     private void startFlash() {
         flashes++;
+        if (binaural) {
+            front = Math.max(-0.9, Math.min(0.9, front + 0.03 * prng.gauss()));
+            flashPan = crashGain > 1.5 ? 2 * prng.uniform() - 1 : Math.max(-1, Math.min(1, front + 0.2 * prng.gauss()));
+        }
         boolean ic = rng.uniform() < 0.5;
         double med = strokeMedianDb(crashGain);
         int strokes = 0;
@@ -103,6 +132,7 @@ final class Lightning {
             double db = Math.min(CRACKLE_CAP_DB, crackleMedianDb(ticksPerS) + CRACKLE_SIGMA_DB * rng.gauss());
             lastCrackleDb = db; ticks++;
             crackle.start((int) (CRACKLE_S * rate), n, amp(db, n));
+            if (binaural) cracklePan = Math.max(-1, Math.min(1, crashGain > 1.5 ? 2 * prng.uniform() - 1 : front + 0.35 * prng.gauss()));
         }
         if (flashLeft <= 0) { if (rng.uniform() < 1.0 / (Math.max(0.5 * crashEveryS, crashEveryS - MEAN_FLASH_S) * rate)) startFlash(); }
         if (flashLeft > 0) {
@@ -120,8 +150,29 @@ final class Lightning {
                 v += amp(kMedianDb + K_DB_SIGMA * rng.gauss(), 1) * (rng.uniform() < 0.5 ? -1 : 1);
             }
         }
-        v += pulse(crackle) + pulse(stroke);
-        l = v;
-        r = v == 0 ? 0 : v * (0.5 + 0.5 * rng.uniform());
+        if (!binaural) {
+            v += pulse(crackle) + pulse(stroke);
+            l = v;
+            r = v == 0 ? 0 : v * (0.5 + 0.5 * rng.uniform());
+            return;
+        }
+        // The flash (its discharges and strokes) from its direction, the crackle from its own.
+        double c = pulse(crackle), f = v + pulse(stroke);
+        if (c + f != 0) rng.uniform();   // the draw the plain static makes here, so the rest keeps its timing
+        int n = dl.length;
+        place(f, flashPan, n);
+        place(c, cracklePan, n);
+        l = dl[dAt]; r = dr[dAt];
+        dl[dAt] = 0; dr[dAt] = 0;
+        if (++dAt >= n) dAt = 0;
+    }
+
+    /** Puts an impulse into the two ears: now on its side, later and quieter on the other. */
+    private void place(double v, double pan, int n) {
+        if (v == 0) return;
+        double ap = Math.abs(pan);
+        int late = (dAt + (int) Math.round(ap * Band.BIN_ITD_S * rate)) % n;
+        double far = v * (1 - FAR * ap);
+        if (pan >= 0) { dr[dAt] += v; dl[late] += far; } else { dl[dAt] += v; dr[late] += far; }
     }
 }

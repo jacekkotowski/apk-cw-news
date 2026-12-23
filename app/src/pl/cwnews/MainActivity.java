@@ -28,6 +28,8 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
 import org.json.JSONObject;
+import java.util.ArrayList;
+import java.util.List;
 
 public class MainActivity extends Activity {
     private static final int BG = Color.rgb(16, 34, 44), LIST = 60, PICK_STORY = 7;
@@ -40,6 +42,8 @@ public class MainActivity extends Activity {
     private double contactKhz;
     /** The lesson the live contact belongs to (Lesson kinds), or -1. */
     private int lessonKind = -1;
+    /** Whether the live contact is the stranger of sked 12, whom the Elmer asks about at the next sked. */
+    private boolean skedStranger;
     private String summary = "";
 
     @Override protected void onCreate(Bundle b) {
@@ -78,6 +82,16 @@ public class MainActivity extends Activity {
         RefreshJob.schedule(this, prefs.getInt("refresh", 30));
     }
 
+    private Elmer.Memory elmerMemory() { return Elmer.Memory.load(prefs.getString("elmerMem", "")); }
+
+    /** Keeps what the Elmer remembers, and his sending speed on the band. */
+    private void saveElmer(Elmer.Memory m) {
+        m.day = System.currentTimeMillis() / 86400000L;
+        prefs.edit().putString("elmerMem", m.save()).putInt("skeds", m.done).apply();
+        Band b = CwService.band;
+        if (b != null && b.elmer() != null) b.setElmer(b.elmer(), CwService.elmerWpm(prefs), m.effFor(prefs.getInt("eff", 12), CwService.elmerWpm(prefs)));
+    }
+
     /** The user's own station from the saved settings. */
     private Profile profile() {
         Profile d = Profile.defaults();
@@ -95,6 +109,24 @@ public class MainActivity extends Activity {
             long now = System.currentTimeMillis();
             Regulars regs = CwService.regulars;
             int lesson = lessonKind; lessonKind = -1;
+            boolean stranger = skedStranger; skedStranger = false;
+            if (p instanceof Elmer.Sked) {
+                Elmer.Sked k = (Elmer.Sked) p;
+                Elmer.Memory m = k.m;
+                k.record();
+                saveElmer(m);
+                summary = k.summary();
+                return;
+            }
+            if (p instanceof Lesson && ((Lesson) p).elmer != null) {
+                Lesson ls = (Lesson) p;
+                Elmer.Memory m = elmerMemory();
+                boolean ok = ls.complete();
+                if (ls.userOvers() > 0) { m.last = Elmer.RELAY; m.hard.clear(); if (ok) m.finish(Elmer.RELAY); saveElmer(m); }
+                summary = !ok ? (ls.userOvers() == 0 ? "" : "Sked 11 with " + ls.elmer.call + " ended early. He will be on 7028 again.")
+                    : "Sked 11 with " + ls.elmer.call + " done: you relayed the message and the answer. Next: " + Elmer.TITLE[Elmer.STRANGER - 1] + ".";
+                return;
+            }
             if (p instanceof Lesson) {
                 Lesson ls = (Lesson) p;
                 boolean ok = ls.complete();
@@ -111,6 +143,13 @@ public class MainActivity extends Activity {
                 return;
             }
             Partner.Contact c = p.result();
+            if (stranger && c.overs > 0) {
+                Elmer.Memory m = elmerMemory();
+                m.debrief = Elmer.debrief(c);
+                m.last = Elmer.STRANGER; m.hard.clear();
+                if (c.complete) m.finish(Elmer.STRANGER);
+                saveElmer(m);
+            }
             if (lesson >= 0 && c.complete) prefs.edit().putInt("lessons", prefs.getInt("lessons", 0) | (1 << lesson)).apply();
             int reg = regs == null ? -1 : regs.index(c.call);
             if (c.overs > 0) {
@@ -128,6 +167,7 @@ public class MainActivity extends Activity {
             summary = c.complete
                 ? "Contact with " + who + ". You sent " + (c.rstSent.isEmpty() ? "no report" : c.rstSent) + " and received " + (c.rstRcvd.isEmpty() ? "none" : c.rstRcvd) + ". Thank you for the contact."
                 : c.overs == 0 ? "" : "Contact with " + who + " ended early. That is fine; it is in the log as not finished.";
+            if (stranger && c.overs > 0) summary += " " + CwService.elmer(prefs).call + " will ask you about it at your next sked on 7028.";
         }
     }
 
@@ -547,7 +587,8 @@ public class MainActivity extends Activity {
                 + ",\"act\":" + (b == null ? "[]" : b.activityJson())
                 + ",\"story\":" + (b == null ? "{\"on\":false}" : b.storyJson())
                 + ",\"wx\":" + (b == null ? "{\"on\":false}" : b.wxJson())
-                + ",\"events\":" + (b == null ? "{}" : b.eventsJson()) + "}";
+                + ",\"events\":" + (b == null ? "{}" : b.eventsJson())
+                + ",\"plan\":" + (b == null ? "null" : b.planJson()) + "}";
         }
         /** The regions the listener can be in, as a JSON list of names; the region setting is an index into it. */
         @JavascriptInterface public String regions() { return new org.json.JSONArray(java.util.Arrays.asList(Prop.REGION_NAME)).toString(); }
@@ -601,6 +642,10 @@ public class MainActivity extends Activity {
                 o.put("power", prefs.getInt("power", d.power)); o.put("sendwpm", prefs.getInt("sendwpm", d.sendWpm)); o.put("manners", prefs.getInt("manners", d.manners)); o.put("sendwith", prefs.getInt("sendwith", d.sendWith));
                 o.put("kmode", prefs.getInt("kmode", Paddle.IAMBIC_B)); o.put("kswap", prefs.getInt("kswap", 0)); o.put("kvib", prefs.getInt("kvib", 1));
                 o.put("relay", prefs.getInt("relay", 0)); o.put("manmade", prefs.getInt("manmade", Radar.SOMETIMES)); o.put("lessons", prefs.getInt("lessons", 0)); o.put("binaural", prefs.getInt("binaural", 0));
+                Elmer el = CwService.elmer(prefs);
+                Elmer.Memory em = elmerMemory();
+                o.put("skeds", em.done); o.put("skedNext", em.next()); o.put("elmer", el.call); o.put("elmerName", el.name);
+                o.put("meaning", prefs.getInt("meaning", 0)); o.put("slowCorner", prefs.getInt("slowCorner", 1));
                 o.put("story", prefs.getString("story", ""));
                 o.put("wxreal", prefs.getInt("wxreal", 0)); o.put("wxplace", WxFetch.hasPlace(prefs) ? prefs.getString("wxshown", prefs.getString("wxplace", "")) : ""); o.put("wxstatus", WxFetch.status(prefs));
                 o.put("hint", prefs.getInt("hint", 1)); o.put("showtext", prefs.getInt("showtext", 0)); o.put("ckind", prefs.getInt("ckind", Partner.STANDARD));
@@ -721,7 +766,9 @@ public class MainActivity extends Activity {
                 JSONObject o = new JSONObject(b == null ? "{\"on\":false}" : b.liveJson());
                 boolean on = o.optBoolean("on");
                 if (!on) finishContact();
-                o.put("canAnswer", b != null && CwService.engine != null && !on && b.cqNear(CwService.rxKhz()) != null);
+                boolean elmerCq = b != null && CwService.engine != null && !on && b.elmerCalling(CwService.rxKhz());
+                o.put("canAnswer", elmerCq || b != null && CwService.engine != null && !on && b.cqNear(CwService.rxKhz()) != null);
+                o.put("elmerCq", elmerCq);
                 o.put("canCall", b != null && CwService.engine != null && !on && b.clearAt(CwService.dial));
                 o.put("canCheckIn", b != null && CwService.engine != null && !on && b.canCheckIn(CwService.rxKhz()));
                 o.put("canCallDx", b != null && CwService.engine != null && !on && b.dxNear(CwService.rxKhz()) != null);
@@ -741,6 +788,7 @@ public class MainActivity extends Activity {
             Band b = CwService.band;
             if (b == null || CwService.engine == null) return "Press play to start the band.";
             double khz = CwService.rxKhz();
+            if (b.elmerCalling(khz)) return startSked(b, elmerMemory().next(), true);
             Qso q = b.cqNear(khz);
             if (q == null) return "No station is calling CQ here.";
             Profile me = profile();
@@ -828,6 +876,50 @@ public class MainActivity extends Activity {
                 l = p;
             }
             synchronized (liveLock) { contact = l; contactKhz = CwService.dial; summary = ""; lessonKind = kind; }
+            return "";
+        }
+        /**
+         * Sked n (1 to 12, Elmer.TITLE) with the Elmer: the receiver goes to 7028 and he calls you there. Sked 12 is a
+         * stranger who calls you on a clear frequency away from him.
+         */
+        @JavascriptInterface public String sked(int n) {
+            Band b = CwService.band;
+            if (b == null || CwService.engine == null) return "Press play to start the band.";
+            if (b.hasLive()) return "A contact is already running.";
+            return startSked(b, Math.max(1, Math.min(Elmer.SKEDS, n)), false);
+        }
+        /** Starts sked n: as an answer to his CQ (viaCq) or as the sked he calls you for. Returns "" or a message for the page. */
+        private String startSked(Band b, int n, boolean viaCq) {
+            Elmer el = b.elmer();
+            if (el == null) return "The Elmer is not on the band. Press play again.";
+            Profile me = profile();
+            Dsp.Rng rr = new Dsp.Rng(System.nanoTime());
+            Elmer.Memory m = elmerMemory();
+            if (n == Elmer.STRANGER && !viaCq) {
+                double f = b.quietSpot(Elmer.KHZ + 2);
+                if (Double.isNaN(f)) return "The band is too busy for a stranger to call you now. Try again in a minute.";
+                setDial(f);
+                Partner p = Partner.answering(rr, b.scene(), me, Profile.PATIENT, Partner.CHATTY);
+                p.baseWpm = prefs.getInt("wpm", 20); p.logged = db.logCount();
+                if (!b.answerMe(f, p, 2.0)) return "A contact is already running.";
+                synchronized (liveLock) { contact = p; contactKhz = f; summary = ""; lessonKind = -1; skedStranger = true; }
+                return "";
+            }
+            if (!viaCq) setDial(Elmer.KHZ - CwService.rit / 1000.0);
+            Live l;
+            List<Qso.Op> ops = new ArrayList<>();
+            if (n == Elmer.RELAY) {
+                Lesson ls = new Lesson(rr, b.scene(), me, Lesson.RELAY, el);
+                ops.addAll(ls.ops);
+                l = ls;
+            } else {
+                // Answering his CQ when the stranger is next, or when every sked is done, is a friendly chat with everything in it.
+                int k = n == Elmer.STRANGER ? Elmer.STORY_SKED : n;
+                l = new Elmer.Sked(el, m, me, k, viaCq, rr, b.scene());
+                ops.add(el.op);
+            }
+            if (!b.elmerStart(l, ops)) return "A contact is already running.";
+            synchronized (liveLock) { contact = l; contactKhz = Elmer.KHZ; summary = ""; lessonKind = -1; skedStranger = false; }
             return "";
         }
         /** Starts calling the DX station that works split, tuned to it or to its callers. */

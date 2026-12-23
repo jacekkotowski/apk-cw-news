@@ -1,7 +1,9 @@
 package pl.cwnews;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * A slice of the 40 m CW band with made-up contacts on it. Every station sends in real time on its own frequency.
@@ -54,8 +56,8 @@ final class Band {
         double[] ring;
         int ringAt;
         /** Binaural: the last samples for the later ear, and where the station sat (-1 left, +1 right) at the end of the last block. */
-        double[] bin;
-        int binAt;
+        double[] bin, binE;
+        int binAt, binEAt;
         double binPan;
         String[] words = new String[0];
         final StringBuilder log = new StringBuilder();
@@ -69,6 +71,8 @@ final class Band {
         boolean hold;
         /** A fixed element speed (the weather station), or 0 to follow the band's speed. */
         double fixedWpm;
+        /** With fixedWpm: the spacing speed (Farnsworth), or 0 for the same as fixedWpm. */
+        double fixedEff;
         int stopRun = Integer.MAX_VALUE, logMark;
         /** For copy practice: the overs of this contact the listener heard (tuned to it at their start or end). */
         final List<Integer> heardWho = new ArrayList<>();
@@ -117,6 +121,19 @@ final class Band {
     private Net net;
     private int netDay = -1;
     private boolean netTuned;
+    // The Elmer on 7028 (null: none, the default): his station, its own random source, seconds to his next CQ,
+    // seconds since he last keyed, whether the receiver hears him, and the stations that call around him in sked 10.
+    private Elmer elmer;
+    private Station elmSt;
+    private Dsp.Rng elmRng;
+    private double elmGap, elmQuiet;
+    private boolean elmTuned;
+    private final List<Station> qrmSt = new ArrayList<>();
+    private static final double[] QRM_SIDE = {-1, 1, 1}, QRM_FAR = {0.36, 0.40, 0.28}, QRM_NEAR = {0.15, 0.17, 0.22}, QRM_DB_FAR = {14, 12, 16}, QRM_DB_NEAR = {6, 4, 8};
+    // The slow corner around the Elmer (off by default): stations there send slowly, with their own random source.
+    private boolean slowCorner;
+    private Dsp.Rng slowRng;
+    static final double SLOW_LO = 7026, SLOW_HI = 7031;
     // A crowd (a pile-up calling the user, or a DX working split with its callers): one station per operator, the
     // station that holds the live contact, its own random source, whether a DX comes by itself, and when the next does.
     private Crowd crowd;
@@ -144,6 +161,8 @@ final class Band {
      * middle. The ear away from it hears it up to BIN_ITD_S later and BIN_ILD_DB quieter, as from a source to one side.
      */
     static final double BIN_HZ = 500, BIN_ITD_S = 0.0006, BIN_ILD_DB = 6, BIN_FAR = 1 - Math.pow(10, -BIN_ILD_DB / 20);
+    /** The extra delay of an echo's far ear, which makes it sound wider than the station. */
+    static final double BIN_DIFFUSE_S = 0.00035;
     private final long seed;
     static final double RTW_S = 0.1375, ECHO_MIN_KM = 4000, RTW_MIN_KM = 9000;
 
@@ -158,7 +177,7 @@ final class Band {
     /** Over-the-horizon radar and ionospheric sweeps: Radar.OFF, SOMETIMES or OFTEN. Their own random sources. */
     synchronized void setManMade(int mode) {
         if (mode > 0 && radar == null) { radar = new Radar(rate, seed * 0x632BE59BD9B4E019L + 0xAD, PEAK); sonde = new Ionosonde(rate, seed * 0x8CB92BA72F3D8DD7L + 0x5D, PEAK); }
-        if (radar != null) { radar.setMode(mode); sonde.setMode(mode); }
+        if (radar != null) { radar.setMode(mode); sonde.setMode(mode); radar.setBinaural(binaural); sonde.setBinaural(binaural); }
     }
     Radar radar() { return radar; }
     Ionosonde sonde() { return sonde; }
@@ -166,7 +185,9 @@ final class Band {
     /** Echoes on signals from far away: a faint copy a few ms late, and now and then one that went round the world. */
     synchronized void setEchoes(boolean on) { echoes = on; }
     /** Binaural by pitch (headphones): off by default. */
-    synchronized void setBinaural(boolean on) { binaural = on; }
+    synchronized void setBinaural(boolean on) { binaural = on; if (radar != null) { radar.setBinaural(on); sonde.setBinaural(on); } }
+    /** Whether binaural is on, for the receiver's static. */
+    synchronized boolean binaural() { return binaural; }
 
     /** 0 quiet, 1 normal, 2 busy. */
     synchronized void setActivity(int level) {
@@ -220,7 +241,7 @@ final class Band {
             // Most stations go where their kind gathers; some do not care, and a full corner spills over.
             double[] z = zoneRange(tries < 12 && rng.chance(0.85) ? zone : Qso.ANYWHERE);
             double f = z[0] + (z[1] - z[0]) * rng.uniform();
-            boolean ok = Math.abs(f - NEWS) > 0.4 && (st == null || Math.abs(f - STORY) > 0.4) && (netSt == null || Math.abs(f - Net.KHZ) > 0.5) && !inCrowd(f);
+            boolean ok = Math.abs(f - NEWS) > 0.4 && (st == null || Math.abs(f - STORY) > 0.4) && (netSt == null || Math.abs(f - Net.KHZ) > 0.5) && !inCrowd(f) && !nearElmer(f);
             for (Station s : slots) if (s.qso != null && Math.abs(s.khz - f) < MIN_GAP_KHZ) ok = false;
             if (ok) return f;
         }
@@ -238,6 +259,8 @@ final class Band {
         int reg = pickRegular();
         Qso q = s.qso = Qso.generate(rng, scene, h == null ? null : Qso.shortHeadline(h), reg < 0 ? null : regs.ops[reg]);
         s.khz = reg >= 0 && homeFree(regs.khz[reg], s) ? regs.khz[reg] : freeFrequency(q.zone);
+        s.fixedWpm = 0; s.fixedEff = 0;
+        if (slowCorner) slow(s);
         s.next = 0; s.who = 0; s.key = null; s.log.setLength(0);
         s.heardWho.clear(); s.heardText.clear();
         // The generator decides how strong each operator is, so the reports they exchange match what is heard.
@@ -334,7 +357,7 @@ final class Band {
             s.words = new String[0];
             s.log.append("\n(someone tuning up) ");
         } else {
-            Timing tm = s.fixedWpm > 0 ? new Timing(s.fixedWpm, s.fixedWpm) : new Timing(wpm * t.speed, eff * t.speed);
+            Timing tm = s.fixedWpm > 0 ? new Timing(s.fixedWpm, s.fixedEff > 0 ? Math.min(s.fixedWpm, s.fixedEff * t.speed) : s.fixedWpm) : new Timing(wpm * t.speed, eff * t.speed);
             s.key = Keying.build(t.text, tm, rate, o.fist, s.own != null ? s.own : rng);
             if (o.strength < UNHEARD) {
                 // The other half of a contact, beyond the skip or too far away: nothing to copy here.
@@ -358,6 +381,8 @@ final class Band {
         if (s == st) { storyEnd(s); return; }
         if (s == wx) { wxEnd(s); return; }
         if (s == netSt) { netEnd(s); return; }
+        if (s == elmSt) { elmEnd(s); return; }
+        if (qrmSt.contains(s)) { s.key = null; s.next++; s.partial.setLength(0); if (s.next < s.qso.tx.size()) s.wait = Math.max(1, (int) (s.qso.tx.get(s.next).pause * rate)); else qrmNew(s); return; }
         if (s.own == crowdRng && crowdSt.contains(s)) { crowdEnd(s); return; }
         s.key = null;
         Qso.Tx done = s.qso.tx.get(s.next);
@@ -464,6 +489,20 @@ final class Band {
             int on0 = n.onFrames;
             renderStation(n, lr, frames, dialKhz, toneHz, loHz, hiHz, sign, slow, dt, chirpKeep);
             if (in) { contactHere = true; if (n.onFrames > on0) keyedHere = true; }
+        }
+        if (elmSt != null) {
+            Station n = elmSt;
+            if (n.key == null) elmQuiet += dt; else elmQuiet = 0;
+            if (n.live == null && n.key == null && n.next >= n.qso.tx.size()) { elmGap -= dt; if (elmGap <= 0 && elmerAwake()) elmCycle(); }
+            if (n.live instanceof Elmer.Sked && ((Elmer.Sked) n.live).sked() == Elmer.CROWD) qrmTick();
+            else if (!qrmSt.isEmpty()) qrmSt.clear();
+            Op eo = n.op[n.who];
+            boolean in = Rx.gain(loHz, hiHz, toneHz + sign * (n.khz + eo.offsetKhz - dialKhz) * 1000) > 0.25;
+            elmTuned = in;
+            int on0 = n.onFrames;
+            renderStation(n, lr, frames, dialKhz, toneHz, loHz, hiHz, sign, slow, dt, chirpKeep);
+            if (in) { contactHere = true; if (n.onFrames > on0) keyedHere = true; }
+            for (Station q : qrmSt) renderStation(q, lr, frames, dialKhz, toneHz, loHz, hiHz, sign, slow, dt, chirpKeep);
         }
         lastDial = dialKhz;
         if (radar != null) { radar.render(lr, frames, dialKhz); sonde.render(lr, frames, dialKhz, toneHz, sign); }
@@ -627,6 +666,7 @@ final class Band {
         Op o = null;
         double hz = 0, step = 0, ramp = 0, left = 0.55 + 0.1 * Math.sin(s.khz * 7), right = 1.1 - left;
         boolean audible = false, echo = false, bin = false;
+        double echoPart = 0;
         double sway = 0, pan0 = s.binPan, pan1 = s.binPan;
         for (int i = 0; i < frames; i++) {
             if (s.key == null) {
@@ -687,20 +727,34 @@ final class Band {
                 s.ring[s.ringAt] = v;
                 if (++s.ringAt >= s.ring.length) s.ringAt = 0;
                 v += e;
+                echoPart = e;
                 if (!bin) { lr[2 * i] += v * left; lr[2 * i + 1] += v * right; }
             }
             if (bin) {
                 // The ear on the station's side hears it now; the other a little later and quieter.
                 double p = pan0 + (pan1 - pan0) * i / frames, ap = Math.abs(p);
-                s.bin[s.binAt] = v;
+                double direct = v - echoPart;
+                s.bin[s.binAt] = direct;
                 int n = s.bin.length;
                 double at = s.binAt - ap * BIN_ITD_S * rate;
                 while (at < 0) at += n;
                 int i0 = (int) at; double f = at - i0, late = s.bin[i0 % n] * (1 - f) + s.bin[(i0 + 1) % n] * f;
+                double far = 0.55 * (1 - BIN_FAR * ap), nearE = 0, lateE = 0;
+                if (echo) {
+                    // The echo comes from a little wider than the station: the far ear later and nearly as loud, so it sounds far, not doubled.
+                    if (s.binE == null) s.binE = new double[s.bin.length + (int) (BIN_DIFFUSE_S * rate) + 2];
+                    int ne = s.binE.length;
+                    s.binE[s.binEAt] = echoPart;
+                    double ae = s.binEAt - (ap * BIN_ITD_S + BIN_DIFFUSE_S) * rate;
+                    while (ae < 0) ae += ne;
+                    int e0 = (int) ae; double fe = ae - e0;
+                    lateE = 0.55 * (1 - 0.5 * BIN_FAR * ap) * (s.binE[e0 % ne] * (1 - fe) + s.binE[(e0 + 1) % ne] * fe);
+                    nearE = 0.55 * echoPart;
+                    if (++s.binEAt >= ne) s.binEAt = 0;
+                }
                 if (++s.binAt >= n) s.binAt = 0;
-                double far = 0.55 * (1 - BIN_FAR * ap);
-                if (p >= 0) { lr[2 * i] += late * far; lr[2 * i + 1] += v * 0.55; }
-                else { lr[2 * i] += v * 0.55; lr[2 * i + 1] += late * far; }
+                if (p >= 0) { lr[2 * i] += late * far + lateE; lr[2 * i + 1] += direct * 0.55 + nearE; }
+                else { lr[2 * i] += direct * 0.55 + nearE; lr[2 * i + 1] += late * far + lateE; }
             }
             if (++s.pos >= Math.abs(r)) {
                 s.pos = 0; s.run++;
@@ -953,6 +1007,8 @@ final class Band {
         if (st != null) l.add(st);
         if (wx != null) l.add(wx);
         if (netSt != null) l.add(netSt);
+        if (elmSt != null) l.add(elmSt);
+        l.addAll(qrmSt);
         for (Station c : crowdSt) if (c != null) l.add(c);
         return l;
     }
@@ -988,6 +1044,7 @@ final class Band {
         if (st != null) f.add(STORY);
         if (wx != null) f.add(WX);
         if (netSt != null) f.add(Net.KHZ);
+        if (elmSt != null) f.add(Elmer.KHZ);
         if (crowd instanceof Dx) f.add(crowd.baseKhz());
         for (Station s : slots) if (s.qso != null && heard(s)) f.add(s.khz);
         double best = Double.NaN, wrap = Double.NaN;
@@ -1015,6 +1072,7 @@ final class Band {
         // So is the weather station, also in the silence between its bulletins.
         if (wx != null && wxTuned) return Double.NaN;
         if (netSt != null && netTuned) return Double.NaN;
+        if (elmSt != null && (elmTuned || elmSt.live != null)) return Double.NaN;
         if (crowd != null && (crowdTuned || holder != null && holder.live != null)) return Double.NaN;
         if (!(quietFrames >= quietS * rate && !busyHere) && quietFrames < deadS * rate) return Double.NaN;
         Station best = null; double bestScore = 0;
@@ -1080,7 +1138,7 @@ final class Band {
 
     /** Whether a regular's home frequency is clear for them. */
     private boolean homeFree(double f, Station self) {
-        if (Math.abs(f - NEWS) <= 0.4 || st != null && Math.abs(f - STORY) <= 0.4 || wx != null && Math.abs(f - WX) <= 0.4 || netSt != null && Math.abs(f - Net.KHZ) <= 0.5) return false;
+        if (Math.abs(f - NEWS) <= 0.4 || st != null && Math.abs(f - STORY) <= 0.4 || wx != null && Math.abs(f - WX) <= 0.4 || netSt != null && Math.abs(f - Net.KHZ) <= 0.5 || nearElmer(f)) return false;
         for (Station s : slots) if (s != self && s.qso != null && Math.abs(s.khz - f) < MIN_GAP_KHZ) return false;
         return true;
     }
@@ -1166,6 +1224,30 @@ final class Band {
     /** For the page: what to ask for the last contact heard, or null once it has been checked. Never the answers. */
     synchronized String copyJson() { return copy == null || copy.done ? "null" : copy.askJson(); }
 
+    /**
+     * The band plan for the waterfall: the stations that keep to one frequency, as {"k": kHz, "c": label, "t": what,
+     * "on": whether on the air now, "me": the Elmer}, and the slow corner as {"lo","hi"} (or null).
+     */
+    synchronized String planJson() {
+        StringBuilder b = new StringBuilder("{\"st\":[");
+        int n = 0;
+        n = planItem(b, n, NEWS, "NEWS", "your news bulletin", true, false);
+        if (wx != null) n = planItem(b, n, WX, WxStation.CALL, "the weather station", true, false);
+        if (st != null) n = planItem(b, n, STORY, "STORY", "the story station", true, false);
+        if (regs != null) n = planItem(b, n, Regulars.OLD_TIMER_KHZ, regs.ops[Regulars.OLD_TIMER].call, "the old-timer, most evenings", false, false);
+        if (regs != null) n = planItem(b, n, Net.KHZ, regs.ops[Regulars.NET_CONTROL].call, netSt != null ? "the QRS net, on now" : "the QRS net, Wednesdays", netSt != null, false);
+        if (elmer != null) n = planItem(b, n, Elmer.KHZ, elmer.call, "your Elmer", elmSt != null && (elmSt.key != null || elmSt.live != null), true);
+        if (crowd instanceof Dx) n = planItem(b, n, crowd.baseKhz(), ((Dx) crowd).dxCall, "a rare station, split", true, false);
+        b.append("],\"slow\":").append(slowCorner ? "{\"lo\":" + num(SLOW_LO) + ",\"hi\":" + num(SLOW_HI) + "}" : "null").append('}');
+        return b.toString();
+    }
+
+    private static int planItem(StringBuilder b, int n, double khz, String label, String what, boolean on, boolean me) {
+        if (n > 0) b.append(',');
+        b.append("{\"k\":").append(num(khz)).append(",\"c\":").append(quote(label)).append(",\"t\":").append(quote(what)).append(",\"on\":").append(on).append(",\"me\":").append(me).append('}');
+        return n + 1;
+    }
+
     /** For the page: the net and straight key night. */
     synchronized String eventsJson() {
         String dx = crowd instanceof Dx ? "{\"call\":" + quote(((Dx) crowd).dxCall) + ",\"khz\":" + num(crowd.baseKhz()) + ",\"lo\":" + num(crowd.baseKhz() + Dx.UP_LO) + ",\"hi\":" + num(crowd.baseKhz() + Dx.UP_HI) + "}" : "null";
@@ -1191,6 +1273,215 @@ final class Band {
     /** For the tests: the calls on the band now, one entry per busy slot (the first operator's call). */
     synchronized List<String> slotCalls() { List<String> c = new ArrayList<>(); for (Station s : slots) if (s.qso != null) c.add(s.qso.call[0]); return c; }
 
+    // ---- the Elmer on 7028 and the slow corner around him ----
+
+    /** In a relay the two stations are this far below and above (in kHz): with binaural on, one in each ear. */
+    static final double RELAY_KHZ = 0.25;
+
+    /**
+     * Puts the Elmer on 7028, or takes him off with null. He sends with charWpm characters and effWpm spacing. The same
+     * Elmer again only changes his speed. His own random source keeps the band's draws as they are.
+     */
+    synchronized void setElmer(Elmer e, double charWpm, double effWpm) {
+        if (e == null) { elmer = null; elmSt = null; qrmSt.clear(); return; }
+        if (elmer != null && elmSt != null && elmer.call.equals(e.call)) { elmSt.fixedWpm = charWpm; elmSt.fixedEff = Math.min(charWpm, effWpm); return; }
+        elmer = e;
+        elmRng = new Dsp.Rng(e.call.hashCode() * 0x9E3779B97F4A7C15L + 0x7028);
+        Station x = new Station();
+        x.khz = Elmer.KHZ; x.own = elmRng; x.fixedWpm = charWpm; x.fixedEff = Math.min(charWpm, effWpm);
+        elmSt = x;
+        List<Qso.Op> ops = new ArrayList<>();
+        ops.add(e.op);
+        elmBuild(ops, false);
+        x.next = x.qso.tx.size(); x.wait = 1 << 30;
+        elmGap = 12 + 20 * elmRng.uniform();
+        for (Station s : slots) if (s.qso != null && s.live == null && nearElmer(s.khz)) { s.qso = null; s.key = null; s.wait = 5 * rate; }
+    }
+
+    /** The slow corner, 7026 to 7031 kHz: stations there send slowly and sometimes call CQ FISTS or CQ QRS. Off by default. */
+    synchronized void setSlowCorner(boolean on) {
+        slowCorner = on;
+        if (on && slowRng == null) slowRng = new Dsp.Rng(0x5EED7028L);
+    }
+
+    private boolean nearElmer(double f) { return elmSt != null && Math.abs(f - Elmer.KHZ) <= 0.45; }
+
+    /** A station put in the slow corner (or one that lands there) sends 10 to 14 WPM with wide spacing. */
+    private void slow(Station s) {
+        boolean in = s.khz >= SLOW_LO && s.khz <= SLOW_HI;
+        if (!in && slowRng.chance(0.12)) {
+            for (int t = 0; t < 8 && !in; t++) {
+                double f = SLOW_LO + (SLOW_HI - SLOW_LO) * slowRng.uniform();
+                boolean ok = !nearElmer(f);
+                for (Station o : slots) if (o != s && o.qso != null && Math.abs(o.khz - f) < MIN_GAP_KHZ) ok = false;
+                if (ok) { s.khz = f; in = true; }
+            }
+        }
+        if (!in) return;
+        int eff = 10 + slowRng.nextInt(5);
+        s.fixedEff = eff; s.fixedWpm = Math.min(20, eff + 3 + slowRng.nextInt(4));
+        List<Qso.Tx> tx = s.qso.tx;
+        for (int i = 0; i < tx.size(); i++) {
+            Qso.Tx t = tx.get(i);
+            if (t.who == 0 && t.text.startsWith("CQ") && t.text.contains(" DE ") && slowRng.chance(0.4))
+                tx.set(i, new Qso.Tx(t.who, t.text.replaceFirst(" DE ", slowRng.chance(0.5) ? " FISTS DE " : " QRS DE "), t.speed, t.pause, t.carrier));
+        }
+    }
+
+    /** One operator, steady (for the Elmer and those with him): its strength that many dB down, a little fading, its own key. */
+    private Op steadyOp(Qso q, int i, double dbDown, double depthDb, double offKhz, Dsp.Rng r) {
+        Op o = new Op();
+        o.offsetKhz = offKhz;
+        o.strength = PEAK * Math.pow(10, -dbDown / 20);
+        o.depthDb = depthDb;
+        o.p1 = 2 * Math.PI * r.uniform(); o.p2 = 2 * Math.PI * r.uniform();
+        o.w1 = 2 * Math.PI / (15 + 30 * r.uniform()); o.w2 = 2 * Math.PI / (4 + 8 * r.uniform());
+        o.wander = o.wanderTarget = r.uniform();
+        o.g0 = o.g1 = gain(o);
+        o.fist = Fist.of(q.key[i], false, r);
+        return o;
+    }
+
+    /** His station with these operators (he is the first); in a relay the two are below and above, the far one weaker. */
+    private void elmBuild(List<Qso.Op> ops, boolean relay) {
+        Station s = elmSt;
+        Qso q = Qso.group(ops);
+        s.qso = q; s.next = 0; s.who = 0; s.key = null; s.partial.setLength(0); s.idle = 0;
+        s.op = new Op[ops.size()];
+        for (int i = 0; i < s.op.length; i++) {
+            double db = i == 0 ? 3 : relay ? 14 : Math.max(6, Math.min(24, 0.8 * q.lossDb[i]));
+            double depth = i == 0 ? 1 : relay ? 5 : Math.max(2, q.qsbDb[i]);
+            double off = relay ? (i == 0 ? -RELAY_KHZ : RELAY_KHZ) : i == 0 ? 0 : elmRng.gauss() * 0.03;
+            s.op[i] = steadyOp(q, i, db, depth, off, elmRng);
+        }
+    }
+
+    /** His local hour now. */
+    private double elmHour() { return ((hourNow() + (placed ? lon / 15 : 0)) % 24 + 24) % 24; }
+    /** He is on from six in the morning to eleven at night. */
+    private boolean elmerAwake() { double h = elmHour(); return h >= 6 && h < 23; }
+
+    /** He calls CQ once or twice; now and then a slow station answers and they have a short QSO. */
+    private void elmCycle() {
+        Qso.Op v = null;
+        Qso.Scene sc = scene();
+        if (elmRng.chance(0.35)) {
+            Qso.Gen g = new Qso.Gen(elmRng, sc, null, new ArrayList<Qso.Tx>());
+            v = g.op(elmRng.chance(0.5) ? Qso.NOVICE : Qso.CASUAL);
+        }
+        List<Qso.Op> ops = new ArrayList<>();
+        ops.add(elmer.op);
+        if (v != null) ops.add(v);
+        elmBuild(ops, false);
+        for (Qso.Tx t : elmer.cycle(elmRng, v, Qso.greeting(elmer.now(sc).hour))) elmSt.qso.tx.add(t);
+        elmSt.wait = Math.max(1, (int) (elmSt.qso.tx.get(0).pause * rate));
+        elmGap = 120 + 120 * elmRng.uniform();
+    }
+
+    private void elmEnd(Station s) {
+        s.key = null;
+        Qso.Tx t = s.qso.tx.get(s.next);
+        if (s.live != null) { s.lines.add(s.qso.call[t.who] + ": " + (s.partial.length() > 0 ? t.text : "(not heard here)")); }
+        s.partial.setLength(0);
+        s.next++;
+        s.idle = 0;
+        if (s.next < s.qso.tx.size()) { s.wait = Math.max(1, (int) (s.qso.tx.get(s.next).pause * rate)); return; }
+        s.wait = 1 << 30;
+        if (s.live != null && s.live.done()) { s.live = null; s.lines.clear(); elmGap = 60 + 60 * elmRng.uniform(); qrmSt.clear(); }
+    }
+
+    /** A clear frequency near from (searched outwards in 0.5 kHz steps), or NaN. */
+    synchronized double quietSpot(double from) {
+        for (int k = 0; k < 24; k++) {
+            double f = from + (k % 2 == 0 ? 1 : -1) * 0.5 * ((k + 1) / 2);
+            if (f > LOW + 0.5 && f < HIGH - 0.5 && clearAt(f)) return f;
+        }
+        return Double.NaN;
+    }
+
+    /** For the tests and the page: the Elmer, or null. */
+    synchronized Elmer elmer() { return elmer; }
+
+    /** Whether the user can answer him from rx: tuned to him, and his CQ is on the air or ended a moment ago. */
+    synchronized boolean elmerCalling(double rxKhz) {
+        if (elmSt == null || elmSt.live != null || liveStation() != null || Math.abs(rxKhz - Elmer.KHZ) > 0.3) return false;
+        Station s = elmSt;
+        int i = s.key != null ? s.next : s.next - 1;
+        if (i < 0 || i >= s.qso.tx.size()) return false;
+        Qso.Tx t = s.qso.tx.get(i);
+        return t.who == 0 && t.text.startsWith("CQ") && (s.key != null || elmQuiet < 45);
+    }
+
+    /**
+     * A sked (or his relay) starts on his station: what he was sending stops, and the live contact's operators go on
+     * the air. The first over comes from the sked, through tickLive, or after the user's call.
+     */
+    synchronized boolean elmerStart(Live l, List<Qso.Op> ops) {
+        if (elmSt == null || liveStation() != null) return false;
+        boolean relay = l instanceof Lesson && ((Lesson) l).kind == Lesson.RELAY;
+        elmBuild(ops, relay);
+        Station s = elmSt;
+        s.log.setLength(0); s.lines.clear();
+        s.live = l;
+        s.wait = 1 << 30;
+        qrmSt.clear();
+        if (l instanceof Elmer.Sked && ((Elmer.Sked) l).sked() == Elmer.CROWD) for (int i = 0; i < QRM_SIDE.length; i++) { Station x = new Station(); x.own = elmRng; qrmSt.add(x); qrmNew(x); }
+        return true;
+    }
+
+    /** A new contact for one of the stations that call around him in the crowd sked. */
+    private void qrmNew(Station x) {
+        Qso q; int k = 0;
+        do { q = Qso.generate(elmRng, scene(), null); } while (q.kind != Qso.RAGCHEW && q.kind != Qso.QUICK && ++k < 12);
+        x.qso = q; x.next = 0; x.who = 0; x.key = null; x.log.setLength(0); x.partial.setLength(0);
+        x.op = new Op[q.call.length];
+        for (int j = 0; j < x.op.length; j++) x.op[j] = steadyOp(q, j, 12, 3, 0, elmRng);
+        x.fixedWpm = 16 + elmRng.nextInt(6); x.fixedEff = x.fixedWpm - elmRng.nextInt(3);
+        x.wait = (int) ((0.5 + 3 * elmRng.uniform()) * rate);
+        if (x.khz == 0) x.khz = Elmer.KHZ + 0.4;
+    }
+
+    /** The crowd comes closer and louder as the sked goes on. */
+    private void qrmTick() {
+        double p = ((Elmer.Sked) elmSt.live).progress();
+        for (int i = 0; i < qrmSt.size(); i++) {
+            Station x = qrmSt.get(i);
+            x.khz = Elmer.KHZ + QRM_SIDE[i] * (QRM_FAR[i] - (QRM_FAR[i] - QRM_NEAR[i]) * p);
+            double db = QRM_DB_FAR[i] - (QRM_DB_FAR[i] - QRM_DB_NEAR[i]) * p;
+            for (Op o : x.op) o.strength = PEAK * Math.pow(10, -db / 20);
+        }
+    }
+
+    /** For the tests: the stations of the crowd around him, as {kHz, dB down} each. */
+    synchronized List<double[]> crowdAround() {
+        List<double[]> l = new ArrayList<>();
+        for (Station x : qrmSt) l.add(new double[]{x.khz, -20 * Math.log10(x.op[0].strength / PEAK)});
+        return l;
+    }
+
+    /** For the tests: the speeds of the busy stations whose frequency is in [lo, hi], as {kHz, char WPM, spacing WPM} (0 for the band's). */
+    synchronized List<double[]> speedsIn(double lo, double hi) {
+        List<double[]> l = new ArrayList<>();
+        for (Station x : slots) if (x.qso != null && x.khz >= lo && x.khz <= hi) l.add(new double[]{x.khz, x.fixedWpm, x.fixedEff});
+        return l;
+    }
+
+    /** For the tests: the offsets in kHz of the live station's operators from its frequency, or null. */
+    synchronized double[] liveOffsets() {
+        Station x = liveStation();
+        if (x == null) return null;
+        double[] d = new double[x.op.length];
+        for (int i = 0; i < d.length; i++) d[i] = x.khz + x.op[i].offsetKhz;
+        return d;
+    }
+
+    /** For the tests: what his station sends now or sent last, or "". */
+    synchronized String elmerText() {
+        if (elmSt == null || elmSt.qso == null) return "";
+        int i = elmSt.key != null ? elmSt.next : elmSt.next - 1;
+        return i >= 0 && i < elmSt.qso.tx.size() ? elmSt.qso.tx.get(i).text : "";
+    }
+
     // ---- a live contact with the user ----
 
     /** The scene the stations are generated in right now, for building a live partner that fits the band. */
@@ -1213,6 +1504,7 @@ final class Band {
         if (st != null && Math.abs(khz - STORY) <= 0.4) return false;
         if (wx != null && Math.abs(khz - WX) <= 0.4) return false;
         if (netSt != null && Math.abs(khz - Net.KHZ) <= 0.5) return false;
+        if (nearElmer(khz)) return false;
         if (inCrowd(khz)) return false;
         for (Station s : slots) if (s.qso != null && Math.abs(s.khz - khz) < MIN_GAP_KHZ) return false;
         return true;
@@ -1230,6 +1522,7 @@ final class Band {
     private Station liveStation() {
         for (Station s : slots) if (s.live != null) return s;
         if (holder != null && holder.live != null) return holder;
+        if (elmSt != null && elmSt.live != null) return elmSt;
         return netSt != null && netSt.live != null ? netSt : null;
     }
 
@@ -1289,7 +1582,7 @@ final class Band {
         for (int i = 0; i < s.op.length; i++) {
             Op o = new Op();
             boolean far = i == 1;
-            o.offsetKhz = far ? 0.07 : l.kind == Lesson.RELAY ? -0.04 : 0;
+            o.offsetKhz = far ? RELAY_KHZ : l.kind == Lesson.RELAY ? -RELAY_KHZ : 0;
             o.strength = PEAK * Math.pow(10, -(far ? 16 : 2) / 20.0);
             o.depthDb = far ? 6 : 1;
             o.p1 = 2 * Math.PI * r.uniform(); o.p2 = 2 * Math.PI * r.uniform();
@@ -1313,6 +1606,11 @@ final class Band {
         s.idle = 0;
         s.lines.add("YOU: " + h.text.trim());
         if (s.live instanceof Crowd) { ((Crowd) s.live).userOver(h, afterS, s.live instanceof Pileup ? crowd.baseKhz() : txKhz); return; }
+        if (s == elmSt && !qrmSt.isEmpty() && s.live instanceof Elmer.Sked) {
+            Set<String> w = new HashSet<>();
+            for (Station q : qrmSt) for (int i = Math.max(0, q.next - 1); i <= q.next && i < q.qso.tx.size(); i++) for (String x : q.qso.tx.get(i).text.split("\\s+")) w.add(x);
+            ((Elmer.Sked) s.live).others(w);
+        }
         double offHz = (txKhz - s.khz) * 1000;
         // Sent away from the partner's frequency, the over is not heard there: the contact does not follow the dial.
         if (s.live instanceof Partner && Math.abs(offHz) > ((Partner) s.live).hearsHz())
@@ -1339,6 +1637,11 @@ final class Band {
         Station s = liveStation();
         if (s == null) return;
         if (s == netSt) { net.leave(); s.live = null; s.lines.clear(); s.partial.setLength(0); if (net.done()) netSt = null; return; }
+        if (s == elmSt) {
+            s.live = null; s.key = null; s.lines.clear(); s.partial.setLength(0);
+            s.next = s.qso.tx.size(); s.wait = 1 << 30; elmGap = 45; qrmSt.clear();
+            return;
+        }
         if (s == holder) {
             if (crowd instanceof Dx) { ((Dx) crowd).leave(); s.live = null; s.lines.clear(); s.partial.setLength(0); }
             else endCrowd();
@@ -1363,9 +1666,17 @@ final class Band {
             Pileup u = (Pileup) p;
             extra = ",\"pile\":" + quote(Pileup.KIND[u.kind]) + ",\"worked\":" + u.worked() + ",\"waiting\":" + u.waiting();
             for (Station c : crowdSt) if (c != null && c.key != null) sending = true;
+        } else if (p instanceof Elmer.Sked) {
+            Elmer.Sked k = (Elmer.Sked) p;
+            extra = ",\"sked\":" + k.sked() + ",\"skedNow\":" + quote(k.now()) + ",\"meaning\":" + quote(k.meaning());
         } else if (p instanceof Lesson) {
             Lesson n = (Lesson) p;
             extra = ",\"lesson\":" + n.kind + ",\"item\":" + n.at() + ",\"items\":" + n.size();
+            if (n.elmer != null) {
+                String last = "";
+                for (int i = s.lines.size() - 1; i >= 0 && last.isEmpty(); i--) { String x = s.lines.get(i); int c = x.indexOf(": "); if (!x.startsWith("YOU:") && c > 0) last = x.substring(c + 2); }
+                extra += ",\"sked\":" + Elmer.RELAY + ",\"skedNow\":\"relay\",\"meaning\":" + quote(Elmer.plain(last));
+            }
         } else if (p instanceof Dx) extra = ",\"split\":true,\"listenLo\":" + num(s.khz + Dx.UP_LO) + ",\"listenHi\":" + num(s.khz + Dx.UP_HI);
         return "{\"on\":true,\"net\":" + (s == netSt) + extra + ",\"call\":" + quote(p.call()) + ",\"stage\":" + p.stage() + ",\"done\":" + p.done() + ",\"sending\":" + sending
             + ",\"khz\":" + num(s.khz) + ",\"hint\":" + quote(p.hint()) + ",\"suggest\":" + quote(p.suggest()) + ",\"lines\":" + l + ",\"partial\":" + quote(s.partial.toString().trim()) + "}";
