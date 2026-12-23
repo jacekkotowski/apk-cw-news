@@ -268,6 +268,9 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
             band.setRegulars(regulars(prefs, region));
             band.setDx(true);   // now and then a rare station works split in the low part of the band
             band.setRelay(prefs.getInt("relay", 0) == 1);
+            // Radar and ionospheric sweeps (Sometimes by default), and echoes on signals from far away.
+            band.setManMade(prefs.getInt("manmade", Radar.SOMETIMES));
+            band.setEchoes(true);
             band.setActivity(2);
             band.setSpeed(wpm, eff);
             // A busy band; the weather is the user's choice, summer static by default (a new key, so that older choices do not apply). No real space weather.

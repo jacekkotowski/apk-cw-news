@@ -39,6 +39,8 @@ final class Band {
         double auroraW, auroraPhase;
         // Faults of the signal.
         double chirpHz, chirpNow, ramp = RAMP_S, driftKhzPerS, drifted, hum, humPhase, humStep;
+        /** Echoes on a long path, in samples and as gains: a short multipath echo, and the round-the-world one. */
+        double echoDelay, echoGain, echoSwing, rtwDelay, rtwGain;
         Fist fist;
     }
 
@@ -48,6 +50,9 @@ final class Band {
         Op[] op = new Op[0];
         int next, who, wait, run, pos, wordIdx, onFrames, allFrames;
         Keying key;
+        /** What this station sent lately, for its echoes; null until one of its operators has an echo. */
+        double[] ring;
+        int ringAt;
         String[] words = new String[0];
         final StringBuilder log = new StringBuilder();
         /** The user's partner when this is a live contact, the words of the over being sent, finished lines, and frames waiting for the user. */
@@ -125,13 +130,31 @@ final class Band {
     private CopyCheck copy;
     private int copyId;
 
+    /** Radar and sounders (off unless set, so the band is unchanged without them), and echoes on long paths. */
+    private Radar radar;
+    private Ionosonde sonde;
+    private boolean echoes;
+    private final long seed;
+    static final double RTW_S = 0.1375, ECHO_MIN_KM = 4000, RTW_MIN_KM = 9000;
+
     Band(int rate, long seed, int month, Headlines headlines) {
-        this.rate = rate; this.rng = new Dsp.Rng(seed); this.month = month; this.headlines = headlines;
+        this.rate = rate; this.rng = new Dsp.Rng(seed); this.month = month; this.headlines = headlines; this.seed = seed;
         regRng = new Dsp.Rng(seed * 0x2545F4914F6CDD1DL + 0x1234567L);
         crowdRng = new Dsp.Rng(seed * 0x9E3779B97F4A7C15L + 0x5DEECE66DL);
         sky = new Sky(seed * 31 + 7);
         setActivity(1);
     }
+
+    /** Over-the-horizon radar and ionospheric sweeps: Radar.OFF, SOMETIMES or OFTEN. Their own random sources. */
+    synchronized void setManMade(int mode) {
+        if (mode > 0 && radar == null) { radar = new Radar(rate, seed * 0x632BE59BD9B4E019L + 0xAD, PEAK); sonde = new Ionosonde(rate, seed * 0x8CB92BA72F3D8DD7L + 0x5D, PEAK); }
+        if (radar != null) { radar.setMode(mode); sonde.setMode(mode); }
+    }
+    Radar radar() { return radar; }
+    Ionosonde sonde() { return sonde; }
+
+    /** Echoes on signals from far away: a faint copy a few ms late, and now and then one that went round the world. */
+    synchronized void setEchoes(boolean on) { echoes = on; }
 
     /** 0 quiet, 1 normal, 2 busy. */
     synchronized void setActivity(int level) {
@@ -236,7 +259,38 @@ final class Band {
         if (q.rough[i]) { o.hum = 0.35 + 0.35 * rng.uniform(); o.humStep = 2 * Math.PI * (rng.chance(0.5) ? 100 : 120) / rate; }
         if (q.drift[i]) o.driftKhzPerS = (rng.chance(0.5) ? 1 : -1) * (0.0003 + 0.0012 * rng.uniform());
         if (rng.chance(0.08)) o.ramp = HARD_RAMP_S; else if (rng.chance(0.2)) o.ramp = 0.008;
+        if (placed) echoFor(o, Prop.distanceKm(lat, lon, q.lat[i], q.lon[i]), q.call[i]);
         return o;
+    }
+
+    /**
+     * Echoes for a path of km: beyond ECHO_MIN_KM a second ray arrives 1 to 5 ms late at a quarter to half the
+     * strength, its delay swaying slowly so the sum turns watery; beyond RTW_MIN_KM, for a third of the calls, the
+     * signal that went the long way round the world arrives 0.14 s late, 12 to 18 dB down. Taken from the call, so the
+     * band's random draws do not move.
+     */
+    private void echoFor(Op o, double km, String call) {
+        double[] e = echo(km, call, rate);
+        o.echoDelay = e[0]; o.echoGain = e[1]; o.echoSwing = e[2]; o.rtwDelay = e[3]; o.rtwGain = e[4];
+    }
+
+    /** The echoes of a path: {delay, gain, sway} of the short one and {delay, gain} of the round-the-world one, in samples. */
+    static double[] echo(double km, String call, int rate) {
+        double[] out = new double[5];
+        Dsp.Rng e = new Dsp.Rng((call == null ? 0 : call.hashCode()) * 0x9E3779B97F4A7C15L + 0x1F);
+        double d = e.uniform(), g = e.uniform(), w = e.uniform(), rtw = e.uniform(), rg = e.uniform();
+        if (km >= ECHO_MIN_KM) { out[0] = (0.001 + 0.004 * d) * rate; out[1] = 0.25 + 0.25 * g; out[2] = 0.0003 * rate * (0.5 + w); }
+        if (km >= RTW_MIN_KM && rtw < 0.33) { out[3] = RTW_S * rate; out[4] = Math.pow(10, -(12 + 6 * rg) / 20); }
+        return out;
+    }
+
+    /** The station's echo of what it sent delay samples ago, read between samples. */
+    private static double echoAt(Station s, double delay) {
+        int n = s.ring.length;
+        double at = s.ringAt - delay;
+        while (at < 0) at += n;
+        int i0 = (int) at; double f = at - i0;
+        return s.ring[i0 % n] * (1 - f) + s.ring[(i0 + 1) % n] * f;
     }
 
     /** The operator's strength right now, with fading. */
@@ -400,6 +454,7 @@ final class Band {
             if (in) { contactHere = true; if (n.onFrames > on0) keyedHere = true; }
         }
         lastDial = dialKhz;
+        if (radar != null) { radar.render(lr, frames, dialKhz); sonde.render(lr, frames, dialKhz, toneHz, sign); }
         if (dxOn && crowd == null) { if (dxWait < 0) dxWait = 120 + 240 * crowdRng.uniform(); dxWait -= dt; if (dxWait <= 0) startDx(); }
         if (crowd != null) {
             for (Crowd.Burst b : crowd.advance(dt)) {
@@ -559,7 +614,8 @@ final class Band {
         }
         Op o = null;
         double hz = 0, step = 0, ramp = 0, left = 0.55 + 0.1 * Math.sin(s.khz * 7), right = 1.1 - left;
-        boolean audible = false;
+        boolean audible = false, echo = false;
+        double sway = 0;
         for (int i = 0; i < frames; i++) {
             if (s.key == null) {
                 if (--s.wait > 0) continue;
@@ -574,6 +630,12 @@ final class Band {
                 boolean inFilter = Math.max(o.g0, o.g1) * Rx.gain(loHz, hiHz, hz) > 0.0008;
                 audible = hz > 30 && hz < 6000 && (inFilter || (o.ramp < 0.002 && Math.abs(hz - toneHz) < CLICK_REACH_HZ));
                 step = 2 * Math.PI * hz / rate; ramp = o.ramp * rate;
+                echo = echoes && audible && (o.echoGain > 0 || o.rtwGain > 0);
+                if (echo) {
+                    int need = (int) Math.max(o.rtwDelay, o.echoDelay + o.echoSwing) + 2;
+                    if (s.ring == null || s.ring.length < need) { s.ring = new double[need]; s.ringAt = 0; }
+                    sway = o.echoDelay + o.echoSwing * Math.sin(o.p2 * 0.7);
+                }
                 if (s == st && relay) {
                     // As loud as the station is in the filter; the clicks a little duller or brighter with its pitch.
                     clickLevel = hz > 30 && hz < 6000 ? Math.min(1, Math.max(o.g0, o.g1) / PEAK) * Math.min(1, Rx.gain(loHz, hiHz, hz)) : 0;
@@ -582,6 +644,7 @@ final class Band {
             }
             s.allFrames++;
             int r = s.key.runs[s.run];
+            double v = 0;
             if (r > 0) {
                 s.onFrames++;
                 if (s == st && relay && clickLevel > 0) { ckLevel[i] = clickLevel; ckBright[i] = clickBright; }
@@ -591,12 +654,22 @@ final class Band {
                     if (s.pos < e) env = 0.5 - 0.5 * Math.cos(Math.PI * (s.pos + 0.5) / e);
                     else if (s.pos >= r - e) env = 0.5 - 0.5 * Math.cos(Math.PI * (r - s.pos - 0.5) / e);
                     if (o.hum > 0) { env *= 1 - o.hum * (0.5 + 0.5 * Math.sin(o.humPhase)); o.humPhase += o.humStep; if (o.humPhase > 2 * Math.PI) o.humPhase -= 2 * Math.PI; }
-                    double v = (o.g0 + (o.g1 - o.g0) * i / frames) * env * Math.sin(o.phase);
-                    lr[2 * i] += v * left; lr[2 * i + 1] += v * right;
+                    v = (o.g0 + (o.g1 - o.g0) * i / frames) * env * Math.sin(o.phase);
+                    if (!echo) { lr[2 * i] += v * left; lr[2 * i + 1] += v * right; }
                     o.phase += step;
                     if (o.chirpNow != 0) { o.phase += 2 * Math.PI * o.chirpNow / rate; o.chirpNow *= chirpKeep; if (Math.abs(o.chirpNow) < 0.05) o.chirpNow = 0; }
                     if (o.phase > 2 * Math.PI) o.phase -= 2 * Math.PI; else if (o.phase < 0) o.phase += 2 * Math.PI;
                 }
+            }
+            if (echo) {
+                // The echoes follow the signal through key-up too, so the last element of an over has its ghost.
+                double e = 0;
+                if (o.echoGain > 0) e += o.echoGain * echoAt(s, sway);
+                if (o.rtwGain > 0) e += o.rtwGain * echoAt(s, o.rtwDelay);
+                s.ring[s.ringAt] = v;
+                if (++s.ringAt >= s.ring.length) s.ringAt = 0;
+                v += e;
+                lr[2 * i] += v * left; lr[2 * i + 1] += v * right;
             }
             if (++s.pos >= Math.abs(r)) {
                 s.pos = 0; s.run++;
@@ -825,6 +898,19 @@ final class Band {
             if (!first) b.append(',');
             first = false;
             b.append('[').append(num(s.khz + o.offsetKhz + o.drifted)).append(',').append(num(level(o))).append(',').append(num(duty)).append(']');
+        }
+        // The radar is a wide band of pulses; a sweep is a point that races up the band.
+        if (radar != null && radar.on()) {
+            double w = radar.widthKhz(), c = radar.centerKhz(), lv = Math.min(1, radar.level());
+            for (double k = c - w / 2; k <= c + w / 2; k += 0.25) {
+                if (k < LOW - 1 || k > HIGH + 1) continue;
+                if (!first) b.append(','); first = false;
+                b.append('[').append(num(k)).append(',').append(num(lv * 0.6)).append(",0.5]");
+            }
+        }
+        if (sonde != null && sonde.on() && sonde.khz() >= LOW - 1 && sonde.khz() <= HIGH + 1) {
+            if (!first) b.append(',');
+            b.append('[').append(num(sonde.khz())).append(',').append(num(Math.min(1, sonde.level()))).append(",1]");
         }
         return b.append(']').toString();
     }

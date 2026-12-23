@@ -3014,6 +3014,140 @@ public class T {
         }
     }
 
+    /** The receiver's output for a band block: no noise, no AGC, the normal filter. */
+    static double[] through(Rx rx, double[] lr) { rx.process(lr, lr.length / 2, 0, 0, 0); double[] m = new double[lr.length / 2]; for (int i = 0; i < m.length; i++) m[i] = lr[2 * i]; return m; }
+
+    static void ionosphere() {
+        // ---- the woodpecker ----
+        Band b = new Band(R, 3, 5, null); b.setActivity(0);
+        check("no radar unless set", b.radar() == null);
+        b.setManMade(Radar.SOMETIMES);
+        Radar rd = b.radar(); rd.startNow();
+        double dial = rd.centerKhz();
+        if (dial < Band.LOW || dial > Band.HIGH) dial = Math.max(Band.LOW, Math.min(Band.HIGH, dial));
+        Rx rx = new Rx(R, 9); rx.tune(Rx.lo(Rx.NORMAL, 600), Rx.hi(Rx.NORMAL, 600), 600, false);
+        double[] lr = new double[960]; List<Double> pk = new java.util.ArrayList<>();
+        long p0 = rd.pulses; double cur = 0; int win = 0;
+        for (int blk = 0; blk < 300; blk++) {
+            java.util.Arrays.fill(lr, 0); b.render(lr, 480, dial, 600, Rx.lo(Rx.NORMAL, 600), Rx.hi(Rx.NORMAL, 600), 1);
+            double[] m = through(rx, lr);
+            for (double v : m) cur = Math.max(cur, Math.abs(v));
+            if (++win == 5) { if (blk > 20) pk.add(cur); cur = 0; win = 0; }
+        }
+        double secs = 3.0, prfSeen = (rd.pulses - p0) / secs;
+        check("radar: pulses at its rate: " + prfSeen, prfSeen >= 9.5 && prfSeen <= 51);
+        // A 50 ms window holds at least one pulse at 20 Hz or more; at 10 Hz every other one: take the loud half.
+        java.util.Collections.sort(pk);
+        double top = pk.get((int) (pk.size() * 0.75));
+        System.out.printf("radar: %.1f pulses/s, loud pulses peak at %.1f dB re a full-strength station (level now %.1f dB)%n", prfSeen, db(top / 0.6), db(rd.level()));
+        near("radar: a pulse through the normal filter peaks near its level (dB)", db(top / 0.6), db(rd.level()), 3);
+        // Tuned well outside its block, nothing.
+        double away = rd.centerKhz() + rd.widthKhz() / 2 + 1;
+        check("radar: silent half a kHz and more outside its block", rd.reach(away) == 0 && rd.reach(rd.centerKhz()) == 1);
+        // The noise blanker takes it out.
+        double[] q = new double[2];
+        for (int nb = 0; nb < 2; nb++) {
+            Band bb = new Band(R, 3, 5, null); bb.setActivity(0); bb.setManMade(Radar.SOMETIMES); bb.radar().startNow();
+            double d2 = Math.max(Band.LOW, Math.min(Band.HIGH, bb.radar().centerKhz()));
+            Rx r2 = new Rx(R, 9); r2.tune(Rx.lo(Rx.NORMAL, 600), Rx.hi(Rx.NORMAL, 600), 600, false); r2.blanker(nb == 1);
+            double sq = 0;
+            for (int blk = 0; blk < 300; blk++) {
+                java.util.Arrays.fill(lr, 0); bb.render(lr, 480, d2, 600, Rx.lo(Rx.NORMAL, 600), Rx.hi(Rx.NORMAL, 600), 1);
+                r2.process(lr, 480, 0.002, 0.002, 0);
+                if (blk > 20) for (int i = 0; i < 960; i += 2) sq += lr[i] * lr[i];
+            }
+            q[nb] = sq;
+        }
+        check(String.format(java.util.Locale.ROOT, "radar: the noise blanker takes most of it out (%.1f dB less)", db(Math.sqrt(q[1] / q[0]))), q[1] < 0.25 * q[0]);
+        // Sometimes and Often: sessions come and go.
+        Radar often = new Radar(8000, 5, 0.6); often.setMode(Radar.OFTEN);
+        double onS = 0; double[] z = new double[160];
+        for (int i = 0; i < 8000 / 80 * 3600 / 1; i += 1) { java.util.Arrays.fill(z, 0); often.render(z, 80, 7020); if (often.on()) onS += 0.01; if (i > 100 * 3600) break; }
+        check("radar often: on part of the hour, not all of it: " + Math.round(onS) + " s", onS > 300 && onS < 3300);
+
+        // ---- the sweeps ----
+        double[][] pitch = new double[2][];
+        for (int side = 0; side < 2; side++) {
+            int sign = side == 0 ? 1 : -1;
+            Band c = new Band(R, 4, 5, null); c.setActivity(0); c.setManMade(Radar.SOMETIMES);
+            c.radar().setMode(Radar.OFF); c.sonde().startNow(100);
+            Rx r3 = new Rx(R, 9); r3.tune(Rx.lo(Rx.WIDE, 600), Rx.hi(Rx.WIDE, 600), 600, sign < 0);
+            List<double[]> heard = new java.util.ArrayList<>();
+            double t = 0;
+            while (c.sonde().on() && t < 2) {
+                java.util.Arrays.fill(lr, 0); c.render(lr, 480, 7020, 600, Rx.lo(Rx.WIDE, 600), Rx.hi(Rx.WIDE, 600), sign);
+                double[] m = through(r3, lr);
+                double e = 0; for (double v : m) e += v * v;
+                heard.add(new double[]{t, centroidHz(m), e});
+                t += 0.01;
+            }
+            // The blocks that carry the zip: within 13 dB of the loudest.
+            double maxE = 0; for (double[] h : heard) maxE = Math.max(maxE, h[2]);
+            List<double[]> loud = new java.util.ArrayList<>();
+            for (double[] h : heard) if (h[2] > 0.05 * maxE) loud.add(h);
+            heard = loud;
+            check("sweep " + (sign > 0 ? "CW" : "CW-R") + ": crosses the band in about 0.6 s at 100 kHz/s: " + t, t > 0.5 && t < 0.7);
+            double span = heard.isEmpty() ? 0 : heard.get(heard.size() - 1)[0] - heard.get(0)[0];
+            check("sweep " + (sign > 0 ? "CW" : "CW-R") + ": heard as a short zip, " + Math.round(span * 1000) + " ms of 10 ms blocks", !heard.isEmpty() && span <= 0.04);
+            pitch[side] = heard.isEmpty() ? new double[]{0, 0} : new double[]{heard.get(0)[1], heard.get(heard.size() - 1)[1]};
+        }
+        check("sweep: the zip rises in CW and falls in CW-R", pitch[0][1] > pitch[0][0] && pitch[1][1] < pitch[1][0]);
+        Ionosonde io = new Ionosonde(8000, 6, 0.6); io.setMode(2);
+        double[] z2 = new double[160]; int n = 0;
+        for (int i = 0; i < 100 * 1800; i++) { java.util.Arrays.fill(z2, 0); io.render(z2, 80, 7020, 600, 1); }
+        check("sweeps often: about one every 40 s: " + io.sweeps + " in 30 minutes", io.sweeps >= 25 && io.sweeps <= 75);
+
+        // ---- the colour of the static ----
+        // Through the wide filter (200 to 1800 Hz) static used to be white; now its weight sits low, like brown noise.
+        Rx ws = new Rx(R, 12); ws.whiteOff = true; ws.weather(80, 3, 2.5); ws.tune(Rx.lo(Rx.WIDE, 600), Rx.hi(Rx.WIDE, 600), 600, false);
+        double cs = 0, cw = 0; double[] sb = new double[4800 * 2];
+        for (int k = 0; k < 40; k++) {
+            java.util.Arrays.fill(sb, 0); ws.process(sb, 4800, 0.05, 0.05, 0);
+            double[] m = new double[4800]; double e = 0; for (int i = 0; i < 4800; i++) { m[i] = sb[2 * i]; e += m[i] * m[i]; }
+            if (k > 2) { cs += centroidHz(m) * e; cw += e; }
+        }
+        double cen = cs / cw;
+        System.out.printf("static through the wide filter: spectral centre %.0f Hz (white static would sit near 1000 Hz)%n", cen);
+        check("static is darker: its centre through the wide filter is below 850 Hz: " + Math.round(cen), cen < 850);
+
+        // ---- echoes ----
+        double[] near = Band.echo(2000, "DL1ABC", R), mid = Band.echo(6000, "W1AW", R);
+        check("echo: none on a short path", near[1] == 0 && near[4] == 0);
+        check("echo: a long path has a short echo 1 to 5 ms late at a quarter to half strength", mid[0] >= 0.001 * R && mid[0] <= 0.005 * R && mid[1] >= 0.25 && mid[1] <= 0.5 && mid[4] == 0);
+        int rtw = 0, calls = 300; boolean rtwOk = true;
+        for (int i = 0; i < calls; i++) { double[] e = Band.echo(15000, "VK" + i + "AB", R); if (e[4] > 0) { rtw++; rtwOk &= e[3] == Band.RTW_S * R && db(e[4]) <= -12 && db(e[4]) >= -18; } }
+        check("echo: about a third of very long paths have a round-the-world echo, 0.14 s late, 12 to 18 dB down: " + rtw + "/" + calls, rtw > 70 && rtw < 130 && rtwOk);
+        // On the band: the same station with echoes off and on differs only by its echo.
+        boolean found = false;
+        for (long seed = 1; seed <= 60 && !found; seed++) {
+            Band x = new Band(R, seed, 5, null); x.setPlace(50, 20); x.setActivity(0);
+            Partner p = Partner.answering(new Dsp.Rng(seed), x.scene(), me(0), 0, Partner.STANDARD);
+            double km = Prop.distanceKm(50, 20, p.op().lat, p.op().lon);
+            if (km < Band.ECHO_MIN_KM) continue;
+            found = true;
+            double[] off = bandOut(seed, false), on = bandOut(seed, true);
+            double so = 0, sd = 0; for (int i = 0; i < off.length; i++) { so += off[i] * off[i]; sd += (on[i] - off[i]) * (on[i] - off[i]); }
+            double ratio = Math.sqrt(sd / so);
+            check(String.format(java.util.Locale.ROOT, "echo on the band: a station %.0f km away gets an echo, %.2f of its own level", km, ratio), so > 0 && ratio > 0.1 && ratio < 0.8);
+        }
+        check("echo on the band: found a distant partner to test with", found);
+    }
+
+    static double[] bandOut(long seed, boolean echoes) {
+        Band x = new Band(R, seed, 5, null); x.setPlace(50, 20); x.setActivity(0); x.setEchoes(echoes);
+        Partner p = Partner.answering(new Dsp.Rng(seed), x.scene(), me(0), 0, Partner.STANDARD);
+        x.answerMe(7015.0, p);
+        double[] out = new double[R * 8], lr = new double[960];
+        for (int n = 0; n < out.length; n += 480) { java.util.Arrays.fill(lr, 0); x.render(lr, 480, 7015.0, 600, Rx.lo(Rx.NORMAL, 600), Rx.hi(Rx.NORMAL, 600), 1); for (int i = 0; i < 480; i++) out[n + i] = lr[2 * i]; }
+        return out;
+    }
+
+    static double centroidHz(double[] x) {
+        double num = 0, den = 0;
+        for (int k = 1; k < 120; k++) { double f = k * 25.0; double re = 0, im = 0; for (int i = 0; i < x.length; i++) { re += x[i] * Math.cos(2 * Math.PI * f * i / R); im += x[i] * Math.sin(2 * Math.PI * f * i / R); } double p2 = re * re + im * im; num += f * p2; den += p2; }
+        return den == 0 ? 0 : num / den;
+    }
+
     static void offFrequency() {
         // A contact does not follow the dial: an over sent away from the partner's frequency is not heard there.
         for (int manners : new int[]{Profile.PATIENT, Profile.NORMAL, Profile.REALISTIC}) {
@@ -3149,11 +3283,12 @@ public class T {
     }
 
     public static void main(String[] a) throws Exception {
+        if (a.length == 1 && a[0].equals("iono")) { ionosphere(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("fix")) { paddleSpacing(); glass(); offFrequency(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("f7")) { sounder(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("f6")) { copyPractice(); hand(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("f5")) { pileup(); dx(); crowdOnBand(); System.out.println(ok + " passed, " + bad + " failed"); return; }
-        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); wx(); regulars(); net(); logbook(); pileup(); dx(); crowdOnBand(); copyPractice(); hand(); sounder(); paddleSpacing(); glass(); offFrequency(); if (a.length == 0) { audio(); receiver(); noise(); }
+        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); wx(); regulars(); net(); logbook(); pileup(); dx(); crowdOnBand(); copyPractice(); hand(); sounder(); paddleSpacing(); glass(); offFrequency(); ionosphere(); if (a.length == 0) { audio(); receiver(); noise(); }
         if (a.length == 1 && a[0].equals("targets")) learnerTargets();
         if (a.length > 1) { FeedParser.Feed f = FeedParser.parse(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(a[1])), "https://x.example/"); System.out.println("real feed: " + f.title + ", " + f.items.size() + " items, first: " + TextNorm.story(f.title, f.items.get(0).title, f.items.get(0).summary, 1, true)); }
         System.out.println(ok + " passed, " + bad + " failed");

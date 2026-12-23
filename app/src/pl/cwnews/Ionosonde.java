@@ -1,0 +1,73 @@
+package pl.cwnews;
+
+/**
+ * Ionospheric sounders: a transmitter somewhere sweeps a carrier up through the short-wave bands to measure the
+ * ionosphere, and on the way it crosses this band in under a second. In the receiver it is a quick "zip": a tone that
+ * glides through the filter in a few to a few tens of milliseconds. Most chirp sounders sweep at 100 kHz a second;
+ * some slower or faster. Its own random source; no Android imports.
+ */
+final class Ionosonde {
+    /** Mean seconds between sweeps for Off, Sometimes and Often. */
+    private static final double[] EVERY_S = {0, 150, 40};
+    private static final double[] RATE_KHZ_S = {100, 100, 100, 50, 25, 200};
+    /** Strength in dB against a full-strength station: median and spread. */
+    private static final double LEVEL_DB = -10, LEVEL_SIGMA_DB = 5;
+    /** Where a sweep starts and ends, around the band. */
+    private static final double FROM_KHZ = Band.LOW - 8, TO_KHZ = Band.HIGH + 8;
+
+    private final Dsp.Rng r;
+    private final int rate;
+    private final double peak;
+    private int mode;
+    private double wait, khz = Double.NaN, khzPerS, amp, phase;
+    long sweeps;
+
+    /** @param peak a full-strength station's amplitude in the band's mix */
+    Ionosonde(int rate, long seed, double peak) { this.rate = rate; this.peak = peak; r = new Dsp.Rng(seed); }
+
+    void setMode(int m) {
+        int n = Math.max(0, Math.min(2, m));
+        if (n == mode) return;
+        mode = n;
+        wait = n == 0 ? 0 : EVERY_S[n] * r.uniform();
+    }
+
+    /** Whether a sweep is crossing the band now, and where it is. */
+    boolean on() { return !Double.isNaN(khz); }
+    double khz() { return khz; }
+    double level() { return on() ? amp / peak : 0; }
+
+    /** Starts a sweep now, at this many kHz a second, for the tests. */
+    void startNow(double kHzPerS) { start(); khzPerS = kHzPerS; }
+
+    private void start() {
+        khz = FROM_KHZ;
+        khzPerS = RATE_KHZ_S[r.nextInt(RATE_KHZ_S.length)];
+        amp = peak * Math.pow(10, Math.min(0, LEVEL_DB + LEVEL_SIGMA_DB * r.gauss()) / 20);
+        sweeps++;
+    }
+
+    /** Adds the sweep as heard at dialKhz (pitch toneHz, sideband sign) to lr (interleaved stereo). */
+    void render(double[] lr, int frames, double dialKhz, double toneHz, int sign) {
+        double dt = frames / (double) rate;
+        if (!on()) {
+            if (mode == 0) return;
+            wait -= dt;
+            if (wait > 0) return;
+            start();
+        }
+        double step = khzPerS / rate;
+        for (int i = 0; i < frames; i++) {
+            double hz = toneHz + sign * (khz - dialKhz) * 1000;
+            // Only the sideband the receiver listens on is heard; a soft edge at the bottom avoids a click.
+            if (hz > 30 && hz < 6000) {
+                phase += 2 * Math.PI * hz / rate;
+                if (phase > 2 * Math.PI) phase -= 2 * Math.PI;
+                double v = amp * Math.min(1, (hz - 30) / 100) * Math.sin(phase);
+                lr[2 * i] += v; lr[2 * i + 1] += v;
+            }
+            khz += step;
+        }
+        if (khz > TO_KHZ) { khz = Double.NaN; wait = -EVERY_S[Math.max(1, mode)] * Math.log(1 - r.uniform()); if (mode == 0) wait = 0; }
+    }
+}

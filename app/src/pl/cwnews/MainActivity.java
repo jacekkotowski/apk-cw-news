@@ -541,7 +541,7 @@ public class MainActivity extends Activity {
                 o.put("myrig", prefs.getString("myrig", d.rig)); o.put("myant", prefs.getString("myant", d.ant));
                 o.put("power", prefs.getInt("power", d.power)); o.put("sendwpm", prefs.getInt("sendwpm", d.sendWpm)); o.put("manners", prefs.getInt("manners", d.manners)); o.put("sendwith", prefs.getInt("sendwith", d.sendWith));
                 o.put("kmode", prefs.getInt("kmode", Paddle.IAMBIC_B)); o.put("kswap", prefs.getInt("kswap", 0)); o.put("kvib", prefs.getInt("kvib", 1));
-                o.put("relay", prefs.getInt("relay", 0));
+                o.put("relay", prefs.getInt("relay", 0)); o.put("manmade", prefs.getInt("manmade", Radar.SOMETIMES));
                 o.put("story", prefs.getString("story", ""));
                 o.put("wxreal", prefs.getInt("wxreal", 0)); o.put("wxplace", WxFetch.hasPlace(prefs) ? prefs.getString("wxshown", prefs.getString("wxplace", "")) : ""); o.put("wxstatus", WxFetch.status(prefs));
                 o.put("hint", prefs.getInt("hint", 1)); o.put("showtext", prefs.getInt("showtext", 0)); o.put("ckind", prefs.getInt("ckind", Partner.STANDARD));

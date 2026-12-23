@@ -69,6 +69,15 @@ final class Rx {
     private final double[] nbPrev = new double[2], nbOut = new double[2];
     private int nbWarm = 2;
     private static final double NB_THRESHOLD = 5, NB_TAU_S = 0.05;
+    /**
+     * The static's colour: real atmospherics carry less energy the higher the frequency, so the crackle goes through
+     * a gentle low-pass (one pole at TILT_HZ, about -6 dB an octave above it, like brown noise against white) and a
+     * second one at SOFT_HZ that rounds each click. It is scaled to keep its level at 600 Hz, so it is as loud at the
+     * pitch, only darker and rounder around it, most of all with the wide filter.
+     */
+    static final double TILT_HZ = 250, SOFT_HZ = 1500, TILT_REF_HZ = 600;
+    private final double tiltA, softA, tiltNorm;
+    private final double[] tilt1 = new double[2], tilt2 = new double[2];
     private int at, driftTick, settle;
     private double lo = -1, hi = -1, wantLo, wantHi, dip = 1, peak, env, drift = 1, driftTarget = 1;
     private boolean retune;
@@ -94,6 +103,15 @@ final class Rx {
         attack = 1 - Math.exp(-1 / (ATTACK_S * rate));
         dipStep = 1 / (DIP_S * rate);
         driftSmooth = 1 - Math.exp(-1 / (3.0 * rate));
+        tiltA = 1 - Math.exp(-2 * Math.PI * TILT_HZ / rate);
+        softA = 1 - Math.exp(-2 * Math.PI * SOFT_HZ / rate);
+        tiltNorm = 1 / (onePole(tiltA, TILT_REF_HZ) * onePole(softA, TILT_REF_HZ));
+    }
+
+    /** The gain of the one-pole low-pass y += a (x - y) at hz. */
+    private double onePole(double a, double hz) {
+        double w = 2 * Math.PI * hz / rate, k = 1 - a;
+        return a / Math.sqrt(1 - 2 * k * Math.cos(w) + k * k);
     }
 
     /** Sets the static: crackle clusters per second, mean seconds between lightning flashes, and the flash gain (1 normal, 2.5 for a storm nearby). */
@@ -186,14 +204,22 @@ final class Rx {
             if (sigma > 0) {
                 if (driftTick++ >= DRIFT_EVERY_S * rate) { driftTick = 0; driftTarget = Math.pow(10, DRIFT_DB * (2 * rng.uniform() - 1) / 20); }
                 drift += driftSmooth * (driftTarget - drift);
-                storm.step();
-                if (whiteOff) { l += sigma * storm.l; r += sigma * storm.r; }
-                else { l += sigma * (rng.gauss() * drift + storm.l); r += sigma * (rng.gauss() * drift + storm.r); }
+                storm.step();   // first, as before, so the random draws keep their order
+                if (!whiteOff) { l += sigma * rng.gauss() * drift; r += sigma * rng.gauss() * drift; }
             }
-            // The noise blanker works on the raw signal, where a static tick is one stray sample. The one-sample
-            // delay is there whether it is on or off, so switching it cannot move the audio.
+            // The noise blanker works on the raw signal. The one-sample delay is there whether it is on or off, so
+            // switching it cannot move the audio.
             if (nbWarm > 0) { nbWarm--; double t = nbOut[0], u = nbOut[1]; nbOut[0] = nbPrev[0] = l; nbOut[1] = nbPrev[1] = r; l = t; r = u; }
             else { l = blank(0, l); r = blank(1, r); }
+            if (sigma > 0) {
+                // The static: each impulse is one stray sample, which is what a blanker catches (as it does in the
+                // wide part of a real receiver, before anything has smeared it); what is left is coloured.
+                double sl = sigma * storm.l, sr = sigma * storm.r;
+                if (nb && nbE > 0) { double cut = NB_THRESHOLD * nbE; if (Math.abs(sl) > cut) sl = 0; if (Math.abs(sr) > cut) sr = 0; }
+                tilt1[0] += tiltA * (sl - tilt1[0]); tilt2[0] += softA * (tilt1[0] - tilt2[0]);
+                tilt1[1] += tiltA * (sr - tilt1[1]); tilt2[1] += softA * (tilt1[1] - tilt2[1]);
+                l += tiltNorm * tilt2[0]; r += tiltNorm * tilt2[1];
+            }
             for (int k = 0; k < ORDER; k++) { l = bp[0][k].step(l); r = bp[1][k].step(r); }
             if (apf) { l += apfBq[0].step(l); r += apfBq[1].step(r); }
             // The gain is worked out from the signal a few milliseconds before it is heard, so it never overshoots.
