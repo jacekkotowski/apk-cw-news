@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 FAKE = """
 window.calls=[];window.mst={running:true,perm:true,calibrated:false,fist:false,key:true,heard:'CQ DE',sent:'',have0:false,have1:false,have2:false,warming:false,warm:'',pitch:812};window.fake={status:'stopped',title:'',source:'',word:0,words:0,error:'',id:'-1',refreshing:false,news:{state:'no_feeds',failed:0}};
 window.slist=[{id:'asset:a.txt',title:'Hail Mary Net',added:false,total:600,episodes:[{t:'WAKING UP',first:0},{t:'THE BLIP',first:100},{t:'ROCKY',first:300}]},{id:'file:mine.txt',title:'My Book',added:true,total:50,episodes:[{t:'',first:0}]}];window.sline=250;window.sCalls=[];window.fs=[];window.st={relay:0,manmade:1,wpm:20,eff:12,pitch:600,volume:80,mode:0,abbr:1,band:1,activity:1,bed:1,bedDb:-24,width:1,agc:1,span:40,region:0,auto:1,announce:1,age:0,refresh:30,filter:0,follow:0,sleep:0,mycall:'SP0CWN',myname:'JACEK',myqth:'KRAKOW',myrig:'FT891',myant:'DIPOLE',power:10,sendwpm:15,manners:0,sendwith:0,hint:1,showtext:0,ckind:1,side:0,shift:0,apf:0,nb:0,weather:0,realwx:0,kmode:0,kswap:0,kvib:1,wxreal:0,wxplace:'',wxstatus:'Made-up weather, new each hour.'};window.pst={running:true,heard:'',sent:'',key:false,ms:8};
-window.Android={state:()=>JSON.stringify(fake),settings:()=>JSON.stringify(st),feeds:()=>JSON.stringify(fs),
+window.Android={stopSeen:()=>calls.push(['stopSeen']),batteryAsk:()=>calls.push(['battery']),state:()=>JSON.stringify(fake),settings:()=>JSON.stringify(st),feeds:()=>JSON.stringify(fs),
 recent:()=>JSON.stringify([{id:'5',title:'<b>Not markup</b>',source:'HN',heard:false}]),
 set:(k,v)=>{calls.push(['set',k,v]);st[k]=v;if(k==='wpm'&&st.eff>v)st.eff=v;},command:c=>calls.push([c]),playStory:i=>calls.push(['story',i]),
 addFeed:(u,n)=>{if(!u.startsWith('https://'))return 'The address must start with https://';fs.push({id:'1',url:u,name:'',custom:false,enabled:true,lastOk:0,error:'HTTP 500',count:0});return '';},
@@ -78,8 +78,17 @@ with sync_playwright() as p:
     g.wait_for_timeout(700); assert g.is_visible('#clive') and 'DL1ABC' in g.inner_text('#ccall')
     assert 'DL1ABC: CQ CQ' in g.inner_text('#ctrans') and 'R GM' not in g.inner_text('#ctrans')
     assert g.is_visible('#cnet')  # the partner is 120 Hz off, so Net is offered
-    assert g.evaluate("document.getElementById('cbuild').open"), 'Build my own over is open when typing'
     assert not g.is_visible('#pad') and not any(c[0] == 'padOn' and c[1] for c in calls()), 'no paddle when typing'
+    assert g.locator('#ctabs button.on').inner_text() == 'Buttons' and g.is_visible('#cbuild') and g.is_visible('#clive .chips.tell'), 'the Buttons tab by default when typing'
+    g.click('#ctabs button[data-m=t]'); g.wait_for_timeout(100)
+    assert g.locator('#ctabs button.on').inner_text() == 'Typing' and not g.is_visible('#clive .chips.tell') and g.is_visible('#ctext'), 'Typing: the text line without the pieces'
+    assert g.evaluate("document.activeElement.id") == 'ctext', 'Typing opens the keyboard'
+    g.click('#ctabs button[data-m=p]'); g.wait_for_timeout(700)
+    assert calls()[-1] == ['set','sendwith',2] or ['set','sendwith',2] in calls()[-4:], calls()[-4:]
+    assert g.is_visible('#pad') and not g.is_visible('#cbuild') and g.locator('#ctabs button.on').inner_text() == 'Paddle'
+    g.click('#ctabs button[data-m=k]'); g.wait_for_timeout(700); assert ['set','sendwith',1] in calls()[-4:] and g.is_visible('#keybox') and not g.is_visible('#pad')
+    g.click('#ctabs button[data-m=t]'); g.wait_for_timeout(700); assert ['set','sendwith',0] in calls()[-4:] and g.locator('#ctabs button.on').inner_text() == 'Typing'
+    g.click('#ctabs button[data-m=b]'); g.wait_for_timeout(700); assert g.is_visible('#clive .chips.tell') and not g.is_visible('#keybox')
     assert 'UR RST 579 579' in g.inner_text('#csugt'); g.click('#cuse'); assert 'UR RST 579 579' in g.input_value('#ctext')
     g.click('#clive [data-f=call]'); assert g.input_value('#ctext') == 'DL1ABC DE SP0CWN SP0CWN K'
     for f in ['rst','name','qth']: g.click('#clive [data-f=%s]' % f)
@@ -102,7 +111,7 @@ with sync_playwright() as p:
     g.click('#cans') if g.is_visible('#cans') else None
     g.evaluate("S.sendwith=2;window.live={on:true,call:'DL1ABC',stage:1,done:false,sending:false,khz:7015,tx:7015,hint:'',suggest:'DL1ABC DE SP0CWN K',lines:['DL1ABC: CQ CQ DE DL1ABC K'],partial:'',canAnswer:false,canCall:false}"); g.wait_for_timeout(700)
     assert g.is_visible('#pad') and ['padOn', True] in calls(), calls()[-5:]
-    assert not g.evaluate("document.getElementById('cbuild').open"), 'the builder is folded with the paddle'
+    assert not g.is_visible('#cbuild') and g.locator('#ctabs button.on').inner_text() == 'Paddle', 'no typing tools with the paddle'
     assert not g.is_visible('#cnet'), 'on frequency: no Net'
     box = g.locator('#pdl').bounding_box(); boxr = g.locator('#pdr').bounding_box()
     assert box['height'] >= 100 and boxr['x'] > box['x'] + box['width'] - 1, (box, boxr)
@@ -132,7 +141,35 @@ with sync_playwright() as p:
     g.click('#kwarm'); g.evaluate("mst.warming=true;mst.warm='CQ CQ DE SP0CWN SP0CWN K'"); g.wait_for_timeout(700); assert '100%' in g.inner_text('#kres')
     g.click('#kgo'); g.fill('#kmeant','cq de sp0cwn'); g.click('#kwrong'); assert calls()[-1][0] == 'wrong'
     g.evaluate("S.sendwith=0"); g.wait_for_timeout(700)
-    g.click('#scale'); assert calls()[-1] == ['set','span',4]; g.click('#scale')
+    # Stopped by itself: the note says why and when, offers background play when Android may stop it, and goes away with OK.
+    assert not g.is_visible('#stopnote')
+    g.evaluate("fake.stopWhy='Android closed the app to free memory.';fake.stopAt=new Date(2026,11,23,14,32).getTime();fake.stopKill=true;fake.battery=false"); g.wait_for_timeout(700)
+    assert g.is_visible('#stopnote') and 'Stopped at 14:32: Android closed the app to free memory.' in g.inner_text('#stopt') and g.is_visible('#stopbat'), g.inner_text('#stopt')
+    g.click('#stopbat'); assert calls()[-1] == ['battery']
+    g.evaluate("fake.stopWhy='Paused: another app started playing sound.';fake.stopKill=false"); g.wait_for_timeout(700)
+    assert g.inner_text('#stopt') == 'Paused at 14:32: another app started playing sound.' and not g.is_visible('#stopbat'), g.inner_text('#stopt')
+    g.click('#stopok'); assert calls()[-1] == ['stopSeen'] and not g.is_visible('#stopnote'); g.evaluate("fake.stopWhy='';fake.battery=true")
+    g.click('#scale'); assert calls()[-1] == ['set','zoom',40]; g.click('#scale'); assert calls()[-1] == ['set','zoom',400]
+    # Pinch the waterfall: two fingers apart zoom in, the scale shows the narrower window; together zoom out.
+    def ptr(t, i, x, y=60): g.dispatch_event('#fall', 'pointer' + t, {'pointerId': i, 'clientX': x, 'clientY': y, 'isPrimary': i == 1})
+    fb = g.locator('#fall').bounding_box(); x0 = fb['x']; cxm = x0 + fb['width'] / 2
+    g.evaluate("A.setDial(7020);dialV=7020;paintDial()")
+    ptr('down', 1, cxm - 20); ptr('down', 2, cxm + 20); ptr('move', 1, cxm - 100); ptr('move', 2, cxm + 100)
+    assert abs(g.evaluate('spanK()') - 8) < 0.5, g.evaluate('spanK()')
+    ptr('up', 1, cxm - 100); ptr('up', 2, cxm + 100)
+    assert calls()[-1] == ['set','zoom',80], calls()[-1]
+    sc = g.locator('#scale span').all_inner_texts(); assert sc[0] == '7016.0' and sc[4] == '7024.0 kHz', sc
+    # One finger dragging the zoomed waterfall moves the band under it: dragging right tunes down.
+    n0 = len(calls()); ptr('down', 3, cxm); ptr('move', 3, cxm + fb['width'] / 4); ptr('up', 3, cxm + fb['width'] / 4)
+    assert abs(g.evaluate('dialV') - 7018) < 0.02, g.evaluate('dialV')
+    # A tap tunes to the point under the finger.
+    ptr('down', 4, x0 + fb['width'] * 0.75); ptr('up', 4, x0 + fb['width'] * 0.75)
+    assert abs(g.evaluate('dialV') - 7020) < 0.02, g.evaluate('dialV')
+    # Pinching together goes back to the whole band, and then a drag moves the dial with the finger.
+    ptr('down', 1, cxm - 150); ptr('down', 2, cxm + 150); ptr('move', 1, cxm - 10); ptr('move', 2, cxm + 10); ptr('up', 1, cxm - 10); ptr('up', 2, cxm + 10)
+    assert calls()[-1] == ['set','zoom',400] and g.evaluate('spanK()') == 40
+    ptr('down', 5, x0 + fb['width'] / 4); ptr('move', 5, x0 + fb['width'] / 4 + 20); ptr('move', 5, x0 + fb['width'] / 4); ptr('up', 5, x0 + fb['width'] / 4)
+    assert abs(g.evaluate('dialV') - 7010) < 0.05, g.evaluate('dialV')
     # Relay clicks: one switch in Settings, Sound; the summary says so.
     g.click('nav button[data-t=settings]'); g.wait_for_timeout(100); g.evaluate("openSec('sound')"); g.wait_for_timeout(100)
     assert g.locator('.seg[data-k=relay] button.on').inner_text() == 'Off' and g.locator('.seg[data-k=relay] button').count() == 2

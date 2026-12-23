@@ -68,7 +68,7 @@ The app is MIT. Code may be copied only from MIT, BSD, Apache, Unlicense or publ
 Measured on a 360 × 740 screen (the `tests/ui.py` size): in a contact, the suggested text and **End contact** are already below the fold. The paddle would push them further.
 
 1. **The suggestion comes first.** Right under the text window, put one line with the suggested text and a **Send this** button beside it. Most overs are one tap.
-2. **Tell / Ask / Say and the typing line fold into "Build my own over"**. It is open by default with Typing and closed with a paddle or key. It remembers how you left it.
+2. **Tell / Ask / Say and the typing line fold into "Build my own over"**. It is open by default with Typing and closed with a paddle or key. It remembers how you left it. (Replaced in 2.22.0 by the tabs Buttons, Typing, Paddle, Key.)
 3. **The paddle pads take the place of the folded block** when Send with is a screen key.
 4. **Send goes beside the text field; Clear becomes a small ✕ inside it.** One row less.
 5. **End moves into the header:** "In contact with DL1ABC [End]". **Net** stays beside it, shown only when off frequency. One row less.

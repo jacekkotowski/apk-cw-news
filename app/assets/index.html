@@ -62,7 +62,7 @@ details{background:var(--panel);border-radius:8px;margin:8px 0;padding:0 12px}su
 .chead{display:flex;align-items:center;gap:8px;margin:8px 0 4px}.chead b{flex:1;font-weight:600;min-width:0;overflow-wrap:anywhere}.chead .btn{padding:6px 12px;font-size:14px}
 .sug{background:var(--panel);border-radius:8px;padding:8px 10px;margin:6px 0}.sug #csugt{font-family:ui-monospace,monospace;font-size:14px;margin:0 0 6px}.sug .btn{padding:6px 12px;font-size:14px}
 .txrow{display:flex;gap:6px;align-items:center}.txrow input{flex:1;margin:0;min-width:0}.txrow .btn{flex:none}
-#cbuild{padding:0 10px}#cbuild summary{padding:10px 0}
+#cbuild{padding:0}
 .pads{display:flex;gap:12px;margin:8px 0 4px;touch-action:none;user-select:none;-webkit-user-select:none}
 .pd{flex:1;height:116px;border-radius:14px;border:1px solid var(--line);background:linear-gradient(180deg,#2a4d5e,#18313e);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;touch-action:none;position:relative;box-shadow:inset 0 -6px 0 rgba(0,0,0,.25)}
 .pd:before{content:'';position:absolute;top:14px;bottom:14px;width:34px;border-radius:17px;background:repeating-linear-gradient(180deg,rgba(255,255,255,.10) 0 3px,transparent 3px 8px)}
@@ -83,7 +83,9 @@ canvas.qsl{display:block;width:100%;max-width:520px;border-radius:6px;margin:8px
 .aw{padding:8px 0;border-top:1px solid var(--line)}.aw div{display:flex;justify-content:space-between}.aw b{font-weight:600}.aw b.ok{color:var(--gold)}.aw span{color:var(--gold);font-variant-numeric:tabular-nums}.aw small{color:var(--dim);display:block}.aw .bar{margin:5px 0 2px}
 .rg{padding:7px 0;border-top:1px solid var(--line);font-size:14px}.rg b{color:var(--gold);font-weight:600}.rg small{color:var(--dim);display:block}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-radius:8px;padding:12px;font:13px/1.5 ui-monospace,monospace;margin:10px 0}pre:empty{display:none}
+#stopnote{margin:8px 12px 0;border-left:3px solid var(--gold)}#stopnote .row{margin-top:6px}
 </style></head><body>
+<div class="msg" id="stopnote" style="display:none" role="status"><div id="stopt"></div><div class="row"><button class="btn" id="stopbat">Let it play in the background</button><button class="btn" id="stopok">OK</button></div></div>
 <main>
 <section id="now" class="on">
   <div class="src" id="src"></div><div class="head" id="head">CW News</div>
@@ -104,7 +106,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
 </section>
 <section id="band">
   <div id="bandbody">
-  <div class="fall" id="fall"><canvas id="wf" aria-label="Waterfall of the band. Tap to tune."></canvas><b id="pass"></b><i id="needle"></i><span class="ftag" id="contest"></span><div class="scale" id="scale"><span></span><span></span><span></span><span></span><span></span></div></div>
+  <div class="fall" id="fall"><canvas id="wf" aria-label="Waterfall of the band. Tap to tune, pinch to zoom, drag to move along the band."></canvas><b id="pass"></b><i id="needle"></i><span class="ftag" id="contest"></span><div class="scale" id="scale"><span></span><span></span><span></span><span></span><span></span></div></div>
   <div class="panel">
     <div class="col"><button class="btn" id="dprev" aria-label="Previous signal">&#9664;&#9664; Signal</button><button class="btn" id="bfilt" aria-label="Filter: tap to switch between wide and narrow">Filter: Wide</button></div>
     <div class="knob" id="knob" aria-label="Tuning knob. Turn it to tune; one turn is 1 kHz."><i id="kmark"></i><b id="khz"></b><small>kHz</small><small id="sval" style="margin-top:28px;color:var(--gold)">S0</small></div>
@@ -125,6 +127,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
       <div class="row" style="margin-top:8px"><button class="btn" id="copygo">Check my copy</button><button class="btn" id="copyno">Not now</button></div></div>
     <div id="clive" style="display:none">
       <div class="chead"><b id="ccall"></b><button class="btn" id="cnet">Net</button><button class="btn" id="cend">End</button></div>
+      <div class="seg" id="ctabs" role="tablist" aria-label="Send with" style="margin:6px 0"><button data-m="b" role="tab">Buttons</button><button data-m="t" role="tab">Typing</button><button data-m="p" role="tab">Paddle</button><button data-m="k" role="tab">Key</button></div>
       <div class="row" id="csplit" style="display:none;margin:4px 0;align-items:center"><span id="csplitt" style="flex:1;font-family:ui-monospace,monospace;font-size:13px"></span><button class="btn" id="ctxhere">TX here</button><button class="btn" id="ctxoff">TX off</button></div>
       <div class="msg" id="chint" style="display:none;color:var(--dim)"></div>
       <div class="sug" id="csug" style="display:none"><div id="csugt"></div><div class="row"><button class="btn" id="csugsend">Send this</button><button class="btn" id="cuse">Edit</button></div></div>
@@ -132,14 +135,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
         <div id="psent" style="font-family:ui-monospace,monospace;font-size:14px;margin:8px 2px 0;overflow-wrap:anywhere"></div>
         <div class="pads"><div class="pd" id="pdl" role="button" aria-label="Left paddle"><b>&middot;</b><small>dit</small></div><div class="pd" id="pdr" role="button" aria-label="Right paddle"><b>&ndash;</b><small>dah</small></div></div>
       </div>
-      <details id="cbuild"><summary>Build my own over</summary>
+      <div id="cbuild">
       <div id="ctype">
         <div class="chips tell"><span class="lab">Tell</span><button class="btn" data-f="rst">RST</button><button class="btn" data-f="name">Name</button><button class="btn" data-f="qth">QTH</button><span class="pill"><select id="cwx" aria-label="Weather"><option value="">Weather</option><option>SUNNY</option><option>CLOUDY</option><option>RAIN</option><option>SNOW</option><option>WINDY</option><option>FOG</option><option>HOT</option><option>COLD</option></select><select id="ctemp" aria-label="Temperature in degrees"><option value="">&deg;C</option><option>35</option><option>34</option><option>33</option><option>32</option><option>31</option><option>30</option><option>29</option><option>28</option><option>27</option><option>26</option><option>25</option><option>24</option><option>23</option><option>22</option><option>21</option><option>20</option><option>19</option><option>18</option><option>17</option><option>16</option><option>15</option><option>14</option><option>13</option><option>12</option><option>11</option><option>10</option><option>9</option><option>8</option><option>7</option><option>6</option><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option><option>0</option><option>-1</option><option>-2</option><option>-3</option><option>-4</option><option>-5</option><option>-6</option><option>-7</option><option>-8</option><option>-9</option><option>-10</option><option>-11</option><option>-12</option><option>-13</option><option>-14</option><option>-15</option></select></span><button class="btn" data-f="rig">Rig</button><button class="btn" data-f="ant">Ant</button></div>
         <div class="chips ask"><span class="lab">Ask</span><button class="btn" data-f="ask_name">Name?</button><button class="btn" data-f="ask_qth">QTH?</button><button class="btn" data-f="ask_wx">Weather?</button><button class="btn" data-f="ask_rig">Rig?</button></div>
         <div class="chips say"><span class="lab">Say</span><button class="btn" data-f="call">Call</button><button class="btn" data-f="r">R</button><button class="btn" data-f="agn">AGN?</button><button class="btn" data-f="qrs">QRS</button><button class="btn" data-f="73">73</button></div>
         <div class="txrow" style="margin:6px 0 10px"><input type="text" id="ctext" autocomplete="off" autocapitalize="characters" aria-label="Text to send" placeholder="Tap the buttons above, or type"><button class="btn" id="cclear" aria-label="Clear">&#10005;</button><button class="btn" id="csend">Send</button></div>
       </div>
-      </details>
+      </div>
     </div>
     <div class="msg" id="csum"></div>
   </div>
@@ -174,7 +177,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
 <section id="settings">
   <details id="howto"><summary>How to use</summary>
     <div class="msg" style="color:var(--dim)"><b style="color:var(--text)">News.</b> Listen tab: open Feeds and add a feed from the catalogue, then Play. Each headline is sent as Morse.<br><br>
-    <b style="color:var(--text)">The band.</b> Band tab: Play, then turn the knob (or tap the waterfall, or use the Signal buttons) to find stations. The text window below shows what the station sends, to check what you copied.<br><br>
+    <b style="color:var(--text)">The band.</b> Band tab: Play, then turn the knob (or tap the waterfall, or use the Signal buttons) to find stations. Pinch the waterfall to zoom in on part of the band and drag it to move along; tap its scale for the whole band and back. The text window below shows what the station sends, to check what you copied.<br><br>
     <b style="color:var(--text)">A contact.</b> First set your callsign, name and QTH under Your station below. On the Band tab tap Answer when a station calls CQ, or Call CQ on a clear spot. Build your over with the buttons (RST, Name, QTH, Weather, Rig, Ant) and tap Send, or tap Send this for the suggested text. The partner is patient: it asks again, slows down and never fails you. You send where your dial is: tune more than half a kilohertz away (200 Hz with Realistic manners) and it does not hear you; Net puts the dial back on its signal. End contact logs it.<br><br>
     <b style="color:var(--text)">Stories.</b> Settings, Story station: choose a net or add your own .txt file. Tune the Band tab to 7010 kHz and listen to the stations talking to each other; it resumes where you stopped. Tap the Story line to pick an episode, move along the story, or hear the last over again.<br><br>
     <b style="color:var(--text)">With the paddle.</b> Send with Paddle (the default for a new install): in a contact, two paddles appear on the Band tab, dits on the left. Key the suggested text; the line You sent shows what was read, and your signal shows on the waterfall in green. End your over with K or KN.<br><br>
@@ -220,6 +223,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
     <div class="set"><label>Volume<b id="v-volume"></b></label><input type="range" id="volume" min="5" max="100" step="5"></div>
     <div class="set"><label>Calming background</label><div class="seg" data-k="bed"><button data-v="1">Ionosphere</button><button data-v="2">Cosmic</button><button data-v="0">Off</button></div></div>
     <div class="set"><label>Background level<b id="v-bedDb"></b></label><input type="range" id="bedDb" min="-40" max="-12"></div>
+    <div class="msg help" id="h-bg" hidden>To save battery, Android can close an app that plays with the screen off. Allow tells Android to leave CW News running. Some phones (Samsung, Xiaomi, Huawei, OnePlus and others) have their own battery saver as well: in the phone's Settings, open Apps, CW News, Battery, and choose Unrestricted (or turn off Optimise, or allow Autostart). If the app stops by itself, the next time you open it a note says why, as far as Android tells.</div>
+    <div class="set"><label>Background play <button class="q" data-h="h-bg" aria-label="About background play">?</button><b id="bgstat"></b></label><button class="btn" id="bgallow">Allow</button></div>
     <div class="set"><label>Stop playing after</label><div class="seg" data-k="sleep"><button data-v="0">Off</button><button data-v="15">15 min</button><button data-v="30">30 min</button><button data-v="60">60 min</button></div></div>
   </details>
   <details class="sec set-sec" id="s-band"><summary><span class="t">Band<small id="sum-band"></small></span><button class="q" data-h="h-band" aria-label="About Band">?</button></summary>
@@ -289,7 +294,7 @@ function sums(){const t=(id,x)=>{$('sum-'+id).textContent=x;},seg=(k)=>{const b=
 function unit(k,v){return k==='sendwpm'?v+' WPM':k==='pitch'?v+' Hz':k==='volume'?v+' %':k==='bedDb'?v+' dB':k==='shift'?(v>0?'+':v<0?'−':'')+Math.abs(v)+' Hz':v+' WPM'}
 function paint(){for(const k of ['wpm','eff','pitch','volume','bedDb','sendwpm']){$(k).value=S[k];$('v-'+k).textContent=unit(k,S[k]);}
  for(const k of TEXTS)if(document.activeElement!==$(k))$(k).value=S[k]||'';
- document.querySelectorAll('.seg').forEach(g=>g.querySelectorAll('button').forEach(b=>b.classList.toggle('on',+b.dataset.v===S[g.dataset.k])));
+ document.querySelectorAll('.seg[data-k]').forEach(g=>g.querySelectorAll('button').forEach(b=>b.classList.toggle('on',+b.dataset.v===S[g.dataset.k])));
  $('bedDb').disabled=S.bed===0;$('kpset').style.display=S.sendwith===2?'':'none';
  $('wxset').style.display=S.wxreal===1?'':'none';$('wxst').textContent=S.wxstatus||'';if(document.activeElement!==$('wxq'))$('wxq').value=S.wxplace||'';
  const rg=$('region');if(!rg.options.length&&typeof A.regions==='function')JSON.parse(A.regions()).forEach((n,i)=>{const o=el('option','',n);o.value=i;rg.append(o);});
@@ -300,7 +305,7 @@ for(const k of ['wpm','eff','pitch','volume','bedDb','sendwpm']){
  $(k).oninput=()=>{let v=+$(k).value;if(k==='eff')v=Math.min(v,S.wpm);if(k==='eff')$(k).value=v;$('v-'+k).textContent=unit(k,v);};
  $(k).onchange=()=>{A.set(k,+$(k).value);load();};
 }
-document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{A.set(b.parentNode.dataset.k,+b.dataset.v);load();});
+document.querySelectorAll('.seg[data-k] button').forEach(b=>b.onclick=()=>{A.set(b.parentNode.dataset.k,+b.dataset.v);load();});
 function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;}
 function resetForm(){editing=null;$('url').value='';$('name').value='';$('add').textContent='Add';$('cancel').style.display='none';$('ferr').textContent='';}
 $('cancel').onclick=resetForm;
@@ -326,7 +331,19 @@ function feeds(){const j=A.feeds();if(j===feedSig)return;feedSig=j;const f=JSON.
   r.append(t,e,del);d.append(r);l.append(d);});}
 function list(cur){const j=A.recent()+cur;if(j===listSig)return;listSig=j;const f=JSON.parse(A.recent()),l=$('list');l.textContent='';
  f.forEach(x=>{const d=el('div','story'+(x.heard?' heard':'')+(x.id===cur?' cur':''));d.append(el('small','',x.source),document.createTextNode(x.title));d.onclick=()=>A.playStory(x.id);l.append(d);});}
-function tick(){if(micWanted&&!$('band').classList.contains('on')){micWanted=false;A.micOn(false);}if(padWanted&&!$('band').classList.contains('on'))padSet(false);const s=JSON.parse(A.state());curStatus=s.status;bandTick();const n=s.news||{};
+// Why it stopped by itself, once: the reason Android gave, and a way to let it run in the background.
+function stopTick(s){
+ const why=s.stopWhy||'',bat=s.battery!==false;
+ $('bgstat').textContent=bat?'allowed':'limited';$('bgallow').style.display=bat?'none':'';
+ $('stopnote').style.display=why?'':'none';if(!why)return;
+ const t=new Date(s.stopAt||Date.now()),hm=('0'+t.getHours()).slice(-2)+':'+('0'+t.getMinutes()).slice(-2);
+ const paused=why.startsWith('Paused'),ask=!!s.stopKill&&!bat;
+ $('stopt').textContent=(paused?why.replace('Paused:','Paused at '+hm+':'):'Stopped at '+hm+': '+why)+(ask?' To keep it playing with the screen off, let it run in the background.':s.stopKill?' Background play is already allowed; the phone\'s own battery saver may need it too (Settings > Sound, the ? next to Background play).':'');
+ $('stopbat').style.display=ask?'':'none';
+}
+$('stopok').onclick=()=>{if(typeof A.stopSeen==='function')A.stopSeen();$('stopnote').style.display='none';};
+$('stopbat').onclick=$('bgallow').onclick=()=>{if(typeof A.batteryAsk==='function')A.batteryAsk();};
+function tick(){if(micWanted&&!$('band').classList.contains('on')){micWanted=false;A.micOn(false);}if(padWanted&&!$('band').classList.contains('on'))padSet(false);const s=JSON.parse(A.state());curStatus=s.status;stopTick(s);bandTick();const n=s.news||{};
  $('src').textContent=s.source||'';$('head').textContent=s.title||(s.status==='waiting'?'Listening for new stories':'CW News');
  $('prog').style.width=(s.words?100*Math.min(s.word+1,s.words)/s.words:0)+'%';
  $('toggle').innerHTML=(s.status==='playing'||s.status==='waiting')?'&#10074;&#10074;':'&#9654;';
@@ -335,7 +352,9 @@ function tick(){if(micWanted&&!$('band').classList.contains('on')){micWanted=fal
  feeds();list(s.id);logTick();badgeTick();}
 buildCat();
 let bandOn=0,dialV=7020,rit=0,passLo=-200,passHi=200,news=7020,copyShown=false;
-const LOW=7000,HIGH=7040,rxk=()=>dialV+rit/1000,spanK=()=>S.span||40;
+const LOW=7000,HIGH=7040,ZMIN=1,rxk=()=>dialV+rit/1000;
+// How many kHz the waterfall shows: 1 to 40, set by pinching it (zoom, in 100 Hz), or the old two-step span.
+let zLive=null;const spanK=()=>Math.max(ZMIN,Math.min(HIGH-LOW,zLive!=null?zLive:S.zoom?S.zoom/10:S.span||40));
 // The part of the band the waterfall shows: all of it, or a window that follows the receiver.
 function view(){const sp=spanK();if(sp>=HIGH-LOW)return[LOW,HIGH];const a=Math.max(LOW,Math.min(HIGH-sp,rxk()-sp/2));return[a,a+sp];}
 function paintDial(){
@@ -343,7 +362,7 @@ function paintDial(){
  $('khz').textContent=dialV.toFixed(2).replace(/^(\d)(\d{3})/,'$1 $2');
  $('needle').style.left=pos(rxk())+'%';
  const a=pos(rxk()+passLo/1000),b=pos(rxk()+passHi/1000);$('pass').style.left=a+'%';$('pass').style.width=Math.max(0.5,b-a)+'%';
- const sc=$('scale').children;for(let i=0;i<5;i++)sc[i].textContent=(v[0]+(v[1]-v[0])*i/4).toFixed(v[1]-v[0]<40?1:0)+(i===4?' kHz':'');
+ const sc=$('scale').children;for(let i=0;i<5;i++)sc[i].textContent=(v[0]+(v[1]-v[0])*i/4).toFixed(v[1]-v[0]>=20?0:v[1]-v[0]>=2?1:2)+(i===4?' kHz':'');
  $('kmark').style.transform='rotate('+((dialV*360)%360).toFixed(1)+'deg) translateY(-46px)';
 }
 function setDial(v){v=Math.max(LOW,Math.min(HIGH,Math.round(v*100)/100));if(v===dialV)return;dialV=v;A.setDial(v);paintDial();}
@@ -512,15 +531,18 @@ $('ctxhere').onclick=()=>{if(typeof A.txHere==='function')A.txHere();contactTick
 $('ctxoff').onclick=()=>{if(typeof A.txOff==='function')A.txOff();contactTick();};
 $('ccq').onclick=()=>{$('cerr').textContent=A.callCq();contactTick();};
 $('csend').onclick=()=>{const r=A.sendText(wrapOver($('ctext').value));$('cerr').textContent=r;if(!r)$('ctext').value='';contactTick();};
-$('cuse').onclick=()=>{if(live.suggest){$('ctext').value=live.suggest;$('cbuild').open=true;}};
+$('cuse').onclick=()=>{if(live.suggest){$('ctext').value=live.suggest;$('ctext').focus();}};
 $('cnudge').onclick=$('cnudge').onkeydown=e=>{if(e.type==='keydown'&&e.key!=='Enter')return;document.querySelector('nav button[data-t=settings]').click();openSec('station');$('mycall').focus();};
 $('cnet').onclick=()=>{A.net();bandTick();};
 $('cend').onclick=()=>{A.endContact();contactTick();};
-// "Build my own over" is open by default when you type and closed with the paddle or a key; it remembers how you leave it.
-let buildFor=null;
-function buildFold(){const w=S.sendwith||0;if(buildFor===w)return;buildFor=w;let v=null;try{v=localStorage.getItem('build'+w);}catch(e){}
- $('cbuild').open=v===null?w===0:v==='1';}
-$('cbuild').ontoggle=()=>{try{localStorage.setItem('build'+(S.sendwith||0),$('cbuild').open?'1':'0');}catch(e){}};
+// The tabs over a contact: send with the buttons (ready-made pieces), by typing, with the paddle or with your key.
+// Buttons and Typing both send typed text; Typing leaves out the pieces and opens the keyboard.
+function typeMode(){let m=null;try{m=localStorage.getItem('typemode');}catch(e){}return m==='t'?'t':'b';}
+function tabOn(){const w=S.sendwith||0;return w===2?'p':w===1?'k':typeMode();}
+document.querySelectorAll('#ctabs button').forEach(b=>b.onclick=()=>{const m=b.dataset.m,w=m==='p'?2:m==='k'?1:0;
+ if(w===0)try{localStorage.setItem('typemode',m);}catch(e){}
+ if((S.sendwith||0)!==w){A.set('sendwith',w);load();}
+ contactTick();if(m==='t')$('ctext').focus();});
 function contactTick(){
  keyTick();
  if(typeof A.liveState!=='function')return;
@@ -540,7 +562,7 @@ function contactTick(){
  padTick(on);
  copyTick(on);
  if(!on){$('ctrans').textContent=(S.showtext===1||typeof A.bandCopy!=='function')?'':A.bandCopy();return;}
- buildFold();
+ document.querySelectorAll('#ctabs button').forEach(b=>b.classList.toggle('on',b.dataset.m===tabOn()));
  const PK={park:'a park activator',summit:'a summit activator',dx:'a rare call'};
  $('ccall').textContent=(live.pile?'Pile-up as '+(PK[live.pile]||live.pile)+' \u00b7 '+live.worked+' worked':live.split?'Calling '+live.call+', split':live.net?'In the QRS net, net control '+live.call:'In contact with '+live.call)+(live.sending?' \u00b7 sending':'');
  // Split: where you transmit, and how far up from the DX; TX here moves it to where you listen now.
@@ -551,6 +573,7 @@ function contactTick(){
  $('csug').style.display=S.hint===0||!live.suggest?'none':'';$('csugt').textContent=live.suggest||'';
  // With the paddle or a key the suggestion is only what to key: the typing tools stay out of the way.
  const typed=(S.sendwith||0)===0;$('csug').querySelector('.row').style.display=typed?'':'none';$('csugt').style.margin=typed?'':'0';$('cbuild').style.display=typed?'':'none';
+ const chips=typed&&typeMode()==='b';$('ctype').querySelectorAll('.chips').forEach(c=>c.style.display=chips?'':'none');$('ctext').placeholder=chips?'Tap the buttons above, or type':'Type what to send';
  const st=S.showtext||0,lines=(live.lines||[]).filter(x=>st!==1||x.startsWith('YOU:'));
  let t=lines.join('\n');if(st===2&&live.partial)t+=(t?'\n':'')+live.call+': '+live.partial;
  $('ctrans').textContent=t;
@@ -660,14 +683,20 @@ let W=0,H=0,RH=1,rowImg=null,amp=null,lastV=null,wfT=0,sShown=0;
 function clearWf(){cx.fillStyle='#08141a';cx.fillRect(0,0,W,H);}
 function sizeWf(){const d=Math.min(2,window.devicePixelRatio||1),w=Math.round(wf.clientWidth*d),h=Math.round(wf.clientHeight*d);
  if(w&&h&&(w!==W||h!==H)){W=wf.width=w;H=wf.height=h;RH=Math.max(1,Math.round(d));rowImg=cx.createImageData(W,RH);amp=new Float32Array(W);clearWf();lastV=null;}}
+// The window moved with the dial or was zoomed: draw the old picture again where its frequencies now are,
+// stretched or squeezed, so each station stays one line.
+let wfTmp=null;
+function wfRemap(a,b){
+ if(!wfTmp)wfTmp=document.createElement('canvas');if(wfTmp.width!==W||wfTmp.height!==H){wfTmp.width=W;wfTmp.height=H;}
+ const t=wfTmp.getContext('2d');t.clearRect(0,0,W,H);t.drawImage(wf,0,0);
+ const sp=b[1]-b[0],x=(a[0]-b[0])/sp*W,w=(a[1]-a[0])/sp*W;
+ clearWf();cx.imageSmoothingEnabled=false;cx.drawImage(wfTmp,0,0,W,H,x,0,w,H);
+}
+function wfRedraw(){if(!W||!lastV)return;const v=view();if(lastV[0]!==v[0]||lastV[1]!==v[1]){wfRemap(lastV,v);lastV=v;}}
 function wfRow(p){
  sizeWf();if(!W)return;
  const v=view(),sp=v[1]-v[0];
- if(lastV&&(lastV[0]!==v[0]||lastV[1]!==v[1])){
-  // The window moved with the dial: slide the old picture sideways so each station stays one line.
-  if(Math.abs(lastV[1]-lastV[0]-sp)<1e-9){const dx=Math.round((lastV[0]-v[0])/sp*W);if(dx){cx.drawImage(wf,dx,0);cx.fillStyle='#08141a';if(dx>0)cx.fillRect(0,0,dx,H);else cx.fillRect(W+dx,0,-dx,H);}}
-  else clearWf();
- }
+ if(lastV&&(lastV[0]!==v[0]||lastV[1]!==v[1]))wfRemap(lastV,v);
  lastV=v;
  cx.drawImage(wf,0,0,W,H-RH,0,RH,W,H-RH);
  const floor=S.bed===1?Math.pow(10,S.bedDb/20)*0.12:0.003;
@@ -697,11 +726,25 @@ function panelLoop(t){
  wfRow(p);meter(p.s);
 }
 requestAnimationFrame(panelLoop);
-const fall=$('fall');let fDrag=false;
+const fall=$('fall');
 function fTune(e){const r=fall.getBoundingClientRect(),v=view();setDial(v[0]+(v[1]-v[0])*(e.clientX-r.left)/r.width-rit/1000);}
-// With the whole band in view you can drag along it; in a zoomed window the picture follows the dial, so a tap jumps once.
-fall.onpointerdown=e=>{fDrag=spanK()>=HIGH-LOW;if(fDrag)fall.setPointerCapture(e.pointerId);fTune(e);};
-fall.onpointermove=e=>{if(fDrag)fTune(e);};fall.onpointerup=fall.onpointercancel=()=>{fDrag=false;};
+// A tap tunes to the signal under the finger. Two fingers pinch the waterfall to zoom it, from the whole band to 1 kHz.
+// One finger dragging: with the whole band in view the dial follows the finger; zoomed in, the band moves under the
+// finger like paper (it tunes, and the window follows the dial).
+const fPts=new Map();let fMode='',fX0=0,fDial0=0,fD0=0,fSpan0=40;
+const fDist=()=>{const p=[...fPts.values()];return Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);};
+function zoomSave(){if(zLive==null)return;const z=Math.round(zLive*10);zLive=null;S.zoom=z;A.set('zoom',z);paintDial();}
+fall.onpointerdown=e=>{try{fall.setPointerCapture(e.pointerId);}catch(x){}fPts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(fPts.size===1){fMode='tap';fX0=e.clientX;fDial0=dialV;}
+ else if(fPts.size===2){fMode='pinch';fD0=Math.max(10,fDist());fSpan0=spanK();}};
+fall.onpointermove=e=>{if(!fPts.has(e.pointerId))return;fPts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(fMode==='pinch'&&fPts.size>=2){zLive=Math.max(ZMIN,Math.min(HIGH-LOW,fSpan0*fD0/Math.max(10,fDist())));if(zLive>HIGH-LOW-2)zLive=HIGH-LOW;paintDial();wfRedraw();return;}
+ if(fMode==='tap'&&Math.abs(e.clientX-fX0)>8)fMode=spanK()>=HIGH-LOW?'needle':'pan';
+ if(fMode==='needle')fTune(e);
+ else if(fMode==='pan'){const r=fall.getBoundingClientRect();setDial(fDial0-(e.clientX-fX0)/r.width*spanK());wfRedraw();}};
+fall.onpointerup=fall.onpointercancel=e=>{if(!fPts.delete(e.pointerId))return;
+ if(fMode==='tap'&&e.type==='pointerup')fTune(e);
+ if(fMode==='pinch'){zoomSave();fMode=fPts.size?'done':'';}else if(!fPts.size)fMode='';};
 
 // Tuning knob: 100 steps of 10 Hz per turn. A fast spin is geared up, and a flick keeps turning for a moment.
 const knob=$('knob'),STEP=2*Math.PI/100;
@@ -725,7 +768,8 @@ $('dnext').onclick=()=>{A.nextSignal(1);bandTick();};$('dprev').onclick=()=>{A.n
 $('bfilt').onclick=()=>{A.set('filter',(S.filter||0)===0?2:0);load();};
 $('weather').onchange=()=>{A.set('weather2',+$('weather').value);load();};
 $('region').onchange=()=>{A.set('region',+$('region').value);load();};
-$('scale').onpointerdown=e=>e.stopPropagation();$('scale').onclick=()=>{A.set('span',spanK()>=40?4:40);load();paintDial();};
+$('scale').onpointerdown=e=>e.stopPropagation();// Tapping the scale goes to the whole band, and back to the last zoom.
+let zBack=4;$('scale').onclick=()=>{const sp=spanK();let z;if(sp>=HIGH-LOW)z=zBack;else{zBack=sp;z=HIGH-LOW;}S.zoom=Math.round(z*10);A.set('zoom',S.zoom);paintDial();wfRedraw();};
 $('bplay').onclick=()=>A.command('toggle');
 load();storyLoad();sums();if(S.mycall==='SP0CWN')openSec('station');paintDial();tick();setInterval(tick,500);
 </script></body></html>

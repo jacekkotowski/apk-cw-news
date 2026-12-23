@@ -2,6 +2,11 @@ package pl.cwnews;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.ActivityManager;
+import android.app.ApplicationExitInfo;
+import android.net.Uri;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -459,8 +464,49 @@ public class MainActivity extends Activity {
 
     @Override protected void onPause() { if (mic != null) mic.stop(); if (keyer != null) keyer.stop(); super.onPause(); }
     /** The microphone and the paddle were stopped in onPause; the page asks for them again on its next tick. */
-    @Override protected void onResume() { super.onResume(); if (web != null) web.evaluateJavascript("typeof padWanted!=='undefined'&&(padWanted=false,micWanted=false)", null); }
+    @Override protected void onResume() { super.onResume(); checkKilled(); if (web != null) web.evaluateJavascript("typeof padWanted!=='undefined'&&(padWanted=false,micWanted=false)", null); }
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] results) { super.onRequestPermissionsResult(code, perms, results); }
+
+    /**
+     * The audio was playing when this process ended, and nobody pressed Stop: Android (or the phone maker's battery
+     * saver) closed the app. Android 11 and later keep the reason; the page shows it once.
+     */
+    private void checkKilled() {
+        if (CwService.running || !prefs.getBoolean("playing", false)) return;
+        String why = "Android or the phone's battery saver closed the app.";
+        long at = System.currentTimeMillis();
+        boolean kill = true;
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                java.util.List<ApplicationExitInfo> l = getSystemService(ActivityManager.class).getHistoricalProcessExitReasons(null, 0, 1);
+                if (!l.isEmpty()) { ApplicationExitInfo x = l.get(0); at = x.getTimestamp(); why = exitText(x.getReason(), x.getDescription()); kill = byPowerSaving(x.getReason()); }
+            } catch (RuntimeException ignored) { }
+        }
+        prefs.edit().putBoolean("playing", false).putString("stopWhy", why).putLong("stopAt", at).putBoolean("stopKill", kill).apply();
+    }
+
+    static String exitText(int reason, String desc) {
+        switch (reason) {
+            case 1: return "The app closed itself.";
+            case 3: return "Android closed the app to free memory.";
+            case 4: case 5: return "The app crashed" + (desc == null || desc.isEmpty() ? "." : ": " + desc);
+            case 6: return "The app stopped responding and Android closed it.";
+            case 8: return "A permission was changed, so Android closed the app.";
+            case 9: return "Android stopped the app for using too much power in the background.";
+            case 10: return "The app was closed from the recent apps or from Settings.";
+            case 11: return "The app was force-stopped.";
+            case 15: case 16: return "The app was updated, which closes it.";
+            default: return "Android or the phone's battery saver closed the app.";
+        }
+    }
+
+    /** Reasons the battery and memory limits can be behind: low memory, signalled, too much power, swiped, other, frozen, unknown. */
+    static boolean byPowerSaving(int reason) { return reason == 0 || reason == 2 || reason == 3 || reason == 9 || reason == 10 || reason == 13 || reason == 14; }
+
+    private boolean batteryFree() {
+        try { return getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()); }
+        catch (RuntimeException e) { return false; }
+    }
 
     class Bridge {
         @JavascriptInterface public String state() {
@@ -472,6 +518,7 @@ public class MainActivity extends Activity {
                 long at = prefs.getLong("sleepAt", 0);
                 o.put("sleepLeft", at > 0 ? (int) Math.max(1, (at - System.currentTimeMillis() + 59999) / 60000) : 0);
                 o.put("news", db.counts(Refresher.notBefore(prefs), online()));
+                o.put("stopWhy", prefs.getString("stopWhy", "")); o.put("stopAt", prefs.getLong("stopAt", 0)); o.put("stopKill", prefs.getBoolean("stopKill", false)); o.put("battery", batteryFree());
                 return o.toString();
             } catch (Exception e) { return "{\"status\":\"stopped\",\"error\":\"" + e.getClass().getSimpleName() + "\",\"news\":{\"state\":\"has_news\"}}"; }
         }
@@ -532,7 +579,7 @@ public class MainActivity extends Activity {
                 o.put("wpm", prefs.getInt("wpm", 20)); o.put("eff", prefs.getInt("eff", 12)); o.put("pitch", prefs.getInt("pitch", 600));
                 o.put("volume", prefs.getInt("volume", 80)); o.put("mode", prefs.getInt("mode", TextNorm.HEADLINE)); o.put("abbr", prefs.getInt("abbr", Abbrev.LIGHT)); o.put("band", prefs.getInt("band", 1)); o.put("activity", prefs.getInt("activity", 1));
                 o.put("bed", prefs.getInt("bed", Bed.BAND)); o.put("bedDb", prefs.getInt("bedDb", -24));
-                o.put("filter", prefs.getInt("filter", Rx.WIDE)); o.put("agc", prefs.getInt("agc", 1)); o.put("side", prefs.getInt("side", 0)); o.put("shift", prefs.getInt("shift", 0)); o.put("apf", prefs.getInt("apf", 0)); o.put("nb", prefs.getInt("nb", 0)); o.put("weather", prefs.getInt("weather", 0)); o.put("weather2", prefs.getInt("weather2", Sky.STATIC)); o.put("realwx", prefs.getInt("realwx", 0)); o.put("span", prefs.getInt("span", 40)); o.put("region", prefs.getInt("region", 0));
+                o.put("filter", prefs.getInt("filter", Rx.WIDE)); o.put("agc", prefs.getInt("agc", 1)); o.put("side", prefs.getInt("side", 0)); o.put("shift", prefs.getInt("shift", 0)); o.put("apf", prefs.getInt("apf", 0)); o.put("nb", prefs.getInt("nb", 0)); o.put("weather", prefs.getInt("weather", 0)); o.put("weather2", prefs.getInt("weather2", Sky.STATIC)); o.put("realwx", prefs.getInt("realwx", 0)); o.put("span", prefs.getInt("span", 40)); o.put("zoom", prefs.getInt("zoom", 0)); o.put("region", prefs.getInt("region", 0));
                 o.put("auto", prefs.getBoolean("auto", true) ? 1 : 0); o.put("announce", prefs.getBoolean("announce", true) ? 1 : 0);
                 o.put("follow", prefs.getInt("follow", 0)); o.put("sleep", prefs.getInt("sleep", 0));
                 o.put("age", prefs.getInt("age", 0)); o.put("refresh", prefs.getInt("refresh", 30));
@@ -547,6 +594,16 @@ public class MainActivity extends Activity {
                 o.put("hint", prefs.getInt("hint", 1)); o.put("showtext", prefs.getInt("showtext", 0)); o.put("ckind", prefs.getInt("ckind", Partner.STANDARD));
                 return o.toString();
             } catch (Exception e) { return "{}"; }
+        }
+        @JavascriptInterface public void stopSeen() { prefs.edit().remove("stopWhy").apply(); }
+        /** Asks Android to let the app run in the background without its battery limits. */
+        @JavascriptInterface public void batteryAsk() {
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); }
+                catch (RuntimeException e) {
+                    try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (RuntimeException ignored) { }
+                }
+            });
         }
         @JavascriptInterface public void set(String key, int value) {
             SharedPreferences.Editor e = prefs.edit();

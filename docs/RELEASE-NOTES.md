@@ -18,7 +18,7 @@ An Android app that turns the news into Morse code, and a practice band where yo
 1. Settings > *Your station*: enter your callsign (a made-up one works), name and QTH. Settings > *Band*: choose your region.
 2. Band tab: tap *Play*. Turn the knob, tap the waterfall, or use the *Signal* buttons to find a station. The button under the left Signal button switches the filter between Wide and Narrow. The text window under the knob shows what the station you are tuned to sends, to check what you copied by ear (Settings > Show their text turns it off).
 3. When a station calls CQ, tap **Answer the CQ**. On a clear spot the same button says **Call CQ**.
-4. Tap **Send this** to send the suggested text, or key it on the paddles (see below). To build your own over, open *Build my own over* and use the coloured buttons: **Tell** (RST, Name, QTH, Weather and temperature, Rig, Ant), **Ask** (Name?, QTH?, Weather?, Rig?) and **Say** (Call, R, AGN?, QRS, 73), then **Send**. **Net** puts the dial on the other station. **End** logs the contact in the Log tab.
+4. Tap **Send this** to send the suggested text, or key it on the paddles (see below). The tabs over the contact (*Buttons*, *Typing*, *Paddle*, *Key*) switch how you send, at any moment. To build your own over on the *Buttons* tab, use the coloured buttons: **Tell** (RST, Name, QTH, Weather and temperature, Rig, Ant), **Ask** (Name?, QTH?, Weather?, Rig?) and **Say** (Call, R, AGN?, QRS, 73), then **Send**. **Net** puts the dial on the other station. **End** logs the contact in the Log tab.
 
 The other station is patient. It asks again kindly, slows down when you ask, and never fails you. A contact needs only both callsigns and one report.
 
@@ -41,7 +41,15 @@ The other station is patient. It asks again kindly, slows down when you ask, and
 2. Band tab: tune to 7010 kHz. The stations talk to each other, each at its own pitch. The story waits while you are tuned away and resumes where you stopped.
 3. Tap the *Story:* line to pick an episode, move along the story, or hear the last over again. How the files work, and a prompt for making new nets: docs/STORIES.md.
 
-## New in {{VERSION}}: woodpecker, sweeps, echoes and darker static
+## New in {{VERSION}}: zoom the waterfall, send-with tabs, and why it stopped
+
+- **Pinch the waterfall** to zoom from the whole band down to 1 kHz. Zoomed in, drag it with one finger and the band moves under your finger (it tunes as you drag); a tap still tunes to the signal you tap. What was drawn before stretches with the zoom, so each station stays one line. Tapping the scale goes to the whole band and back to your last zoom.
+- **Tabs in a contact: Buttons, Typing, Paddle, Key.** Switch how you send in the middle of a contact. *Buttons* has the suggestion and the Tell / Ask / Say pieces; *Typing* is only the text line and opens the keyboard; *Paddle* and *Key* are the same as Send with in Settings, which the tabs change too. (The *Build my own over* fold is gone.)
+- **When it stops by itself, it says why.** The next time you open the app, a note at the top says when it stopped and why, as far as Android tells (Android 11 and newer give the reason: closed to free memory, closed by a battery saver, closed from recent apps, updated, crashed). Pauses are noted too: another app started playing sound, or the headphones were disconnected.
+- **Background play** in Settings > Sound: *Allow* asks Android to leave the app running with the screen off. Some phones have their own battery saver as well; the ? there says where to switch it off.
+- Not tried on a phone yet: the gestures were tested with simulated touches, and the stop note with made-up reasons.
+
+## Earlier, in 2.21.0: woodpecker, sweeps, echoes and darker static
 
 - **The woodpecker.** Now and then an over-the-horizon radar taps across a block of the band, 10 to 25 kHz wide, usually ten times a second, for a few minutes, sometimes hopping to another block. It shows on the waterfall as a wide stripe. The noise blanker takes most of it out, as the first blankers were made to.
 - **Ionosphere sounders.** A transmitter sweeping up through the short-wave bands crosses this one in about half a second: in the receiver a quick zip, rising in CW and falling in CW-R. Most sweep at 100 kHz a second; some slower (a longer whoop) or faster.

@@ -36,6 +36,8 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
     private static final String CH = "cw";
 
     static volatile String status = STOPPED, title = "", source = "", error = "";
+    /** True while the audio runs in this process. A new process starts with false, which is how the page learns that Android closed the app while it played. */
+    static volatile boolean running;
     static volatile long storyId = PlaybackQueue.NONE;
     static volatile int word, words;
     /** The band being played, or null; the dial is where the receiver is tuned (kHz). */
@@ -101,7 +103,7 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
     private boolean noisyOn;
 
     private final BroadcastReceiver noisy = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) { setPaused(true); } // headphones removed: don't switch to the speaker
+        @Override public void onReceive(Context c, Intent i) { setPaused(true); noteStop("Paused: the headphones were disconnected."); } // don't switch to the speaker
     };
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -160,12 +162,17 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
             default: break;
         }
     }
+    /** Remembers why playing stopped without the user asking, for the page to show next time. */
+    private void noteStop(String why) { prefs.edit().putString("stopWhy", why).putLong("stopAt", System.currentTimeMillis()).putBoolean("stopKill", false).apply(); }
+
     private void stopIfIdle() { if (thread == null) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); } }
 
     private synchronized void start() {
         if (thread != null) return;
         if (am.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { error = "Another app is holding the audio (a call?)."; stopIfIdle(); return; }
         error = "";
+        running = true;
+        prefs.edit().putBoolean("playing", true).remove("stopWhy").apply();
         wake.acquire();
         if (!noisyOn) { registerReceiver(noisy, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)); noisyOn = true; }
         alive = true; paused = false; finishedRestore = false;
@@ -197,6 +204,8 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
     }
     private void finishService() {
         synchronized (this) { thread = null; }
+        running = false;
+        prefs.edit().putBoolean("playing", false).apply();
         band = null; storyOn = ""; storyWant = ""; storyBand = null;
         status = STOPPED; storyId = PlaybackQueue.NONE; title = ""; source = ""; word = 0; words = 0;
         am.abandonAudioFocusRequest(focus);
@@ -211,7 +220,7 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
         if (thread == null) return;
         switch (change) {
             case AudioManager.AUDIOFOCUS_LOSS:
-                setPaused(true); break;
+                setPaused(true); noteStop("Paused: another app started playing sound."); break;
             case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
                 if (!paused) { paused = true; resumeOnGain = true; applyPause(true); }
                 break;
@@ -464,6 +473,7 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
                     if (left <= 0) {
                         sleepAt = 0;
                         prefs.edit().putLong("sleepAt", 0).putInt("sleep", 0).apply();
+                        noteStop("Stopped by the sleep timer (Settings > Sound).");
                         main.post(this::stopAll);
                     } else engine.volume = volume * duck * Math.min(1, left / 20000.0);
                 }
@@ -494,8 +504,9 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
             engine.hold(true); engine.setAudible(false);
             for (int i = 0; i < 40 && !engine.silent(); i++) { engine.render(buf, BLOCK); track.write(buf, 0, buf.length, AudioTrack.WRITE_BLOCKING); }
             savePosition();
-        } catch (Exception e) {
+        } catch (Exception | Error e) {
             error = "Playback stopped: " + e.getMessage();
+            noteStop(error);
             main.post(this::stopAll);
         } finally {
             if (track != null) { try { track.stop(); } catch (Exception ignored) { } track.release(); }
@@ -534,6 +545,7 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
 
     @Override public void onDestroy() {
         alive = false;
+        if (running) { running = false; noteStop("Android stopped the playing in the background."); prefs.edit().putBoolean("playing", false).putBoolean("stopKill", true).apply(); }
         storyLoader.shutdown();
         session.release();
         if (noisyOn) { try { unregisterReceiver(noisy); } catch (RuntimeException ignored) { } noisyOn = false; }
