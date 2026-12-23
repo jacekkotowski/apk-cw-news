@@ -38,6 +38,8 @@ public class MainActivity extends Activity {
     private final Object liveLock = new Object();
     private Live contact;
     private double contactKhz;
+    /** The lesson the live contact belongs to (Lesson kinds), or -1. */
+    private int lessonKind = -1;
     private String summary = "";
 
     @Override protected void onCreate(Bundle b) {
@@ -92,6 +94,15 @@ public class MainActivity extends Activity {
             CwService.split = Double.NaN;
             long now = System.currentTimeMillis();
             Regulars regs = CwService.regulars;
+            int lesson = lessonKind; lessonKind = -1;
+            if (p instanceof Lesson) {
+                Lesson ls = (Lesson) p;
+                boolean ok = ls.complete();
+                if (ok) prefs.edit().putInt("lessons", prefs.getInt("lessons", 0) | (1 << ls.kind)).apply();
+                summary = !ok ? "" : ls.kind == Lesson.RELAY ? "Lesson 7 done: you relayed the message and the answer. Well done."
+                    : "Lesson " + (ls.kind + 1) + " done: " + ls.firstTry() + " of " + ls.size() + " right the first time." + (ls.kind + 1 < Lesson.COUNT ? " Next: " + Lesson.TITLE[ls.kind + 1] + "." : "");
+                return;
+            }
             if (p instanceof Pileup) {
                 Pileup pu = (Pileup) p;
                 logPile(pu.takeLogged(true), now);
@@ -100,6 +111,7 @@ public class MainActivity extends Activity {
                 return;
             }
             Partner.Contact c = p.result();
+            if (lesson >= 0 && c.complete) prefs.edit().putInt("lessons", prefs.getInt("lessons", 0) | (1 << lesson)).apply();
             int reg = regs == null ? -1 : regs.index(c.call);
             if (c.overs > 0) {
                 Logbook.Rec r = new Logbook.Rec();
@@ -526,7 +538,7 @@ public class MainActivity extends Activity {
             Band b = CwService.band;
             // passLo and passHi are the receiver's passband in Hz around the frequency it listens on.
             int tone = prefs.getInt("pitch", 600);
-            double[] heard = Rx.heard(Math.max(Rx.WIDE, Math.min(Rx.NARROW, prefs.getInt("filter", Rx.WIDE))), tone, 1, 0);
+            double[] heard = Rx.heard(Math.max(Rx.WIDE, Math.min(Rx.VERY_WIDE, prefs.getInt("filter", Rx.WIDE))), tone, 1, 0);
             return "{\"on\":" + (b != null) + ",\"dial\":" + String.format(java.util.Locale.ROOT, "%.2f", CwService.dial) + ",\"rit\":" + CwService.rit
                 + ",\"passLo\":" + Math.round(heard[0]) + ",\"passHi\":" + Math.round(heard[1])
                 + ",\"low\":" + Band.LOW + ",\"high\":" + Band.HIGH + ",\"news\":" + Band.NEWS
@@ -588,7 +600,7 @@ public class MainActivity extends Activity {
                 o.put("myrig", prefs.getString("myrig", d.rig)); o.put("myant", prefs.getString("myant", d.ant));
                 o.put("power", prefs.getInt("power", d.power)); o.put("sendwpm", prefs.getInt("sendwpm", d.sendWpm)); o.put("manners", prefs.getInt("manners", d.manners)); o.put("sendwith", prefs.getInt("sendwith", d.sendWith));
                 o.put("kmode", prefs.getInt("kmode", Paddle.IAMBIC_B)); o.put("kswap", prefs.getInt("kswap", 0)); o.put("kvib", prefs.getInt("kvib", 1));
-                o.put("relay", prefs.getInt("relay", 0)); o.put("manmade", prefs.getInt("manmade", Radar.SOMETIMES));
+                o.put("relay", prefs.getInt("relay", 0)); o.put("manmade", prefs.getInt("manmade", Radar.SOMETIMES)); o.put("lessons", prefs.getInt("lessons", 0)); o.put("binaural", prefs.getInt("binaural", 0));
                 o.put("story", prefs.getString("story", ""));
                 o.put("wxreal", prefs.getInt("wxreal", 0)); o.put("wxplace", WxFetch.hasPlace(prefs) ? prefs.getString("wxshown", prefs.getString("wxplace", "")) : ""); o.put("wxstatus", WxFetch.status(prefs));
                 o.put("hint", prefs.getInt("hint", 1)); o.put("showtext", prefs.getInt("showtext", 0)); o.put("ckind", prefs.getInt("ckind", Partner.STANDARD));
@@ -790,6 +802,32 @@ public class MainActivity extends Activity {
             if (!b.startPileup(p, after)) return "A contact is already running.";
             e.send(k);
             synchronized (liveLock) { contact = p; contactKhz = khz; summary = ""; }
+            return "";
+        }
+        /**
+         * Lessons on the air, 0 to 6 (Lesson.TITLE). The contact lessons are a patient partner who calls you on the dial
+         * (a standard contact, then a chatty one); the others are the lesson station there.
+         */
+        @JavascriptInterface public String lesson(int kind) {
+            Band b = CwService.band;
+            if (b == null || CwService.engine == null) return "Press play to start the band.";
+            if (b.hasLive()) return "A contact is already running.";
+            if (!b.clearAt(CwService.dial)) return "Another station is on this frequency. Tune to a clear one.";
+            kind = Math.max(0, Math.min(Lesson.COUNT - 1, kind));
+            Profile me = profile();
+            Dsp.Rng rr = new Dsp.Rng(System.nanoTime());
+            Live l;
+            if (Lesson.onAir(kind)) {
+                Lesson ls = new Lesson(rr, b.scene(), me, kind);
+                if (!b.startLesson(CwService.dial, ls)) return "A contact is already running.";
+                l = ls;
+            } else {
+                Partner p = Partner.answering(rr, b.scene(), me, Profile.PATIENT, kind == Lesson.CONTACT ? Partner.STANDARD : Partner.CHATTY);
+                p.baseWpm = prefs.getInt("wpm", 20); p.logged = db.logCount();
+                if (!b.answerMe(CwService.dial, p, 1.5)) return "A contact is already running.";
+                l = p;
+            }
+            synchronized (liveLock) { contact = l; contactKhz = CwService.dial; summary = ""; lessonKind = kind; }
             return "";
         }
         /** Starts calling the DX station that works split, tuned to it or to its callers. */
@@ -1023,7 +1061,7 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void setFeedEnabled(String id, boolean on) { db.setEnabled(Long.parseLong(id), on); }
         @JavascriptInterface public void removeFeed(String id) { db.removeFeed(Long.parseLong(id)); }
-        @JavascriptInterface public void refresh() { new Thread(() -> Refresher.all(MainActivity.this), "refresh").start(); }
+        @JavascriptInterface public void refresh() { new Thread(() -> { try { Refresher.all(MainActivity.this); } catch (Throwable ignored) { } }, "refresh").start(); }
     }
 
     @Override protected void onActivityResult(int code, int result, Intent data) {

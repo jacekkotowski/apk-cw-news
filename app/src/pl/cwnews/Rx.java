@@ -6,7 +6,7 @@ package pl.cwnews;
  * down and the noise drops with it, then rushes back in the gaps. Pure Java, no allocation while running.
  */
 final class Rx {
-    static final int WIDE = 0, NORMAL = 1, NARROW = 2;
+    static final int WIDE = 0, NORMAL = 1, NARROW = 2, VERY_WIDE = 3;
     /** AGC modes: off, slow release, fast release. */
     static final int AGC_OFF = 0, AGC_SLOW = 1, AGC_FAST = 2;
     /** Signals above this level (the bulletin is 1) are compressed; the makeup gain brings the bulletin back to 1. */
@@ -23,8 +23,8 @@ final class Rx {
     private static final int ORDER = 8;
 
     /** The passband edges in Hz of audio pitch, for a width setting and the CW pitch. */
-    static double lo(int width, double tone) { return width == WIDE ? Math.max(150, tone - 400) : width == NARROW ? Math.max(100, tone - 125) : Math.max(120, tone - NORMAL_HZ / 2); }
-    static double hi(int width, double tone) { return width == WIDE ? tone + 1200 : width == NARROW ? tone + 125 : tone + NORMAL_HZ / 2; }
+    static double lo(int width, double tone) { return width == VERY_WIDE ? Math.max(100, tone - 500) : width == WIDE ? Math.max(150, tone - 400) : width == NARROW ? Math.max(100, tone - 125) : Math.max(120, tone - NORMAL_HZ / 2); }
+    static double hi(int width, double tone) { return width == VERY_WIDE ? tone + 2400 : width == WIDE ? tone + 1200 : width == NARROW ? tone + 125 : tone + NORMAL_HZ / 2; }
     /**
      * The range of station frequencies that are heard, in Hz relative to where the receiver listens. sign +1 is CW
      * (stations above the dial sound higher), -1 is CW-R (they sound lower, so the passband lies below the dial).

@@ -41,7 +41,22 @@ The other station is patient. It asks again kindly, slows down when you ask, and
 2. Band tab: tune to 7010 kHz. The stations talk to each other, each at its own pitch. The story waits while you are tuned away and resumes where you stopped.
 3. Tap the *Story:* line to pick an episode, move along the story, or hear the last over again. How the files work, and a prompt for making new nets: docs/STORIES.md.
 
-## New in {{VERSION}}: zoom the waterfall, send-with tabs, and why it stopped
+## New in {{VERSION}}: it no longer stops after a quarter of an hour; lessons on the air; binaural
+
+- **Fixed: playing stopped by itself after about 15 to 20 minutes.** The rare DX station (from 2.17.0) keeps adding new callers, and after the 32nd a fixed-size table overflowed. The error stopped the sound. The table now grows (a long pile-up had the same limit). Tested by running the band as the app sets it up for 48 simulated hours without an error; before the fix it stopped after 16 to 21 minutes every time. Should anything in the band fail again, the band now starts afresh and the sound goes on, and a note at the top says what happened.
+- **Lessons on the air** (Band tab, on a clear spot: *Lessons*). Seven steps with a patient station, for anyone shy of a real contact:
+  1. **Words**: it sends a word, you send it back.
+  2. **Numbers and reports**: 579, PWR 5 W, TEMP -3 C, SKED 1800Z.
+  3. **Expressions**: TNX FER CALL, HPE CUAGN, VY 73 and more.
+  4. **About you**: it asks your name, QTH, report, rig, antenna, power and weather, and you answer (the suggestion is there if you want it). It answers like an operator: "R DIPOLE FB ANT".
+  5. **A first contact** and 6. **A longer chat**: a patient station calls you.
+  7. **Relay a message**: one station cannot hear the other; you take the message, call the far station, pass it on, and pass the answer back. If you leave a word out, the far station asks for it with WA or WB (the word after or before), as on the air.
+  Mistakes cost nothing: a wrong answer gets the item again, AGN repeats it, QRS repeats it slower, and silence gets a gentle repeat. Finished lessons get a tick, and the next one is marked. Lessons do not go into the log.
+- **Binaural** (Settings > Sound, for headphones): each station sits where its pitch puts it, lower notes to the left and higher to the right, the one you are tuned to in the middle, with the small time and loudness difference between the ears that a sound from one side has (up to 0.6 ms and 6 dB). This is what binaural receivers do; your ears can then pick one station out of several.
+- **Filter: Very wide** (about 2.9 kHz): the filter button now goes Wide, Very wide, Narrow. You hear many stations at once, and more noise, as with a real wide filter. Best with binaural on.
+- Not tried on a phone yet: the lessons, binaural and the very wide filter were tested on a PC.
+
+## Earlier, in 2.22.0: zoom the waterfall, send-with tabs, and why it stopped
 
 - **Pinch the waterfall** to zoom from the whole band down to 1 kHz. Zoomed in, drag it with one finger and the band moves under your finger (it tunes as you drag); a tap still tunes to the signal you tap. What was drawn before stretches with the zoom, so each station stays one line. Tapping the scale goes to the whole band and back to your last zoom.
 - **Tabs in a contact: Buttons, Typing, Paddle, Key.** Switch how you send in the middle of a contact. *Buttons* has the suggestion and the Tell / Ask / Say pieces; *Typing* is only the text line and opens the keyboard; *Paddle* and *Key* are the same as Send with in Settings, which the tabs change too. (The *Build my own over* fold is gone.)

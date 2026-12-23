@@ -162,6 +162,29 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
             default: break;
         }
     }
+    private final java.util.ArrayDeque<Long> faults = new java.util.ArrayDeque<>();
+
+    /**
+     * The band threw: it is made again from the settings, and the fault is noted for the page (so it can be reported).
+     * Returns false after five faults in ten minutes, and then playing stops as before.
+     */
+    private boolean bandFault(RuntimeException e) {
+        long now = System.currentTimeMillis();
+        while (!faults.isEmpty() && now - faults.peekFirst() > 600000) faults.pollFirst();
+        faults.addLast(now);
+        if (faults.size() > 5) return false;
+        StackTraceElement[] st = e.getStackTrace();
+        String where = st.length == 0 ? "" : " in " + st[0].getClassName().replace("pl.cwnews.", "") + "." + st[0].getMethodName() + ":" + st[0].getLineNumber();
+        prefs.edit().putString("stopWhy", "Recovered: the band hit a fault (" + e.getClass().getSimpleName() + where + ") and started afresh; the sound went on. Please report this.")
+            .putLong("stopAt", now).putBoolean("stopKill", false).apply();
+        Band b = band;
+        band = null;
+        if (b == null || engine == null) return true;
+        engine.setBand(null);
+        readSettings();
+        return true;
+    }
+
     /** Remembers why playing stopped without the user asking, for the page to show next time. */
     private void noteStop(String why) { prefs.edit().putString("stopWhy", why).putLong("stopAt", System.currentTimeMillis()).putBoolean("stopKill", false).apply(); }
 
@@ -252,7 +275,7 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
         engine.bedDb = prefs.getInt("bedDb", -24);
         engine.setBed(prefs.getInt("bed", Bed.BAND));
         // The filter is the user's choice and starts wide (1.6 kHz). The rest of the receiver is fixed: CW side, slow AGC, no shift, peak filter or blanker.
-        engine.width = Math.max(Rx.WIDE, Math.min(Rx.NARROW, prefs.getInt("filter", Rx.WIDE)));
+        engine.width = Math.max(Rx.WIDE, Math.min(Rx.VERY_WIDE, prefs.getInt("filter", Rx.WIDE)));
         engine.agc = Rx.AGC_SLOW;
         engine.shift = 0;
         engine.apf = false;
@@ -280,6 +303,7 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
             // Radar and ionospheric sweeps (Sometimes by default), and echoes on signals from far away.
             band.setManMade(prefs.getInt("manmade", Radar.SOMETIMES));
             band.setEchoes(true);
+            band.setBinaural(prefs.getInt("binaural", 0) == 1);
             band.setActivity(2);
             band.setSpeed(wpm, eff);
             // A busy band; the weather is the user's choice, summer static by default (a new key, so that older choices do not apply). No real space weather.
@@ -344,7 +368,7 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
         if (b == null) return;
         String qth = pr == null ? "" : pr.qth;
         WxFetch.apply(prefs, b, qth);
-        if (WxFetch.due(prefs)) new Thread(() -> { if (WxFetch.weather(prefs, false)) WxFetch.apply(prefs, b, qth); }, "weather").start();
+        if (WxFetch.due(prefs)) new Thread(() -> { try { if (WxFetch.weather(prefs, false)) WxFetch.apply(prefs, b, qth); } catch (Throwable ignored) { } }, "weather").start();
     }
 
     private void setBandClock() {
@@ -460,6 +484,7 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
                 }
                 if (!trackOn) { track.play(); trackOn = true; }
                 Band fb = band;
+                try {
                 if (fb != null && ++liveBlocks % 100 == 0) fb.tickLive();
                 // Waits the chosen time of quiet on the frequency (and as long after the user last tuned) before moving.
                 double wait = Band.followDelayS(follow);
@@ -479,6 +504,11 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
                 }
                 engine.dialKhz = rxKhz();
                 engine.render(buf, BLOCK);
+                } catch (RuntimeException e) {
+                    // A fault in the made-up band must not end the listening: the band starts afresh and the sound goes on.
+                    if (!bandFault(e)) throw e;
+                    java.util.Arrays.fill(buf, 0);
+                }
                 meter = engine.meter();
                 newsAll.addAndGet(BLOCK); newsOn.addAndGet((int) Math.round(engine.takeNewsDuty() * BLOCK));
                 txAll.addAndGet(BLOCK); txOn.addAndGet((int) Math.round(engine.takeTxDuty() * BLOCK));
@@ -497,7 +527,7 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
                 if (t - lastSave > SAVE_EVERY_S * 1000L) savePosition();
                 if (refreshMin > 0 && t - lastRefresh > refreshMin * 60000L) {
                     lastRefresh = t;
-                    new Thread(() -> Refresher.all(this), "refresh").start();
+                    new Thread(() -> { try { Refresher.all(this); } catch (Throwable ignored) { } }, "refresh").start();
                 }
             }
             // Fade out instead of cutting the waveform.

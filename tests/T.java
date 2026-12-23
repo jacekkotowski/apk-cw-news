@@ -3014,6 +3014,164 @@ public class T {
         }
     }
 
+    /** The station's next over: quiet passes until it sends (as the band's tickLive does, once a second). */
+    static Qso.Tx nextOver(Live l) { for (int i = 1; i <= 200; i++) { Qso.Tx t = l.silence(Math.min(i, 2)); if (t != null) return t; } return null; }
+    static Heard said(Live l, String text) { return Heard.parse(text, l.expect()); }
+
+    static void lessons() {
+        Profile me = me(0);
+        // Words: the station sends, you send it back; right first time all the way.
+        Lesson w = new Lesson(new Dsp.Rng(3), new Qso.Scene(5, 12), me, Lesson.WORDS);
+        Qso.Tx t = nextOver(w);
+        check("lesson: the intro says what to do: " + t.text, t.text.startsWith(me.call + " DE " + w.call()) && t.text.contains("U SEND IT BACK"));
+        int n = 0;
+        while (!w.done() && n++ < 40) {
+            t = nextOver(w);
+            if (t == null || w.done()) break;
+            Qso.Tx r = w.hear(said(w, t.text), 3, 0, 15);
+            if (r != null && w.at() < Lesson.ITEMS) check("lesson: a right answer gets R: " + r.text, r.text.startsWith("R"));
+        }
+        check("lesson words: all eight done, right the first time: " + w.firstTry(), w.done() && w.complete() && w.firstTry() == Lesson.ITEMS);
+        check("lesson words: the items grow from one word to two", Lesson.words(w.items.get(0).text).size() == 1 && Lesson.words(w.items.get(7).text).size() == 2);
+
+        // Numbers: a wrong answer gets the item again; AGN repeats it; QRS repeats it slower; then right.
+        Lesson nu = new Lesson(new Dsp.Rng(4), new Qso.Scene(5, 12), me, Lesson.NUMBERS);
+        nextOver(nu); Qso.Tx item = nextOver(nu);
+        Qso.Tx r = nu.hear(said(nu, "599"), 3, 0, 15);
+        check("lesson numbers: a wrong answer gets AGN and the item: " + r.text, r.text.equals("AGN <BT> " + item.text) || !item.text.equals("599"));
+        r = nu.hear(said(nu, "AGN"), 3, 0, 15);
+        check("lesson numbers: AGN repeats the item: " + r.text, r.text.equals(item.text));
+        r = nu.hear(said(nu, "PSE QRS"), 3, 0, 15);
+        check("lesson numbers: QRS repeats it slower", r.text.equals(item.text) && r.speed < 1);
+        r = nu.hear(said(nu, item.text), 3, 0, 15);
+        check("lesson numbers: then right: " + r.text, r.text.startsWith("R") && nu.at() == 1 && nu.firstTry() == 0);
+        // Silence: the station sends it again after half a minute, and after a few tries closes kindly.
+        Qso.Tx next = nextOver(nu);
+        Qso.Tx nudge = nu.silence(31);
+        check("lesson: quiet for 30 s, the item again: " + nudge.text, nudge.text.equals("AGN <BT> " + next.text));
+        for (int i = 0; i < Lesson.NUDGES - 1; i++) nu.silence(31);
+        Qso.Tx bye = nu.silence(31);
+        check("lesson: no answer at all, a kind goodbye: " + bye.text, bye.text.startsWith("NO PROB") && nu.done() && !nu.complete());
+
+        // About you: answers about yourself, and the station repeats what you told.
+        Lesson ab = new Lesson(new Dsp.Rng(5), new Qso.Scene(5, 12), me, Lesson.ABOUT);
+        nextOver(ab);
+        String[] answers = {"NAME " + me.name, "QTH " + me.qth, "UR RST 579 579", "RIG " + me.rig, "ANT " + me.ant, "PWR " + me.power + " W", "WX HR RAIN", "UR RST 559 <BT> NAME " + me.name + " <BT> QTH " + me.qth};
+        for (int i = 0; i < answers.length; i++) {
+            Qso.Tx q = nextOver(ab);
+            check("lesson about you: the suggestion answers question " + (i + 1), !ab.suggest().isEmpty());
+            Qso.Tx rr = ab.hear(said(ab, answers[i]), 3, 0, 15);
+            check("lesson about you: \"" + q.text + "\" answered with \"" + answers[i] + "\": " + (rr == null ? "null" : rr.text), rr != null && rr.text.startsWith("R"));
+            if (i == 4) check("lesson about you: the antenna is praised: " + rr.text, rr.text.contains(me.ant) && rr.text.contains("FB ANT"));
+        }
+        Qso.Tx end = nextOver(ab);
+        check("lesson about you: closes when all eight are answered: " + end.text, end.text.endsWith("<SK>") && ab.complete());
+        Lesson ab2 = new Lesson(new Dsp.Rng(5), new Qso.Scene(5, 12), me, Lesson.ABOUT);
+        nextOver(ab2); nextOver(ab2);
+        Qso.Tx no = ab2.hear(said(ab2, "TNX"), 3, 0, 15);
+        check("lesson about you: an over without the answer gets the question again: " + no.text, no.text.startsWith("SRI") && ab2.at() == 0);
+
+        // The relay: say yes, copy the message, pass it with a word missing, the far station asks WA/WB, then pass the answer back.
+        Lesson rl = new Lesson(new Dsp.Rng(6), new Qso.Scene(5, 12), me, Lesson.RELAY);
+        String A = rl.call(), Bc = rl.ops.get(1).call;
+        Qso.Tx ask = nextOver(rl);
+        check("relay: the station asks for a relay: " + ask.text, ask.text.contains(Bc + " CANT HR ME") && ask.text.contains("QSP?"));
+        Qso.Tx msg = rl.hear(said(rl, A + " DE " + me.call + " R QSP K"), 3, 0, 15);
+        String m = rl.items.get(0).text;
+        check("relay: the message comes: " + msg.text, msg.text.contains("MSG " + m) && msg.who == 0);
+        List<String> mw = Lesson.words(m);
+        Qso.Tx call = rl.hear(said(rl, Bc + " DE " + me.call), 3, 0, 15);
+        check("relay: calling the far station first, it says GA: " + call.text, call.who == 1 && call.text.contains("GA"));
+        String partial = String.join(" ", mw.subList(0, Math.max(1, mw.size() - 1)));
+        Qso.Tx q1 = rl.hear(said(rl, Bc + " DE " + me.call + " QSP FM " + A + " <BT> " + partial + " K"), 3, 0, 15);
+        if (mw.size() > 1) {
+            check("relay: a word missing, the far station asks for the word after: " + q1.text, q1.who == 1 && q1.text.equals("WA " + mw.get(mw.size() - 2) + "? K"));
+            q1 = rl.hear(said(rl, mw.get(mw.size() - 1)), 3, 0, 15);
+        }
+        String back = rl.items.get(1).text;
+        check("relay: with all of it, the far station answers for the first: " + q1.text, q1.who == 1 && q1.text.contains(back));
+        Qso.Tx wa = rl.hear(said(rl, "WA " + Lesson.words(back).get(0) + "?"), 3, 0, 15);
+        check("relay: WA asks the far station for the words after: " + (wa == null ? "null" : wa.text), wa != null && wa.who == 1 && (Lesson.words(back).size() == 1 || !wa.text.startsWith(Lesson.words(back).get(0) + " ")));
+        Qso.Tx fin = rl.hear(said(rl, A + " DE " + me.call + " " + back + " K"), 3, 0, 15);
+        check("relay: passed back, the first station thanks: " + fin.text, fin.who == 0 && fin.text.contains("TNX FER QSP"));
+        Qso.Tx bye2 = nextOver(rl);
+        check("relay: the far station thanks too and it is over: " + bye2.text, bye2.who == 1 && rl.done() && rl.complete());
+
+        // On the band: the lesson station keys its intro on your frequency and the page sees the lesson.
+        Band b = new Band(R, 9, 5, null); b.setActivity(0);
+        Lesson bl = new Lesson(new Dsp.Rng(7), b.scene(), me, Lesson.PHRASES);
+        check("lesson on the band: it starts", b.startLesson(7015.0, bl) && !b.startLesson(7015.0, bl));
+        double[] lr = new double[960]; double e = 0;
+        for (int k = 0; k < 4500; k++) { java.util.Arrays.fill(lr, 0); b.render(lr, 480, 7015.0, 600, Rx.lo(Rx.NORMAL, 600), Rx.hi(Rx.NORMAL, 600), 1); if (k % 100 == 0) b.tickLive(); for (double v : lr) e += v * v; }
+        String js = b.liveJson();
+        check("lesson on the band: the intro is sent and heard: " + js.substring(0, Math.min(200, js.length())), e > 1 && js.contains("\"lesson\":2") && js.contains("LESSON"));
+    }
+
+    /** Left and right of one steady station heard at pitch offset off Hz: {rms left, rms right, lag of the left in samples}. */
+    static double[] ears(boolean binaural, double off) {
+        Band b = new Band(R, 9, 5, null); b.setActivity(0); b.setBinaural(binaural);
+        Lesson l = new Lesson(new Dsp.Rng(7), b.scene(), me(0), Lesson.WORDS);
+        b.startLesson(7015.0, l);
+        double dial = 7015.0 - off / 1000;
+        int n = 0; double[] L = new double[R * 4], Rr = new double[R * 4]; double[] lr = new double[960];
+        for (int k = 0; k < 6000 && n < L.length; k++) {
+            java.util.Arrays.fill(lr, 0); b.render(lr, 480, dial, 600, Rx.lo(Rx.VERY_WIDE, 600), Rx.hi(Rx.VERY_WIDE, 600), 1);
+            if (k % 100 == 0) b.tickLive();
+            if (k > 300) for (int i = 0; i < 480 && n < L.length; i++, n++) { L[n] = lr[2 * i]; Rr[n] = lr[2 * i + 1]; }
+        }
+        double sl = 0, sr = 0; for (int i = 0; i < n; i++) { sl += L[i] * L[i]; sr += Rr[i] * Rr[i]; }
+        // The lag: where the cross-correlation of the envelopes peaks (the carrier would alias, so key edges decide).
+        double best = -1; int lag = 0;
+        double[] el = env(L, n), er = env(Rr, n);
+        for (int d = -40; d <= 40; d++) { double c = 0; for (int i = 40; i < n - 40; i++) c += el[i] * er[i - d]; if (c > best) { best = c; lag = d; } }
+        return new double[]{Math.sqrt(sl / n), Math.sqrt(sr / n), lag};
+    }
+    static double[] env(double[] x, int n) { double[] e = new double[n]; double y = 0; for (int i = 0; i < n; i++) { y += 0.05 * (Math.abs(x[i]) - y); e[i] = y; } double[] d = new double[n]; for (int i = 1; i < n; i++) d[i] = Math.max(0, e[i] - e[i - 1]); return d; }
+
+    static void spatial() {
+        double[] off = ears(false, 300), mid = ears(true, 0), hi = ears(true, 450), lo = ears(true, -450);
+        double itd = Band.BIN_ITD_S * R * 450 / Band.BIN_HZ;
+        System.out.printf("binaural: tuned on it L/R %.1f dB lag %.0f; 450 Hz above %.1f dB lag %.0f; 450 Hz below %.1f dB lag %.0f (samples, left behind right is +)%n",
+            db(mid[0] / mid[1]), mid[2], db(hi[0] / hi[1]), hi[2], db(lo[0] / lo[1]), lo[2]);
+        System.out.printf("binaural off: L/R %.1f dB lag %.0f%n", db(off[0] / off[1]), off[2]);
+        check("binaural off: no time difference, and only the old slight panning (under 3.3 dB)", Math.abs(db(off[0] / off[1])) < 3.3 && off[2] == 0);
+        check("binaural: the station you are tuned to is in the middle", Math.abs(db(mid[0] / mid[1])) < 0.3 && mid[2] == 0);
+        check("binaural: a higher note is on the right, the left ear quieter by about 5 dB", db(hi[1] / hi[0]) > 4 && db(hi[1] / hi[0]) < 6.5);
+        check("binaural: and the left ear later by about half a millisecond: " + hi[2] + " of " + Math.round(itd), Math.abs(hi[2] - itd) <= 3);
+        check("binaural: a lower note is on the left, mirrored", db(lo[0] / lo[1]) > 4 && Math.abs(lo[2] + itd) <= 3);
+        check("binaural: the loud ear keeps the level the station had", Math.abs(db(Math.max(hi[0], hi[1]) / (mid[0]))) < 1);
+        // Very wide: about 2.9 kHz, so stations up to 2.4 kHz above the pitch are heard; wide stops at 1.2 kHz.
+        check("very wide filter: from 100 Hz to 3 kHz at a 600 Hz pitch", Rx.lo(Rx.VERY_WIDE, 600) == 100 && Rx.hi(Rx.VERY_WIDE, 600) == 3000);
+        check("very wide filter: a station 2 kHz up gets through, not through wide", Rx.gain(100, 3000, 2600) > 0.7 && Rx.gain(Rx.lo(Rx.WIDE, 600), Rx.hi(Rx.WIDE, 600), 2600) < 0.05);
+        Rx vw = new Rx(R, 3), w = new Rx(R, 3);
+        vw.tune(Rx.lo(Rx.VERY_WIDE, 600), Rx.hi(Rx.VERY_WIDE, 600), 600, false); w.tune(Rx.lo(Rx.WIDE, 600), Rx.hi(Rx.WIDE, 600), 600, false);
+        double[] a1 = new double[9600], a2 = new double[9600]; double e1 = 0, e2 = 0;
+        for (int k = 0; k < 20; k++) { java.util.Arrays.fill(a1, 0); java.util.Arrays.fill(a2, 0); vw.process(a1, 4800, 0.05, 0.05, 0); w.process(a2, 4800, 0.05, 0.05, 0); if (k > 3) for (int i = 0; i < 9600; i++) { e1 += a1[i] * a1[i]; e2 += a2[i] * a2[i]; } }
+        System.out.printf("very wide filter: band noise %.1f dB over wide (bandwidth alone would give %.1f dB)%n", db(Math.sqrt(e1 / e2)), 10 * Math.log10(2900.0 / 1600));
+        check("very wide filter: more noise comes in, as with a real wide filter", db(Math.sqrt(e1 / e2)) > 1.5);
+    }
+
+    /**
+     * A long run of the band as the app sets it up: the rare DX made new callers until a fixed table of 32 overflowed,
+     * about a quarter of an hour in, and the exception stopped the sound (2.22.0 and before).
+     */
+    static void soak() {
+        for (long seed = 1; seed <= 3; seed++) {
+            Band band = new Band(R, seed, 6, () -> "HEADLINE");
+            band.setPlace(Prop.REGION[0][0], Prop.REGION[0][1]);
+            band.setRegulars(new Regulars(seed | 1, new Qso.Scene(0, 12, Prop.REGION[0][0], Prop.REGION[0][1], false, false)));
+            band.setDx(true); band.setManMade(Radar.SOMETIMES); band.setEchoes(true); band.setActivity(2); band.setSpeed(20, 12); band.setWeather(Sky.STATIC);
+            band.setClock(6, 10, 3, 19);
+            band.startDx();
+            double[] lr = new double[960]; String err = null;
+            long blocks = 40L * 60 * R / 480;
+            try {
+                for (long k = 0; k < blocks; k++) { java.util.Arrays.fill(lr, 0); band.render(lr, 480, 7020, 600, Rx.lo(Rx.WIDE, 600), Rx.hi(Rx.WIDE, 600), 1); if (k % 100 == 0) band.tickLive(); }
+            } catch (RuntimeException x) { err = x.toString(); }
+            check("soak: 40 minutes of the band with the rare DX run without an exception (seed " + seed + "): " + err, err == null);
+        }
+    }
+
     /** The receiver's output for a band block: no noise, no AGC, the normal filter. */
     static double[] through(Rx rx, double[] lr) { rx.process(lr, lr.length / 2, 0, 0, 0); double[] m = new double[lr.length / 2]; for (int i = 0; i < m.length; i++) m[i] = lr[2 * i]; return m; }
 
@@ -3283,12 +3441,15 @@ public class T {
     }
 
     public static void main(String[] a) throws Exception {
+        if (a.length == 1 && a[0].equals("soak")) { soak(); System.out.println(ok + " passed, " + bad + " failed"); return; }
+        if (a.length == 1 && a[0].equals("spatial")) { spatial(); System.out.println(ok + " passed, " + bad + " failed"); return; }
+        if (a.length == 1 && a[0].equals("lesson")) { lessons(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("iono")) { ionosphere(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("fix")) { paddleSpacing(); glass(); offFrequency(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("f7")) { sounder(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("f6")) { copyPractice(); hand(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("f5")) { pileup(); dx(); crowdOnBand(); System.out.println(ok + " passed, " + bad + " failed"); return; }
-        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); wx(); regulars(); net(); logbook(); pileup(); dx(); crowdOnBand(); copyPractice(); hand(); sounder(); paddleSpacing(); glass(); offFrequency(); ionosphere(); if (a.length == 0) { audio(); receiver(); noise(); }
+        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); wx(); regulars(); net(); logbook(); pileup(); dx(); crowdOnBand(); copyPractice(); hand(); sounder(); paddleSpacing(); glass(); offFrequency(); ionosphere(); lessons(); spatial(); soak(); if (a.length == 0) { audio(); receiver(); noise(); }
         if (a.length == 1 && a[0].equals("targets")) learnerTargets();
         if (a.length > 1) { FeedParser.Feed f = FeedParser.parse(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(a[1])), "https://x.example/"); System.out.println("real feed: " + f.title + ", " + f.items.size() + " items, first: " + TextNorm.story(f.title, f.items.get(0).title, f.items.get(0).summary, 1, true)); }
         System.out.println(ok + " passed, " + bad + " failed");

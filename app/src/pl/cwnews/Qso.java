@@ -321,7 +321,9 @@ final class Qso {
         final List<Op> ops = new ArrayList<>();
         final double[] temp = new double[COUNTRIES.length];
         /** Current sending speed of each operator, and a slower speed they were asked for (0 if none). */
-        final double[] spd = new double[32], want = new double[32];
+        /** Speed and wished speed per operator id. They grow: a DX or a pile-up keeps adding callers for as long as it runs. */
+        double[] spd = new double[32], want = new double[32];
+        private void room(int id) { if (id >= spd.length) { int n = Math.max(id + 1, 2 * spd.length); spd = java.util.Arrays.copyOf(spd, n); want = java.util.Arrays.copyOf(want, n); } }
 
         Gen(Dsp.Rng r, Scene scene, String headline, List<Tx> tx) {
             this.r = r; this.scene = scene; this.month = scene.month; this.hourUtc = scene.hourUtc; this.headline = headline; this.tx = tx;
@@ -437,6 +439,7 @@ final class Qso {
             // What the listener hears: the station's own strength less the path to the listener.
             o.lossDb = Math.min(60, o.baseDb + (scene.here ? Prop.pathLossDb(scene.lat, scene.lon, o.lat, o.lon, month, hourUtc) : 0));
             o.qsbDb = 2 + 12 * r.uniform();
+            room(o.id);
             spd[o.id] = o.speed;
             ops.add(o);
             return o;
@@ -485,6 +488,7 @@ final class Qso {
             weather(o);
             sknKey(o);
             o.lossDb = Math.min(60, o.baseDb + (scene.here ? Prop.pathLossDb(scene.lat, scene.lon, o.lat, o.lon, month, hourUtc) : 0));
+            room(o.id);
             spd[o.id] = o.speed;
             ops.add(o);
             return o;

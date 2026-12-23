@@ -14,7 +14,7 @@ Proposed on 2026-12-17, after 2.12.1. **F1 (the iambic paddle) is built in 2.13.
 | F6 | Copy practice and feedback on your sending (K8), built in 2.18.0 | Copy practice is scored after a contact only, so contacts stay score-free. |
 | F7 | Relay clicks under the tone, built in 2.20.0 | Atmosphere, kept small. American Morse is dropped. |
 | F8 | More bands (80 m, 30 m, 20 m) and a 500 kHz time-machine station | Larger: a second dial range and a propagation model for each band. |
-| F9 | Traffic net: pass a radiogram | Reuses `Heard` and `Partner`. |
+| F9 | Traffic net: pass a radiogram | Reuses `Heard` and `Partner`. A first step is built in 2.23.0: lesson 7, relaying a message between two stations (`Lesson.RELAY`, with WA / WB). |
 | F10 | Vibration and light output | Small, any time. |
 | F11 | Reading a real radio through the microphone | Uncertain. It depends on how `KeyDecoder` copes with real band noise. |
 

@@ -4,7 +4,7 @@ import json, pathlib
 from playwright.sync_api import sync_playwright
 FAKE = """
 window.calls=[];window.mst={running:true,perm:true,calibrated:false,fist:false,key:true,heard:'CQ DE',sent:'',have0:false,have1:false,have2:false,warming:false,warm:'',pitch:812};window.fake={status:'stopped',title:'',source:'',word:0,words:0,error:'',id:'-1',refreshing:false,news:{state:'no_feeds',failed:0}};
-window.slist=[{id:'asset:a.txt',title:'Hail Mary Net',added:false,total:600,episodes:[{t:'WAKING UP',first:0},{t:'THE BLIP',first:100},{t:'ROCKY',first:300}]},{id:'file:mine.txt',title:'My Book',added:true,total:50,episodes:[{t:'',first:0}]}];window.sline=250;window.sCalls=[];window.fs=[];window.st={relay:0,manmade:1,wpm:20,eff:12,pitch:600,volume:80,mode:0,abbr:1,band:1,activity:1,bed:1,bedDb:-24,width:1,agc:1,span:40,region:0,auto:1,announce:1,age:0,refresh:30,filter:0,follow:0,sleep:0,mycall:'SP0CWN',myname:'JACEK',myqth:'KRAKOW',myrig:'FT891',myant:'DIPOLE',power:10,sendwpm:15,manners:0,sendwith:0,hint:1,showtext:0,ckind:1,side:0,shift:0,apf:0,nb:0,weather:0,realwx:0,kmode:0,kswap:0,kvib:1,wxreal:0,wxplace:'',wxstatus:'Made-up weather, new each hour.'};window.pst={running:true,heard:'',sent:'',key:false,ms:8};
+window.slist=[{id:'asset:a.txt',title:'Hail Mary Net',added:false,total:600,episodes:[{t:'WAKING UP',first:0},{t:'THE BLIP',first:100},{t:'ROCKY',first:300}]},{id:'file:mine.txt',title:'My Book',added:true,total:50,episodes:[{t:'',first:0}]}];window.sline=250;window.sCalls=[];window.fs=[];window.st={relay:0,manmade:1,binaural:0,lessons:0,wpm:20,eff:12,pitch:600,volume:80,mode:0,abbr:1,band:1,activity:1,bed:1,bedDb:-24,width:1,agc:1,span:40,region:0,auto:1,announce:1,age:0,refresh:30,filter:0,follow:0,sleep:0,mycall:'SP0CWN',myname:'JACEK',myqth:'KRAKOW',myrig:'FT891',myant:'DIPOLE',power:10,sendwpm:15,manners:0,sendwith:0,hint:1,showtext:0,ckind:1,side:0,shift:0,apf:0,nb:0,weather:0,realwx:0,kmode:0,kswap:0,kvib:1,wxreal:0,wxplace:'',wxstatus:'Made-up weather, new each hour.'};window.pst={running:true,heard:'',sent:'',key:false,ms:8};
 window.Android={stopSeen:()=>calls.push(['stopSeen']),batteryAsk:()=>calls.push(['battery']),state:()=>JSON.stringify(fake),settings:()=>JSON.stringify(st),feeds:()=>JSON.stringify(fs),
 recent:()=>JSON.stringify([{id:'5',title:'<b>Not markup</b>',source:'HN',heard:false}]),
 set:(k,v)=>{calls.push(['set',k,v]);st[k]=v;if(k==='wpm'&&st.eff>v)st.eff=v;},command:c=>calls.push([c]),playStory:i=>calls.push(['story',i]),
@@ -19,7 +19,7 @@ log:()=>JSON.stringify([{id:'4',at:Date.now()-3600000,call:'SP9ZZZ',name:'OLA',q
 band:()=>JSON.stringify({story:{on:true,khz:7010,title:'Hail Mary Net',ep:2,eps:3,epTitle:'THE BLIP',line:window.sline,total:600,call:'RKY',now:'Rocky, Eridian engineer',sending:true,waiting:false},wx:{on:true,khz:7000,call:'QWX',real:true,place:'Berlin',obs:'1945',sending:true},on:true,dial:window.dialV||7020,rit:window.ritV||0,passLo:-200,passHi:200,low:7000,high:7040,news:7020,contest:'CQ WW CW',events:window.evx||{skn:false,net:true,netKhz:7036,checkIn:true},sky:'Thunderstorms in the distance: crackling static.',act:[{k:7012.3,l:.8,on:true},{k:7031.1,l:.3,on:false}]}),
 panel:()=>JSON.stringify({s:0.3,n:1,t:[window.txK||7015,window.txD||0],w:[[7012.3,.8,1],[7031.1,.3,0]]}),wxFind:t=>{calls.push(['wxfind',t]);setTimeout(()=>{if(t==='Atlantis'){onWxFound({error:'No place called Atlantis was found.'});return;}st.wxplace='Berlin, Germany';st.wxstatus='Getting the weather for Berlin…';onWxFound({place:'Berlin, Germany',status:st.wxstatus});},50);},paddleOn:o=>calls.push(['padOn',o]),paddle:(l,d)=>calls.push(['pad',l,d]),paddleState:()=>JSON.stringify(window.pst),setRit:v=>{window.ritV=v;calls.push(['rit',v]);},tick:()=>calls.push(['tick']),bandCopy:()=>'DL1ABC: CQ CQ',setDial:v=>{window.dialV=v;calls.push(['dial',v]);},nextSignal:d=>{calls.push(['next',d]);return 7012.3;},stories:()=>JSON.stringify(slist),chooseStory:i=>{calls.push(['chooseStory',i]);st.story=i;return '';},pickStory:()=>{calls.push(['pick']);st.story='file:mine.txt';setTimeout(()=>window.onStoryPicked({id:'file:mine.txt',title:'My Book'}),10);},removeStory:i=>{calls.push(['rmStory',i]);slist.pop();st.story='';return '';},storyFrom:l=>{calls.push(['storyFrom',l]);window.sline=l;},abbrevs:()=>JSON.stringify([{a:'ES',m:'and',l:1},{a:'CQ',m:'calling any station',l:0}])};
 Object.assign(window.Android,{
-pileup:k=>{calls.push(['pileup',k]);window.live={on:true,pile:['park','summit','dx'][k],worked:0,waiting:3,call:'',stage:0,done:false,sending:true,khz:7026,tx:7026,hint:'3 stations are calling. Send one call and a report.',suggest:'DL1ABC 5NN',lines:['DL1ABC: DL1ABC','F5XY: F5XY F5XY'],partial:''};return '';},
+lesson:k=>{calls.push(['lesson',k]);return '';},pileup:k=>{calls.push(['pileup',k]);window.live={on:true,pile:['park','summit','dx'][k],worked:0,waiting:3,call:'',stage:0,done:false,sending:true,khz:7026,tx:7026,hint:'3 stations are calling. Send one call and a report.',suggest:'DL1ABC 5NN',lines:['DL1ABC: DL1ABC','F5XY: F5XY F5XY'],partial:''};return '';},
 callDx:()=>{calls.push(['calldx']);window.live={on:true,split:true,listenLo:7005.3,listenHi:7006.3,call:'FT5ZM',stage:0,done:false,sending:false,khz:7004.3,tx:7004.3,splitOn:false,hint:'FT5ZM works split, listening up 1 to 2 kHz.',suggest:'SP0CWN',lines:['FT5ZM: TU UP'],partial:''};return '';},
 copyAnswer:(id,a)=>{calls.push(['copy',id,JSON.parse(a)]);return JSON.stringify({score:81,rows:[{st:0,f:'call',you:'SP9XYZ',sent:'SP9XYZ',mark:'right'},{st:0,f:'name',you:'JAM',sent:'JAN',mark:'wrong'},{st:1,f:'call',you:'DL1ABD',sent:'DL1ABC',mark:'close'},{st:1,f:'rst',you:'',sent:'5NN',mark:'missed'}],avg:74,n:3,total:3});},copySkip:id=>calls.push(['copyskip',id]),
 hand:()=>JSON.stringify(window.handD||{n:0}),
@@ -148,7 +148,7 @@ with sync_playwright() as p:
     g.click('#stopbat'); assert calls()[-1] == ['battery']
     g.evaluate("fake.stopWhy='Paused: another app started playing sound.';fake.stopKill=false"); g.wait_for_timeout(700)
     assert g.inner_text('#stopt') == 'Paused at 14:32: another app started playing sound.' and not g.is_visible('#stopbat'), g.inner_text('#stopt')
-    g.click('#stopok'); assert calls()[-1] == ['stopSeen'] and not g.is_visible('#stopnote'); g.evaluate("fake.stopWhy='';fake.battery=true")
+    g.click('#stopok'); assert calls()[-1] == ['stopSeen'] and not g.is_visible('#stopnote'), calls()[-4:]; g.evaluate("fake.stopWhy='';fake.battery=true")
     g.click('#scale'); assert calls()[-1] == ['set','zoom',40]; g.click('#scale'); assert calls()[-1] == ['set','zoom',400]
     # Pinch the waterfall: two fingers apart zoom in, the scale shows the narrower window; together zoom out.
     def ptr(t, i, x, y=60): g.dispatch_event('#fall', 'pointer' + t, {'pointerId': i, 'clientX': x, 'clientY': y, 'isPrimary': i == 1})
@@ -181,7 +181,18 @@ with sync_playwright() as p:
     g.click('.seg[data-k=relay] button[data-v="0"]')
     g.click('button[data-h=h-relay]'); g.evaluate("openSec('station')"); g.wait_for_timeout(100)
     g.click('nav button[data-t=band]'); g.wait_for_timeout(100)
-    g.click('#bfilt'); assert calls()[-1] == ['set','filter',2]
+    # The filter button goes round: Wide, Very wide, Narrow, Wide.
+    assert g.inner_text('#bfilt') == 'Filter: Wide'
+    g.click('#bfilt'); assert calls()[-1] == ['set','filter',3] and g.inner_text('#bfilt') == 'Filter: Very wide'
+    g.click('#bfilt'); assert calls()[-1] == ['set','filter',2] and g.inner_text('#bfilt') == 'Filter: Narrow'
+    g.click('#bfilt'); assert calls()[-1] == ['set','filter',0] and g.inner_text('#bfilt') == 'Filter: Wide'
+    g.click('#bfilt'); g.click('#bfilt')
+    # Binaural: a switch in Settings > Sound, in the summary when on.
+    g.click('nav button[data-t=settings]'); g.wait_for_timeout(100); g.evaluate("openSec('sound')"); g.wait_for_timeout(100)
+    assert g.locator('.seg[data-k=binaural] button.on').inner_text() == 'Off'
+    g.click('.seg[data-k=binaural] button[data-v="1"]'); assert calls()[-1] == ['set','binaural',1]; g.wait_for_timeout(100)
+    assert 'binaural' in g.inner_text('#sum-sound'), g.inner_text('#sum-sound')
+    g.click('.seg[data-k=binaural] button[data-v="0"]'); g.evaluate("openSec('station')"); g.click('nav button[data-t=band]'); g.wait_for_timeout(100)
     g.evaluate('document.querySelector(".seg[data-k=showtext] button[data-v=\'0\']").click()'); g.wait_for_timeout(700); assert 'CQ CQ' in g.inner_text('#ctrans')  # one window: the tuned station's text when no contact is running
     assert 'CQ WW CW weekend \u00b7 QRS net on 7036' in g.inner_text('#contest'), g.inner_text('#contest')
     # The QRS net: while it takes check-ins, the answer button checks in.
@@ -189,6 +200,20 @@ with sync_playwright() as p:
     assert g.inner_text('#cans') == 'Check in to the net' and g.is_visible('#cans') and not g.is_visible('#ccq'), (g.inner_text('#cans'), g.is_visible('#cans'), g.is_visible('#ccq'), g.evaluate('JSON.stringify(live)'))
     g.click('#cans'); g.wait_for_timeout(100); assert calls()[-1] == ['checkin'] and 'In the QRS net, net control IK1NET' in g.inner_text('#ccall'), g.inner_text('#ccall')
     g.evaluate("window.live={on:false,canAnswer:true,canCall:true,tx:7015,summary:''}"); g.wait_for_timeout(700); assert g.inner_text('#cans') == 'Answer the CQ'
+    # Lessons: on a clear spot the Lessons button lists seven, marks the done ones and the next; one starts on the dial.
+    g.evaluate("window.live={on:false,canAnswer:false,canCall:true,tx:7026,summary:''};st.lessons=3"); g.wait_for_timeout(700)
+    assert g.is_visible('#clesson') and not g.is_visible('#clessons')
+    g.click('#clesson'); assert g.is_visible('#clessons') and g.locator('#clist .lsn').count() == 7
+    marks = g.locator('#clist .lsn b').all_inner_texts(); assert marks[:3] == ['\u2713', '\u2713', '3'], marks
+    assert g.locator('#clist .lsn').nth(2).locator('i').inner_text() == 'Next' and g.locator('#clist i').count() == 1
+    g.locator('#clist .lsn').nth(2).click(); g.wait_for_timeout(100)
+    assert calls()[-1] == ['lesson', 2] and not g.is_visible('#clessons')
+    g.evaluate("window.live={on:true,lesson:2,item:2,items:8,call:'K1ABC',stage:2,done:false,sending:false,khz:7026,tx:7026,hint:'Send back what you hear, then wait.',suggest:'',lines:['K1ABC: TNX FER CALL'],partial:'',canAnswer:false,canCall:false}"); g.wait_for_timeout(700)
+    assert g.inner_text('#ccall') == 'Lesson 3 \u00b7 Expressions \u00b7 3 of 8', g.inner_text('#ccall')
+    assert g.is_visible('#chint') and 'Send back' in g.inner_text('#chint') and not g.is_visible('#csug')
+    g.evaluate("window.live={on:false,canAnswer:false,canCall:true,tx:7026,summary:'Lesson 3 done: 7 of 8 right the first time.'};st.lessons=7"); g.wait_for_timeout(700)
+    assert 'Lesson 3 done' in g.inner_text('#csum') and g.is_visible('#ccq')
+    g.click('#clesson'); assert g.locator('#clist .lsn').nth(3).locator('i').inner_text() == 'Next'; g.click('#clesson')
     # Pile-up: on a clear spot the Pile-up button offers three kinds; the card counts the contacts and shows the hint.
     g.evaluate("window.live={on:false,canAnswer:false,canCall:true,tx:7026,summary:''}"); g.wait_for_timeout(700)
     assert g.is_visible('#cpile') and not g.is_visible('#cpiles') and g.is_visible('#ccq')

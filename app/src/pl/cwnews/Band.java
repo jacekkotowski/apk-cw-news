@@ -53,6 +53,10 @@ final class Band {
         /** What this station sent lately, for its echoes; null until one of its operators has an echo. */
         double[] ring;
         int ringAt;
+        /** Binaural: the last samples for the later ear, and where the station sat (-1 left, +1 right) at the end of the last block. */
+        double[] bin;
+        int binAt;
+        double binPan;
         String[] words = new String[0];
         final StringBuilder log = new StringBuilder();
         /** The user's partner when this is a live contact, the words of the over being sent, finished lines, and frames waiting for the user. */
@@ -133,7 +137,13 @@ final class Band {
     /** Radar and sounders (off unless set, so the band is unchanged without them), and echoes on long paths. */
     private Radar radar;
     private Ionosonde sonde;
-    private boolean echoes;
+    private boolean echoes, binaural;
+    /**
+     * Binaural by pitch, as in the binaural receivers (KK7B) and the binaural mode of some transceivers: a station
+     * BIN_HZ or more below your pitch sounds from the left, as far above from the right, the one you are tuned to in the
+     * middle. The ear away from it hears it up to BIN_ITD_S later and BIN_ILD_DB quieter, as from a source to one side.
+     */
+    static final double BIN_HZ = 500, BIN_ITD_S = 0.0006, BIN_ILD_DB = 6, BIN_FAR = 1 - Math.pow(10, -BIN_ILD_DB / 20);
     private final long seed;
     static final double RTW_S = 0.1375, ECHO_MIN_KM = 4000, RTW_MIN_KM = 9000;
 
@@ -155,6 +165,8 @@ final class Band {
 
     /** Echoes on signals from far away: a faint copy a few ms late, and now and then one that went round the world. */
     synchronized void setEchoes(boolean on) { echoes = on; }
+    /** Binaural by pitch (headphones): off by default. */
+    synchronized void setBinaural(boolean on) { binaural = on; }
 
     /** 0 quiet, 1 normal, 2 busy. */
     synchronized void setActivity(int level) {
@@ -614,8 +626,8 @@ final class Band {
         }
         Op o = null;
         double hz = 0, step = 0, ramp = 0, left = 0.55 + 0.1 * Math.sin(s.khz * 7), right = 1.1 - left;
-        boolean audible = false, echo = false;
-        double sway = 0;
+        boolean audible = false, echo = false, bin = false;
+        double sway = 0, pan0 = s.binPan, pan1 = s.binPan;
         for (int i = 0; i < frames; i++) {
             if (s.key == null) {
                 if (--s.wait > 0) continue;
@@ -631,6 +643,12 @@ final class Band {
                 audible = hz > 30 && hz < 6000 && (inFilter || (o.ramp < 0.002 && Math.abs(hz - toneHz) < CLICK_REACH_HZ));
                 step = 2 * Math.PI * hz / rate; ramp = o.ramp * rate;
                 echo = echoes && audible && (o.echoGain > 0 || o.rtwGain > 0);
+                bin = binaural && audible;
+                if (bin) {
+                    if (s.bin == null) { s.bin = new double[(int) (BIN_ITD_S * rate) + 3]; s.binAt = 0; }
+                    pan1 = Math.max(-1, Math.min(1, (hz - toneHz) / BIN_HZ));
+                    if (s.binPan == 0 && pan0 == 0) pan0 = pan1;
+                }
                 if (echo) {
                     int need = (int) Math.max(o.rtwDelay, o.echoDelay + o.echoSwing) + 2;
                     if (s.ring == null || s.ring.length < need) { s.ring = new double[need]; s.ringAt = 0; }
@@ -655,7 +673,7 @@ final class Band {
                     else if (s.pos >= r - e) env = 0.5 - 0.5 * Math.cos(Math.PI * (r - s.pos - 0.5) / e);
                     if (o.hum > 0) { env *= 1 - o.hum * (0.5 + 0.5 * Math.sin(o.humPhase)); o.humPhase += o.humStep; if (o.humPhase > 2 * Math.PI) o.humPhase -= 2 * Math.PI; }
                     v = (o.g0 + (o.g1 - o.g0) * i / frames) * env * Math.sin(o.phase);
-                    if (!echo) { lr[2 * i] += v * left; lr[2 * i + 1] += v * right; }
+                    if (!echo && !bin) { lr[2 * i] += v * left; lr[2 * i + 1] += v * right; }
                     o.phase += step;
                     if (o.chirpNow != 0) { o.phase += 2 * Math.PI * o.chirpNow / rate; o.chirpNow *= chirpKeep; if (Math.abs(o.chirpNow) < 0.05) o.chirpNow = 0; }
                     if (o.phase > 2 * Math.PI) o.phase -= 2 * Math.PI; else if (o.phase < 0) o.phase += 2 * Math.PI;
@@ -669,7 +687,20 @@ final class Band {
                 s.ring[s.ringAt] = v;
                 if (++s.ringAt >= s.ring.length) s.ringAt = 0;
                 v += e;
-                lr[2 * i] += v * left; lr[2 * i + 1] += v * right;
+                if (!bin) { lr[2 * i] += v * left; lr[2 * i + 1] += v * right; }
+            }
+            if (bin) {
+                // The ear on the station's side hears it now; the other a little later and quieter.
+                double p = pan0 + (pan1 - pan0) * i / frames, ap = Math.abs(p);
+                s.bin[s.binAt] = v;
+                int n = s.bin.length;
+                double at = s.binAt - ap * BIN_ITD_S * rate;
+                while (at < 0) at += n;
+                int i0 = (int) at; double f = at - i0, late = s.bin[i0 % n] * (1 - f) + s.bin[(i0 + 1) % n] * f;
+                if (++s.binAt >= n) s.binAt = 0;
+                double far = 0.55 * (1 - BIN_FAR * ap);
+                if (p >= 0) { lr[2 * i] += late * far; lr[2 * i + 1] += v * 0.55; }
+                else { lr[2 * i] += v * 0.55; lr[2 * i + 1] += late * far; }
             }
             if (++s.pos >= Math.abs(r)) {
                 s.pos = 0; s.run++;
@@ -678,6 +709,7 @@ final class Band {
                 if (s.run >= s.key.runs.length || s.run >= s.stopRun) { endTx(s); o = null; if (s.qso == null) break; }
             }
         }
+        if (binaural) s.binPan = pan1;
         if (s.live != null) s.idle = s.key == null && s.next >= s.qso.tx.size() ? s.idle + frames : 0;
     }
 
@@ -1239,6 +1271,38 @@ final class Band {
         return true;
     }
 
+    /**
+     * A lesson on the air starts on txKhz: the teacher (and for the relay, the far station) as one station with its
+     * operators, steady and clean; the far station of a relay weaker and fading, a little higher in pitch.
+     */
+    synchronized boolean startLesson(double txKhz, Lesson l) {
+        if (liveStation() != null) return false;
+        Station s = null;
+        for (Station x : slots) if (x.qso == null) { s = x; break; }
+        if (s == null) for (Station x : slots) { s = x; break; }
+        if (s == null) return false;
+        Qso q = Qso.group(l.ops);
+        s.qso = q; s.khz = txKhz; s.live = l;
+        s.next = 0; s.who = 0; s.key = null; s.log.setLength(0); s.lines.clear(); s.partial.setLength(0); s.idle = 0;
+        Dsp.Rng r = new Dsp.Rng(q.call[0].hashCode() * 0x9E3779B97F4A7C15L + 5);
+        s.op = new Op[l.ops.size()];
+        for (int i = 0; i < s.op.length; i++) {
+            Op o = new Op();
+            boolean far = i == 1;
+            o.offsetKhz = far ? 0.07 : l.kind == Lesson.RELAY ? -0.04 : 0;
+            o.strength = PEAK * Math.pow(10, -(far ? 16 : 2) / 20.0);
+            o.depthDb = far ? 6 : 1;
+            o.p1 = 2 * Math.PI * r.uniform(); o.p2 = 2 * Math.PI * r.uniform();
+            o.w1 = 2 * Math.PI / (15 + 30 * r.uniform()); o.w2 = 2 * Math.PI / (4 + 8 * r.uniform());
+            o.wander = o.wanderTarget = r.uniform();
+            o.g0 = o.g1 = gain(o);
+            o.fist = Fist.of(q.key[i], false, r);
+            s.op[i] = o;
+        }
+        s.wait = 1 << 30;   // the lesson's first over comes through tickLive, like every later one
+        return true;
+    }
+
     /** The user's over has ended: the live partner hears it and queues its reply after a natural pause. */
     synchronized void userOver(Heard h, double seconds, double wpm, double txKhz) { userOver(h, seconds, wpm, txKhz, 0); }
 
@@ -1299,6 +1363,9 @@ final class Band {
             Pileup u = (Pileup) p;
             extra = ",\"pile\":" + quote(Pileup.KIND[u.kind]) + ",\"worked\":" + u.worked() + ",\"waiting\":" + u.waiting();
             for (Station c : crowdSt) if (c != null && c.key != null) sending = true;
+        } else if (p instanceof Lesson) {
+            Lesson n = (Lesson) p;
+            extra = ",\"lesson\":" + n.kind + ",\"item\":" + n.at() + ",\"items\":" + n.size();
         } else if (p instanceof Dx) extra = ",\"split\":true,\"listenLo\":" + num(s.khz + Dx.UP_LO) + ",\"listenHi\":" + num(s.khz + Dx.UP_HI);
         return "{\"on\":true,\"net\":" + (s == netSt) + extra + ",\"call\":" + quote(p.call()) + ",\"stage\":" + p.stage() + ",\"done\":" + p.done() + ",\"sending\":" + sending
             + ",\"khz\":" + num(s.khz) + ",\"hint\":" + quote(p.hint()) + ",\"suggest\":" + quote(p.suggest()) + ",\"lines\":" + l + ",\"partial\":" + quote(s.partial.toString().trim()) + "}";

@@ -22,7 +22,7 @@ public class RefreshJob extends JobService {
     }
 
     @Override public boolean onStartJob(JobParameters p) {
-        new Thread(() -> { Refresher.all(this); jobFinished(p, false); }, "refresh-job").start();
+        new Thread(() -> { try { Refresher.all(this); } catch (Throwable ignored) { } jobFinished(p, false); }, "refresh-job").start();
         return true;
     }
     @Override public boolean onStopJob(JobParameters p) { return true; }
