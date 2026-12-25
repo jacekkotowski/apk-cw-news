@@ -7,7 +7,8 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:16px/
 body{display:flex;flex-direction:column}
 main{flex:1;overflow-y:auto;padding:16px}
 nav{display:flex;border-top:1px solid var(--line)}
-nav button{flex:1;background:none;border:0;color:var(--dim);padding:14px 0;font:inherit}
+nav button{flex:1;background:none;border:0;color:var(--dim);padding:7px 0 8px;font:inherit;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 nav button.on{color:var(--gold);font-weight:600}
 section{display:none}section.on{display:block}
 h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:22px 0 8px;font-weight:600}
@@ -35,7 +36,7 @@ input[type=range]{width:100%;accent-color:var(--gold);height:30px}
 details{background:var(--panel);border-radius:8px;margin:8px 0;padding:0 12px}summary{padding:12px 0;color:var(--gold);font-weight:600}
 .ci{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.ci div{flex:1;min-width:0}.ci small{color:var(--dim);display:block}.ci .btn{padding:6px 12px;font-size:14px}.ci .btn:disabled{opacity:.5}
 .ab{display:flex;gap:12px;padding:6px 0;border-top:1px solid var(--line);font-size:14px}.ab b{color:var(--gold);min-width:56px}.ab span{flex:1;color:var(--dim)}
-.fall{position:relative;height:132px;background:#08141a;border:1px solid var(--line);border-radius:8px;overflow:hidden;touch-action:none}
+.fall{position:relative;height:clamp(140px,27vh,230px);background:#08141a;border:1px solid var(--line);border-radius:10px;overflow:hidden;touch-action:none}
 .fall canvas{display:block;width:100%;height:100%}
 .fall i{position:absolute;top:0;bottom:0;width:1px;background:var(--bad);opacity:.85;pointer-events:none}
 .fall b{position:absolute;top:0;bottom:0;background:rgba(242,184,75,.14);border-left:1px solid rgba(242,184,75,.55);border-right:1px solid rgba(242,184,75,.55);pointer-events:none}
@@ -43,8 +44,48 @@ details{background:var(--panel);border-radius:8px;margin:8px 0;padding:0 12px}su
 .mbar{height:10px;background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden}.mbar i{display:block;height:100%;width:0;background:#7fd4a0}.mbar i.hot{background:var(--gold)}
 .meter b{color:var(--gold);font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
 .mticks{position:relative;height:16px;color:var(--dim);font-size:11px}.mticks span{position:absolute;top:1px;transform:translateX(-50%)}.mticks span:first-child{transform:none}.mticks span:last-child{transform:translateX(-100%)}
-.panel{display:flex;align-items:center;justify-content:center;gap:10px;margin:4px 0 6px}
-.col{display:flex;flex-direction:column;gap:8px;flex:1;min-width:0}.col .btn{padding:9px 4px;font-size:14px;white-space:nowrap}
+.panel{display:flex;align-items:center;justify-content:center;gap:22px;margin:10px 0 4px}
+.arrow{width:56px;height:56px;border-radius:50%;background:var(--panel);border:1px solid var(--line);color:var(--text);font:inherit;font-size:18px;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0}.arrow small{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+.chiprow{display:flex;gap:8px;align-items:center;justify-content:center;margin:2px 0 8px}
+.tog{background:none;border:1px solid var(--line);color:var(--text);border-radius:18px;padding:0 14px;height:38px;font:inherit;font-size:14px;white-space:nowrap}
+.tog:before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--line);margin-right:8px;vertical-align:1px}.tog.on:before{background:var(--gold);box-shadow:0 0 6px rgba(242,184,75,.8)}
+.round{width:40px;height:40px;border-radius:50%;background:var(--panel);border:1px solid var(--line);color:var(--text);font-size:15px;padding:0;flex:none}
+.wfplay{position:absolute;left:50%;top:50%;transform:translate(-50%,-62%);border:1px solid var(--gold);border-radius:24px;background:rgba(8,20,26,.88);color:var(--gold);font:inherit;font-weight:600;font-size:16px;padding:10px 20px;white-space:nowrap}
+.fq{position:absolute;left:6px;top:4px;font-size:13px;color:var(--dim);background:rgba(8,20,26,.8);padding:1px 7px;border-radius:5px;pointer-events:none;display:none}.fq em{font-style:normal;color:var(--gold);font-weight:600;font-variant-numeric:tabular-nums}
+.rexp{position:absolute;right:5px;top:4px;height:28px;padding:0 10px;border-radius:14px;border:1px solid var(--line);background:rgba(8,20,26,.85);color:var(--text);font:inherit;font-size:13px;display:none}
+#band.incontact .rexp{display:block}
+#band.compact .fall{height:64px}#band.compact .plan,#band.compact .scale,#band.compact .panel,#band.compact .chiprow,#band.compact #bstat{display:none}#band.compact .fq{display:block}
+.topline{display:flex;align-items:center;gap:8px;min-height:30px;margin:-6px 0 4px}.topline>:first-child{flex:1;min-width:0}
+.evline{font-size:13px;color:var(--gold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hq{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--dim);font:inherit;font-size:15px;padding:0;flex:none}
+#tuned{color:var(--dim);font-size:15px}
+.primary{background:var(--gold);color:#10222c;border:0;border-radius:12px;padding:0 20px;min-height:50px;font:inherit;font-weight:600;font-size:17px}.primary:disabled{opacity:.45}
+.act{display:flex;flex-direction:column;gap:10px;margin:4px 0}.act .primary{width:100%}
+.quiet{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.qchip{background:none;border:1px solid var(--line);color:var(--text);border-radius:20px;padding:0 16px;min-height:40px;font:inherit;font-size:15px}.qchip[aria-expanded=true]{border-color:var(--gold);color:var(--gold)}.qchip:disabled{opacity:.45}
+.sheet{background:var(--panel);border-radius:12px;padding:12px;margin:10px 0}
+.sheet .about{color:var(--dim);font-size:14px;margin:0 0 6px}
+details.unit{background:none;margin:0;padding:0;border-top:1px solid var(--line)}details.unit>summary{display:flex;align-items:center;gap:10px;list-style:none;color:var(--text);font-weight:600;padding:12px 2px}details.unit>summary::-webkit-details-marker{display:none}
+details.unit>summary .ut{flex:1}details.unit>summary:after{content:'\25B8';color:var(--dim)}details.unit[open]>summary:after{content:'\25BE'}
+.dots{display:inline-flex;gap:4px;align-items:center}.dots i{width:8px;height:8px;border-radius:50%;border:1px solid var(--dim);display:inline-block}.dots i.on{background:var(--gold);border-color:var(--gold)}
+.card{background:var(--panel);border-radius:12px;padding:14px;margin:10px 0}.card h3{margin:0 0 2px;font-size:18px}.card .about{color:var(--dim);margin:0 0 10px}
+.lines{background:var(--bg);border-radius:8px;padding:8px 10px;margin:4px 0 12px}.lines div{font:15px/1.45 ui-monospace,Menlo,monospace;padding:3px 0;overflow-wrap:anywhere}.lines div+div{border-top:1px dashed rgba(147,170,181,.25)}
+.card .row .primary{flex:1}
+.trans{max-height:38vh;overflow-y:auto;margin:8px 0}.trans:empty{display:none}
+.trans.plain{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-radius:10px;padding:10px 12px;font:15px/1.5 ui-monospace,Menlo,monospace}
+.trans .th,.trans .me{font:15px/1.45 ui-monospace,Menlo,monospace;padding:7px 11px;border-radius:12px;margin:5px 0;max-width:88%;width:fit-content;overflow-wrap:anywhere}
+.trans .th{background:var(--panel);border-top-left-radius:4px}.trans .th small{display:block;font:600 11px/1.3 system-ui,sans-serif;letter-spacing:.06em;color:var(--dim)}
+.trans .me{margin-left:auto;background:rgba(242,184,75,.12);border:1px solid rgba(242,184,75,.45);border-top-right-radius:4px}
+.trans .th.partial{opacity:.75}.trans .mean{color:var(--dim);font-size:14px;margin:-1px 0 8px 4px;max-width:88%}.trans .mean:before{content:'\201C'}.trans .mean:after{content:'\201D'}
+.tools{display:flex;gap:6px;margin:6px 0}.tool{flex:1 1 auto;min-width:0;background:none;border:1px solid var(--line);color:var(--text);border-radius:10px;min-height:44px;padding:0 6px;font:inherit;font-size:14px;white-space:nowrap}.tool.on{border-color:var(--gold);color:var(--gold)}@media (max-width:340px){.tools{gap:4px}.tool{font-size:13px;padding:0 4px}}
+#csend{min-height:44px;padding:0 18px;font-size:16px}
+.ln-cap{color:var(--dim);font-size:12px;letter-spacing:.06em;text-transform:uppercase;margin:6px 0 2px}
+.read{font:15px/1.55 ui-monospace,Menlo,monospace;color:var(--dim);margin:-6px 0 14px;overflow-wrap:anywhere}.read:empty{display:none}.read span.past{color:var(--text)}.read span.on{color:#10222c;background:var(--gold);border-radius:3px;padding:0 2px}
+.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px}.sgrid .set{margin:6px 0}.sgrid label{font-size:13px;color:var(--dim)}.sgrid input[type=text]{margin:2px 0 0}
+.overlay{position:fixed;inset:0;background:rgba(5,12,16,.72);display:flex;align-items:flex-end;z-index:9}.overlay[hidden]{display:none}
+.ovbox{background:var(--bg);border-top:1px solid var(--line);border-radius:14px 14px 0 0;width:100%;max-height:86vh;overflow-y:auto;padding:14px 16px 22px}
+.ovhead{display:flex;align-items:center;gap:8px;margin-bottom:6px}.ovhead b{flex:1;font-size:18px}
+.ovbox h4{color:var(--gold);margin:16px 0 4px;font-size:15px}.ovbox p{margin:0;color:var(--dim);font-size:15px}
 .knob{flex:none;width:136px;height:136px;border-radius:50%;position:relative;touch-action:none;border:2px solid var(--line);background:radial-gradient(circle at 36% 30%,#35586a,#18313e 58%,#10222c);box-shadow:0 3px 10px rgba(0,0,0,.5)}
 .knob b{position:absolute;left:0;right:0;top:50%;margin-top:-16px;text-align:center;font-size:21px;font-weight:600;color:var(--gold);font-variant-numeric:tabular-nums;pointer-events:none}.knob small{position:absolute;left:0;right:0;top:50%;margin-top:10px;text-align:center;font-size:11px;color:var(--dim);pointer-events:none}
 .knob:after{content:'';position:absolute;inset:16px;border-radius:50%;border:1px dashed rgba(147,170,181,.35)}
@@ -57,7 +98,6 @@ details{background:var(--panel);border-radius:8px;margin:8px 0;padding:0 12px}su
 .chips.tell .lab{color:var(--gold)}.chips.tell .btn{border-color:rgba(242,184,75,.55)}.chips.ask .lab{color:#7fb8ff}.chips.ask .btn{border-color:rgba(127,184,255,.55);color:#cfe3ff}.chips.say .lab{color:var(--dim)}
 .cap{color:var(--dim);font-size:12px;letter-spacing:.06em;text-transform:uppercase;margin:10px 0 2px}
 .fills{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.fills .btn{padding:6px 10px;font-size:14px}
-#ctrans{max-height:220px;overflow-y:auto}
 .klight{display:inline-block;width:14px;height:14px;border-radius:50%;background:var(--line);vertical-align:middle;margin-right:8px}.klight.on{background:var(--gold)}
 .chead{display:flex;align-items:center;gap:8px;margin:8px 0 4px}.chead b{flex:1;font-weight:600;min-width:0;overflow-wrap:anywhere}.chead .btn{padding:6px 12px;font-size:14px}
 .sug{background:var(--panel);border-radius:8px;padding:8px 10px;margin:6px 0}.sug #csugt{font-family:ui-monospace,monospace;font-size:14px;margin:0 0 6px}.sug .btn{padding:6px 12px;font-size:14px}
@@ -75,12 +115,11 @@ details{background:var(--panel);border-radius:8px;margin:8px 0;padding:0 12px}su
 .plan em{position:absolute;top:0;width:1px;height:6px;margin-left:-.5px;background:rgba(200,218,226,.45)}
 .plan s{position:absolute;top:0;height:2px;background:linear-gradient(90deg,transparent,rgba(127,212,160,.55) 18%,rgba(127,212,160,.55) 82%,transparent)}
 .plan s small{position:absolute;top:4px;left:50%;transform:translateX(-50%);font:600 8px/1 ui-monospace,Menlo,monospace;letter-spacing:.16em;color:rgba(127,212,160,.6);white-space:nowrap;text-shadow:0 0 3px #08141a}
-.ftag{position:absolute;top:3px;left:6px;font-size:11px;color:var(--gold);background:rgba(8,20,26,.75);padding:0 5px;border-radius:4px;pointer-events:none}.ftag:empty{display:none}
 .nudge{color:var(--gold);font-size:14px;margin:8px 0;cursor:pointer}
 details.sec>summary{display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer}details.sec>summary::-webkit-details-marker{display:none}
 details.sec>summary .t{flex:1;min-width:0}details.sec>summary .t small{display:block;color:var(--dim);font-weight:400;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 details.sec>summary:after{content:'\25B8';color:var(--dim);flex:none}details.sec[open]>summary:after{content:'\25BE'}
-.sec .msg,.sec details,.sec .feed,.sec input[type=text],.sec input[type=url],.sec select{background:var(--bg)}.sec .set:first-child{margin-top:0}.sec>.set:last-child,.sec>.msg:last-child{margin-bottom:14px}
+.sec .msg,.sec details,.sec .feed,.sec input[type=text],.sec input[type=url],.sec select{background:var(--bg)}.sec .set:first-child{margin-top:0}.sec .sgrid .set{margin:6px 0}.sec>.set:last-child,.sec>.msg:last-child{margin-bottom:14px}
 .q{width:28px;height:28px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--dim);font:inherit;font-size:14px;padding:0;flex:none}.q.on{color:var(--gold);border-color:var(--gold)}
 .ctrl{gap:10px}.ctrl #lmore{width:44px;height:44px;background:none;font-size:20px}
 .lmenu{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:4px 0 10px}.lmenu[hidden]{display:none}
@@ -96,53 +135,64 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
 <div class="msg" id="stopnote" style="display:none" role="status"><div id="stopt"></div><div class="row"><button class="btn" id="stopbat">Let it play in the background</button><button class="btn" id="stopok">OK</button></div></div>
 <main>
 <section id="now" class="on">
-  <div class="src" id="src"></div><div class="head" id="head">CW News</div>
+  <div class="topline"><div class="src" id="src"></div><button class="hq" data-help="now" aria-label="How to use the Listen tab">?</button></div><div class="head" id="head">CW News</div><div class="read" id="read" aria-hidden="true"></div>
   <div class="bar"><i id="prog"></i></div>
   <div class="ctrl"><button id="prev" aria-label="Previous story">&#9198;</button><button id="toggle" aria-label="Play or pause">&#9654;</button><button id="next" aria-label="Next story">&#9197;</button><button id="stop" aria-label="Stop">&#9632;</button><button id="lmore" aria-label="More: refresh, replay" aria-expanded="false">&#8943;</button></div>
   <div class="lmenu" id="lmenu" hidden><button class="btn" id="refresh">Refresh now</button><button class="btn" id="replay">Replay all cached</button></div>
   <div class="msg" id="msg"></div>
   <details class="sec" id="feedsfold"><summary><span class="t">Feeds<small id="fsum"></small></span></summary>
-    <h2>Add a feed</h2>
-    <input type="url" id="url" placeholder="https://example.com/rss" autocomplete="off" autocapitalize="off"><input type="text" id="name" placeholder="Name (optional), e.g. BBC World (BBC)">
-    <div class="row"><button class="btn" id="add">Add</button><button class="btn" id="cancel" style="display:none">Cancel</button></div>
+    <h2 id="fhead">Your feeds</h2><div id="flist"></div>
+    <h2>Choose from the catalogue</h2><div id="cat"></div>
     <div class="msg bad" id="ferr"></div>
-    <h2>Your feeds</h2><div id="flist"></div>
-    <h2>Built-in catalogue</h2><div id="cat"></div>
+    <details id="addf"><summary>Add by address</summary>
+      <input type="url" id="url" placeholder="https://example.com/rss" autocomplete="off" autocapitalize="off"><input type="text" id="name" placeholder="Name (optional), e.g. BBC World (BBC)">
+      <div class="row" style="margin-bottom:12px"><button class="btn" id="add">Add</button><button class="btn" id="cancel" style="display:none">Cancel</button></div></details>
     <div class="msg" style="color:var(--dim)">Feeds usually carry only a headline and a short summary, so full articles are not sent. When the app is closed, Android decides when a check really runs.</div>
   </details>
   <h2>Stories</h2><div id="list"></div>
 </section>
 <section id="band">
   <div id="bandbody">
-  <div class="fall" id="fall"><canvas id="wf" aria-label="Waterfall of the band. Tap to tune, pinch to zoom, drag to move along the band."></canvas><b id="pass"></b><i id="needle"></i><div class="plan" id="plan" aria-hidden="true"></div><span class="ftag" id="contest"></span><div class="scale" id="scale"><span></span><span></span><span></span><span></span><span></span></div></div>
+  <div class="topline"><span class="evline" id="contest"></span><button class="hq" data-help="band" aria-label="How to use the Band tab">?</button></div>
+  <div class="fall" id="fall"><canvas id="wf" aria-label="Waterfall of the band. Tap to tune, pinch to zoom, drag to move along the band."></canvas><b id="pass"></b><i id="needle"></i><div class="plan" id="plan" aria-hidden="true"></div><div class="scale" id="scale"><span></span><span></span><span></span><span></span><span></span></div>
+    <div class="fq" id="fq"><em id="fqk"></em> kHz &middot; <span id="fqs">S0</span></div><button class="rexp" id="rexp" aria-expanded="false">Tune</button><button class="wfplay" id="wfplay">&#9654;&ensp;Play the band</button></div>
   <div class="panel">
-    <div class="col"><button class="btn" id="dprev" aria-label="Previous signal">&#9664;&#9664; Signal</button><button class="btn" id="bfilt" aria-label="Filter: tap to switch between wide, very wide and narrow">Filter: Wide</button><button class="btn" id="bbin" aria-label="Binaural, for headphones: tap to turn on or off">Binaural: Off</button></div>
+    <button class="arrow" id="dprev" aria-label="Previous signal">&#9664;<small>signal</small></button>
     <div class="knob" id="knob" aria-label="Tuning knob. Turn it to tune; one turn is 1 kHz."><i id="kmark"></i><b id="khz"></b><small>kHz</small><small id="sval" style="margin-top:28px;color:var(--gold)">S0</small></div>
-    <div class="col"><button class="btn" id="dnext" aria-label="Next signal">Signal &#9654;&#9654;</button><button class="btn" id="bplay" aria-label="Play or pause">&#9654; Play</button></div>
+    <button class="arrow" id="dnext" aria-label="Next signal">&#9654;<small>signal</small></button>
   </div>
-  <div id="bstat" style="margin:2px 0 8px"><div id="tuned"></div><div id="sline" style="display:none;color:var(--gold);cursor:pointer" role="button" tabindex="0"></div>
+  <div class="chiprow"><button class="tog" id="bfilt" aria-label="Filter: tap to switch between wide, very wide and narrow">Filter: Wide</button><button class="tog" id="bbin" aria-pressed="false" aria-label="Binaural, for headphones">Binaural</button><button class="round" id="bplay" aria-label="Play or pause">&#9654;</button></div>
+  <div id="bstat" style="margin:2px 0 8px"><div id="tuned"></div><div id="dshow" style="display:none;margin-top:6px"><button class="tool" id="dmean" aria-pressed="false" style="flex:none;padding:0 14px">Meaning</button><div id="tmean" style="color:var(--dim);font-size:14px;margin-top:6px"></div></div><div id="sline" style="display:none;color:var(--gold);cursor:pointer" role="button" tabindex="0"></div>
     <div id="spos" style="display:none;margin:6px 0"><div class="row"><select id="sep" aria-label="Episode"></select><button class="btn" id="sagain">Again</button></div>
       <div class="set" style="margin:8px 0 0"><label>Position<b id="slab"></b></label><input type="range" id="sslide" min="0" max="0" aria-label="Position in the story"></div></div></div>
-  <pre id="ctrans"></pre>
-  <div id="cbox" style="margin-top:12px">
+  <div class="chead" id="chead" style="display:none"><b id="ccall"></b><span class="dots" id="cdots" aria-hidden="true"></span><button class="btn" id="cnet">Net</button><button class="btn" id="cend">End</button></div>
+  <div id="ctrans" class="trans plain" aria-live="polite"></div>
+  <div id="cbox" style="margin-top:8px">
+    <div class="card" id="csum" style="display:none"><div id="csumt"></div><div class="row" id="csumrow" style="margin-top:8px;justify-content:flex-end;display:none"><button class="btn" id="cagain">Again</button></div></div>
     <div id="cstart">
-      <div class="row"><button class="btn" id="cans">Answer the CQ</button><button class="btn" id="ccq">Call CQ</button><button class="btn" id="cpile" aria-expanded="false">Pile-up</button><button class="btn" id="clesson" aria-expanded="false">Skeds</button></div>
-      <div id="clessons" style="display:none;margin-top:6px"><div class="msg" id="cskedabout" style="color:var(--dim);margin:0 0 4px"></div><div id="clist"></div>
-        <div class="msg" style="color:var(--dim);margin:10px 0 4px">Drills: a patient station on your dial sends; you send it back. Tune to a clear spot first.</div><div id="cdrills"></div></div>
-      <div class="row" id="cpiles" style="display:none;margin-top:6px"><button class="btn" data-k="0">Park</button><button class="btn" data-k="1">Summit</button><button class="btn" data-k="2">Rare DX</button></div>
+      <div class="act"><button class="primary" id="cans">Answer the CQ</button><button class="primary" id="ccq">Call CQ</button><button class="primary" id="cnext" style="display:none"></button>
+        <div class="quiet"><button class="qchip" id="clesson" aria-expanded="false">Skeds</button><button class="qchip" id="cpile" aria-expanded="false">Pile-up</button></div></div>
+      <div class="quiet" id="cpiles" style="display:none;margin-top:8px"><button class="qchip" data-k="0">Park</button><button class="qchip" data-k="1">Summit</button><button class="qchip" data-k="2">Rare DX</button></div>
+      <div class="sheet" id="clessons" style="display:none">
+        <div id="clist"><div class="about" id="cskedabout"></div><div id="cunits"></div>
+          <details class="unit" id="cdrillsf"><summary><span class="ut">Drills</span></summary><div class="about">A patient station on your dial sends; you send it back. Tune to a clear spot first.</div><div id="cdrills"></div></details></div>
+        <div id="cstep" style="display:none"><h3 id="csteptitle" style="margin:0 0 2px;font-size:18px"></h3><div class="about" id="cstepabout"></div>
+          <div class="ln-cap" id="cstepcap">You will send</div><div class="lines" id="csteplines"></div>
+          <div class="row"><button class="primary" id="cstepgo" style="flex:1">Start</button><button class="btn" id="cstepdemo" style="min-height:50px">Hear it first</button></div>
+          <div class="row" style="margin-top:8px"><button class="btn" id="cstepback">All steps</button></div></div>
+      </div>
     </div>
     <div class="nudge" id="cnudge" style="display:none" role="button" tabindex="0">Demo call SP0CWN &middot; set yours &rsaquo;</div>
     <div class="msg bad" id="cerr"></div>
     <div class="msg" id="copybox" style="display:none"><div id="copyq"></div><div id="copyform"></div><div id="copyres"></div>
       <div class="row" style="margin-top:8px"><button class="btn" id="copygo">Check my copy</button><button class="btn" id="copyno">Not now</button></div></div>
     <div id="clive" style="display:none">
-      <div class="chead"><b id="ccall"></b><button class="btn" id="cnet">Net</button><button class="btn" id="cend">End</button></div>
-      <div class="seg" id="ctabs" role="tablist" aria-label="Send with" style="margin:6px 0"><button data-m="b" role="tab">Buttons</button><button data-m="t" role="tab">Typing</button><button data-m="p" role="tab">Paddle</button><button data-m="k" role="tab">Key</button></div>
       <div class="row" id="csplit" style="display:none;margin:4px 0;align-items:center"><span id="csplitt" style="flex:1;font-family:ui-monospace,monospace;font-size:13px"></span><button class="btn" id="ctxhere">TX here</button><button class="btn" id="ctxoff">TX off</button></div>
       <div class="msg" id="chint" style="display:none;color:var(--dim)"></div>
-      <div id="csked" style="display:none;margin:4px 0"><div class="row" style="align-items:center"><button class="btn" id="cmean" aria-pressed="false">Meaning</button><span id="cbin" role="button" tabindex="0" style="display:none;flex:1;min-width:0;font-size:14px;color:var(--gold);cursor:pointer">Headphones? Turn binaural on</span></div>
-        <div class="msg" id="cmeant" style="display:none;color:var(--dim)"></div></div>
+      <div id="cbin" role="button" tabindex="0" style="display:none;font-size:15px;color:var(--gold);cursor:pointer;margin:6px 0">Headphones? Turn binaural on</div>
       <div class="sug" id="csug" style="display:none"><div id="csugt"></div><div class="row"><button class="btn" id="csugsend">Send this</button><button class="btn" id="cuse">Edit</button></div></div>
+      <div class="tools" id="ctools"><button class="tool" id="tagn" aria-label="Send AGN?: please repeat">AGN?</button><button class="tool" id="tqrs" aria-label="Send QRS: please send slower">QRS</button><button class="tool" id="thelp" aria-label="Send ?: ask him what to send">? Help</button><button class="tool" id="cmean" aria-pressed="false">Meaning</button><button class="tool" id="cmode" aria-expanded="false" aria-label="Send with">Buttons &#9662;</button></div>
+      <div class="seg" id="ctabs" role="tablist" aria-label="Send with" style="margin:6px 0;display:none"><button data-m="b" role="tab">Buttons</button><button data-m="t" role="tab">Typing</button><button data-m="p" role="tab">Paddle</button><button data-m="k" role="tab">Key</button></div>
       <div id="pad" style="display:none">
         <div id="psent" style="font-family:ui-monospace,monospace;font-size:14px;margin:8px 2px 0;overflow-wrap:anywhere"></div>
         <div class="pads"><div class="pd" id="pdl" role="button" aria-label="Left paddle"><b>&middot;</b><small>dit</small></div><div class="pd" id="pdr" role="button" aria-label="Right paddle"><b>&ndash;</b><small>dah</small></div></div>
@@ -152,11 +202,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
         <div class="chips tell"><span class="lab">Tell</span><button class="btn" data-f="rst">RST</button><button class="btn" data-f="name">Name</button><button class="btn" data-f="qth">QTH</button><span class="pill"><select id="cwx" aria-label="Weather"><option value="">Weather</option><option>SUNNY</option><option>CLOUDY</option><option>RAIN</option><option>SNOW</option><option>WINDY</option><option>FOG</option><option>HOT</option><option>COLD</option></select><select id="ctemp" aria-label="Temperature in degrees"><option value="">&deg;C</option><option>35</option><option>34</option><option>33</option><option>32</option><option>31</option><option>30</option><option>29</option><option>28</option><option>27</option><option>26</option><option>25</option><option>24</option><option>23</option><option>22</option><option>21</option><option>20</option><option>19</option><option>18</option><option>17</option><option>16</option><option>15</option><option>14</option><option>13</option><option>12</option><option>11</option><option>10</option><option>9</option><option>8</option><option>7</option><option>6</option><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option><option>0</option><option>-1</option><option>-2</option><option>-3</option><option>-4</option><option>-5</option><option>-6</option><option>-7</option><option>-8</option><option>-9</option><option>-10</option><option>-11</option><option>-12</option><option>-13</option><option>-14</option><option>-15</option></select></span><button class="btn" data-f="rig">Rig</button><button class="btn" data-f="ant">Ant</button></div>
         <div class="chips ask"><span class="lab">Ask</span><button class="btn" data-f="ask_name">Name?</button><button class="btn" data-f="ask_qth">QTH?</button><button class="btn" data-f="ask_wx">Weather?</button><button class="btn" data-f="ask_rig">Rig?</button></div>
         <div class="chips say"><span class="lab">Say</span><button class="btn" data-f="call">Call</button><button class="btn" data-f="r">R</button><button class="btn" data-f="agn">AGN?</button><button class="btn" data-f="qrs">QRS</button><button class="btn" data-f="73">73</button></div>
-        <div class="txrow" style="margin:6px 0 10px"><input type="text" id="ctext" autocomplete="off" autocapitalize="characters" aria-label="Text to send" placeholder="Tap the buttons above, or type"><button class="btn" id="cclear" aria-label="Clear">&#10005;</button><button class="btn" id="csend">Send</button></div>
+        <div class="txrow" style="margin:6px 0 10px"><input type="text" id="ctext" autocomplete="off" autocapitalize="characters" aria-label="Text to send" placeholder="Tap the buttons above, or type"><button class="btn" id="cclear" aria-label="Clear">&#10005;</button><button class="primary" id="csend">Send</button></div>
       </div>
       </div>
     </div>
-    <div class="msg" id="csum"></div>
   </div>
   <div id="keybox" style="display:none">
     <div class="msg"><div id="kstat"></div><div id="ksent" style="margin-top:4px"></div></div>
@@ -176,7 +225,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
   </div>
 </section>
 <section id="log">
-  <div class="msg" id="lsum"></div>
+  <div class="topline"><div class="msg" id="lsum" style="margin:0"></div><button class="hq" data-help="log" aria-label="How to use the Log tab">?</button></div>
   <div class="row" style="margin:0 0 8px"><button class="btn" id="ladif">Export log (ADIF)</button></div>
   <div class="msg bad" id="lerr"></div>
   <details class="sec" id="lcards"><summary><span class="t">QSL cards<small id="lcsum"></small></span></summary><div id="lclist"></div></details>
@@ -187,27 +236,15 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
   <div id="llist"></div>
 </section>
 <section id="settings">
-  <details id="howto"><summary>How to use</summary>
-    <div class="msg" style="color:var(--dim)"><b style="color:var(--text)">News.</b> Listen tab: open Feeds and add a feed from the catalogue, then Play. Each headline is sent as Morse.<br><br>
-    <b style="color:var(--text)">The band.</b> Band tab: Play, then turn the knob (or tap the waterfall, or use the Signal buttons) to find stations. Pinch the waterfall to zoom in on part of the band and drag it to move along; tap its scale for the whole band and back. The text window below shows what the station sends, to check what you copied.<br><br>
-    <b style="color:var(--text)">Shy of a contact? Skeds with your Elmer.</b> An experienced operator, your Elmer, lives on 7028 kHz. He calls CQ slowly every few minutes (not at night), and now and then works another slow station: listen to how he does it. Answer his CQ, or tap Skeds on the Band tab, and he gives you the next sked: a real QSO in Morse only. The first is only reports, which you know; each sked keeps everything before and adds one thing: your name, your QTH, asking him back, rig and antenna, weather, a surprise question, then you lead (you call CQ), a story, copying him among other stations, relaying a message, and at the end a stranger. He shows each new thing about himself first. If you are stuck send ? and he sends you what to send; if you say nothing he helps too. There is no fail. Meaning shows his overs in plain English, off by default. Drills, under the skeds, are the old echo exercises: words, numbers, expressions.<br><br>
-    <b style="color:var(--text)">A contact.</b> First set your callsign, name and QTH under Your station below. On the Band tab tap Answer when a station calls CQ, or Call CQ on a clear spot. Build your over with the buttons (RST, Name, QTH, Weather, Rig, Ant) and tap Send, or tap Send this for the suggested text. The partner is patient: it asks again, slows down and never fails you. You send where your dial is: tune more than half a kilohertz away (200 Hz with Realistic manners) and it does not hear you; Net puts the dial back on its signal. End contact logs it.<br><br>
-    <b style="color:var(--text)">Stories.</b> Settings, Story station: choose a net or add your own .txt file. Tune the Band tab to 7010 kHz and listen to the stations talking to each other; it resumes where you stopped. Tap the Story line to pick an episode, move along the story, or hear the last over again.<br><br>
-    <b style="color:var(--text)">With the paddle.</b> Send with Paddle (the default for a new install): in a contact, two paddles appear on the Band tab, dits on the left. Key the suggested text; the line You sent shows what was read, and your signal shows on the waterfall in green. End your over with K or KN.<br><br>
-    <b style="color:var(--text)">Regulars, the net and QSL cards.</b> Twenty regulars come back on their own days and hours, each on their own frequency; after a contact they remember your name and weather. The old-timer is on 7023 kHz most evenings. The QRS net meets on Wednesdays at about 19:00 on 7036 kHz: tune there and tap Check in to the net. On the first Saturday evening of the month it is straight key night. The Log tab shows your QSL cards (some come via the bureau days later), the awards, and the regulars with their times; Export log sends it as an ADIF file.<br><br>
-    <b style="color:var(--text)">Pile-ups and split.</b> On a clear spot tap Pile-up and choose Park, Summit or Rare DX: you call CQ and stations call you, several at once, louder and weaker, a little off your frequency. Send one call with a report (or part of a call, such as SP?, and only those call again), then TU QRZ? for the next. Each contact goes into the log as it is made; QRT ends it. Now and then a rare station appears low in the band and works split: it sends on its own frequency and listens up 1 to 2 kHz. Tap Call the DX, tune up to find the station it is working, tap TX here, tap To the DX, and send your call after its TU.<br><br>
-    <b style="color:var(--text)">Copy practice and your sending.</b> Listen to a contact between two other stations to its end; a Copy check then appears on the Band tab. Write down each station's call, name, QTH and the report it gave, as far as you copied them, and tap Check: it compares them with what was sent while you were listening. It is never offered during a contact of your own. The Log tab's Your sending shows the timing of your last keyed over and the average of the last ten, in dots against the book (dash 3, gaps 1, 3 and 7), with a tip on what to work on first. With the paddle the keyer makes the dots and dashes, so only your spacing counts.<br><br>
-    <b style="color:var(--text)">Binaural.</b> For headphones: the Binaural button on the Band tab, or Settings, Sound. Each station sits where its pitch puts it, lower to the left and higher to the right; storms crash from their own direction, the radar comes from one side, a sweep travels across your head. Best with Filter: Very wide. Off, the sound is as before.<br><br>
-    <b style="color:var(--text)">Relay clicks.</b> Settings, Sound: turn on Relay clicks and every key closing and opening also clicks, like a relay, under the tone: the news, the story station and your own sending.<br><br>
-    <b style="color:var(--text)">With a key.</b> Set Send with to My key, then tap Set up my key on the Band tab (about 8 seconds; repeat it when the noise changes). Key the suggested text; the line You sent shows what was read.</div>
-  </details>
   <details class="sec set-sec" id="s-station"><summary><span class="t">Your station<small id="sum-station"></small></span><button class="q" data-h="h-station" aria-label="About Your station">?</button></summary>
     <div class="msg help" id="h-station" hidden>Paddle: two paddles appear on the Band tab during a contact. Hold one for a row of dits or dahs, squeeze both to alternate. Iambic B adds one more element when you let go of a squeeze; Iambic A does not. "My key" listens to your own key's buzzer through the microphone; set it up on the Band tab. Typing always works too.</div>
+    <div class="sgrid">
     <div class="set"><label for="mycall">Callsign</label><input type="text" id="mycall" autocomplete="off" autocapitalize="characters" maxlength="10" aria-label="Your callsign"></div>
     <div class="set"><label for="myname">Name</label><input type="text" id="myname" autocomplete="off" autocapitalize="characters" maxlength="20" aria-label="Your name"></div>
     <div class="set"><label for="myqth">QTH (your place)</label><input type="text" id="myqth" autocomplete="off" autocapitalize="characters" maxlength="20" aria-label="Your QTH"></div>
     <div class="set"><label for="myrig">Rig</label><input type="text" id="myrig" autocomplete="off" autocapitalize="characters" maxlength="20" aria-label="Your rig"></div>
     <div class="set"><label for="myant">Antenna</label><input type="text" id="myant" autocomplete="off" autocapitalize="characters" maxlength="20" aria-label="Your antenna"></div>
+    </div>
     <div class="msg bad" id="serr"></div>
     <div class="set"><label>Power</label><div class="seg" data-k="power"><button data-v="5">5 W</button><button data-v="10">10 W</button><button data-v="50">50 W</button><button data-v="100">100 W</button></div></div>
     <div class="set"><label>Sending speed (typing and paddle)<b id="v-sendwpm"></b></label><input type="range" id="sendwpm" min="5" max="30" aria-label="Sending speed for typed text and the paddle"></div>
@@ -277,11 +314,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
   </details>
 </section>
 </main>
-<nav><button data-t="now" class="on">Listen</button><button data-t="band">Band</button><button data-t="log">Log<span class="badge" id="lbadge"></span></button><button data-t="settings">Settings</button></nav>
+<nav><button data-t="now" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg>Listen</button><button data-t="band"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h2l2-6 3 12 3-9 2 5 2-2h4"/></svg>Band</button><button data-t="log"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M9 9h6M9 13h6"/></svg>Log<span class="badge" id="lbadge"></span></button><button data-t="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Settings</button></nav>
+<div class="overlay" id="help" hidden role="dialog" aria-modal="true" aria-labelledby="helpt"><div class="ovbox"><div class="ovhead"><b id="helpt">How to use</b><button class="btn" id="helpx">Close</button></div><div id="helpb"></div></div></div>
 <script src="catalogue.js"></script>
 <script>
 const $=id=>document.getElementById(id), A=window.Android;
-const NEWS={no_feeds:'No feeds yet. Open Feeds below and add one from the catalogue.',never_fetched:'Fetching your feeds. Press Refresh if nothing appears.',empty_feeds:'Your feeds were fetched but contain no stories.',fetch_error:'The feeds could not be fetched. Open Feeds below for the reason.',offline_empty:'No network and nothing cached yet.',offline_cache:'No network. Playing stories already cached.',all_heard:'All stories heard. New ones will play as they arrive, or use Replay all cached.',has_news:''};
+const NEWS={no_feeds:'No feeds yet. Choose one from the catalogue below.',never_fetched:'Fetching your feeds. Press Refresh if nothing appears.',empty_feeds:'Your feeds were fetched but contain no stories.',fetch_error:'The feeds could not be fetched. Open Feeds below for the reason.',offline_empty:'No network and nothing cached yet.',offline_cache:'No network. Playing stories already cached.',all_heard:'All stories heard. New ones will play as they arrive, or use Replay all cached.',has_news:''};
 let S={},editing=null,listSig='',feedSig='';
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,section').forEach(e=>e.classList.remove('on'));b.classList.add('on');$(b.dataset.t).classList.add('on');});
 ['prev','next','stop'].forEach(c=>$(c).onclick=()=>A.command(c));
@@ -299,6 +337,25 @@ document.querySelectorAll('details.set-sec').forEach(d=>d.addEventListener('togg
 document.querySelectorAll('.q').forEach(q=>q.onclick=e=>{e.preventDefault();e.stopPropagation();const d=q.closest('details'),h=$(q.dataset.h);
  if(!d.open){d.open=true;h.hidden=false;}else h.hidden=!h.hidden;q.classList.toggle('on',!h.hidden);});
 function openSec(id){const d=$('s-'+id);if(d&&!d.open)d.open=true;}
+const HELP={
+ now:['The Listen tab',[
+  ['News in Morse','Open Feeds, choose a feed from the catalogue (or add one by its address), then Play. Each headline is sent in Morse, and the words light up under it as they are sent. \u22ef has Refresh now and Replay all cached. Settings, News chooses what is sent: the headline or the summary too, ham abbreviations, how old the stories may be.']]],
+ band:['The Band tab',[
+  ['Finding stations','Play, then turn the knob, tap the waterfall, or use the arrows beside the knob to jump to the next signal. Pinch the waterfall to zoom in and drag it to move along the band; tap its scale for the whole band and back. The names on the waterfall are the stations that are always there. The text window shows what the tuned station sends, to check what you copied.'],
+  ['Your Elmer and the skeds','An experienced operator, your Elmer, lives on 7028 kHz. He calls CQ slowly every few minutes (not at night) and now and then works another slow station. Answer his CQ, or tap Skeds: short QSOs in Morse only, in five units. Each step adds one new thing and takes one or two of your overs; the last step of a unit puts them together. A step shows what you will send, and Hear it first lets you listen while he works a visitor the same way. Stuck? Tap ? Help (it sends ?) and he sends you what to send; if you say nothing, he helps too. There is no fail. A step done without any help gets a star.'],
+  ['A contact','First set your callsign, name and QTH in Settings, Your station. Tap Answer the CQ when a station calls, or Call CQ on a clear spot. During a contact the radio shrinks to a strip; Tune opens it. Build your over with the buttons and tap Send. AGN? asks for a repeat, QRS for slower sending, and Meaning shows the other station\'s last over in plain English. The last button of that row chooses how you send: Buttons, Typing, Paddle or Key. You send where your dial is; Net puts it back on the station. End asks once more, then logs the contact.'],
+  ['Pile-ups and split','On a clear spot tap Pile-up and choose Park, Summit or Rare DX: you call CQ and stations call you, several at once. Send one call with a report (or part of a call, such as SP?), then TU QRZ? for the next. Now and then a rare station appears low in the band and works split: it listens up 1 to 2 kHz. Tap Call the DX, tune up to find the station it is working, tap TX here, and send your call after its TU.'],
+  ['Copy practice','Listen to a contact between two other stations to its end; a Copy check then appears. Write down each station\'s call, name, QTH and report as far as you copied them, and tap Check.'],
+  ['Stories and the weather station','Choose a story in Settings, Story station, and tune to 7010 kHz; it carries on where you stopped. Tap the Story line for its episodes. The weather station is on 7000 kHz: a bulletin, then a minute of silence.'],
+  ['Paddle and key','With Paddle, two paddles appear in a contact, dits on the left; end your over with K or KN. With My key, the phone listens to your key\'s buzzer: tap Set up my key first.'],
+  ['Binaural','For headphones. Each station sits where its pitch puts it, lower to the left and higher to the right; storms, the radar and sweeps come from their own directions. Best with Filter: Very wide.']]],
+ log:['The Log tab',[
+  ['Contacts and QSL cards','Every contact goes into the log; Export log sends it as an ADIF file. QSL cards follow some contacts: direct within the hour, via the bureau days later. Tap a card that has arrived to see it.'],
+  ['Your sending','The timing of your last keyed over and the average of the last ten, in dots against the book, with a tip on what to work on first.'],
+  ['Regulars, the net and awards','Twenty regulars come back on their own days and hours, and remember you. The old-timer is on 7023 kHz most evenings. The QRS net meets on Wednesdays at about 19:00 on 7036 kHz: tune there and tap Check in to the net. Straight key night is on the first Saturday evening of each month.']]]};
+function helpOpen(k){const h=HELP[k];if(!h)return;$('helpt').textContent=h[0];const b=$('helpb');b.textContent='';h[1].forEach(x=>b.append(el('h4','',x[0]),el('p','',x[1])));$('help').hidden=false;$('helpx').focus();}
+document.querySelectorAll('.hq').forEach(b=>b.onclick=()=>helpOpen(b.dataset.help));
+$('helpx').onclick=()=>{$('help').hidden=true;};$('help').onclick=e=>{if(e.target===$('help'))$('help').hidden=true;};
 const WEATHER_NAME={0:'Auto weather',1:'Calm',2:'Summer static',3:'Storm nearby',4:'Aurora',5:'Solar flare'};
 function sums(){const t=(id,x)=>{$('sum-'+id).textContent=x;},seg=(k)=>{const b=document.querySelector('.seg[data-k='+k+'] button.on');return b?b.textContent:'';};
  t('station',[S.mycall||'',seg('sendwith'),(S.sendwpm||'')+' WPM'].filter(Boolean).join(' \u00b7 '));
@@ -316,7 +373,7 @@ function paint(){for(const k of ['wpm','eff','pitch','volume','bedDb','sendwpm']
  $('bedDb').disabled=S.bed===0;$('kpset').style.display=S.sendwith===2?'':'none';
  $('wxset').style.display=S.wxreal===1?'':'none';$('wxst').textContent=S.wxstatus||'';if(document.activeElement!==$('wxq'))$('wxq').value=S.wxplace||'';
  const rg=$('region');if(!rg.options.length&&typeof A.regions==='function')JSON.parse(A.regions()).forEach((n,i)=>{const o=el('option','',n);o.value=i;rg.append(o);});
- $('bfilt').textContent='Filter: '+({0:'Wide',2:'Narrow',3:'Very wide'}[S.filter||0]||'Wide');$('bbin').textContent='Binaural: '+(S.binaural===1?'On':'Off');$('bbin').classList.toggle('on',S.binaural===1);rg.value=S.region||0;$('weather').value=S.weather2==null?2:S.weather2;sums();}
+ $('bfilt').textContent='Filter: '+({0:'Wide',2:'Narrow',3:'Very wide'}[S.filter||0]||'Wide');$('bfilt').classList.toggle('on',(S.filter||0)!==0);$('bbin').classList.toggle('on',S.binaural===1);$('bbin').setAttribute('aria-pressed',S.binaural===1?'true':'false');rg.value=S.region||0;$('weather').value=S.weather2==null?2:S.weather2;sums();}
 const TEXTS=['mycall','myname','myqth','myrig','myant'];
 function load(){S=JSON.parse(A.settings());paint();padLabels();}
 for(const k of ['wpm','eff','pitch','volume','bedDb','sendwpm']){
@@ -337,14 +394,14 @@ $('abl').ontoggle=()=>{const t=$('abt');if(!$('abl').open||t.childNodes.length||
  JSON.parse(A.abbrevs()).forEach(x=>{const r=el('div','ab');r.append(el('b','',x.a),el('span','',x.m),el('small','',x.l===1?'light':x.l===2?'full':''));t.append(r);});};
 function ago(t){if(!t)return'not fetched yet';const m=Math.round((Date.now()-t)/60000);return m<1?'fetched just now':m<60?'fetched '+m+' min ago':'fetched '+Math.round(m/60)+' h ago';}
 let feedsFirst=true;
-function feeds(){const j=A.feeds();if(j===feedSig)return;feedSig=j;const f=JSON.parse(j),l=$('flist');have=new Set(f.map(x=>x.url));markCat();l.textContent='';if(!f.length)l.append(el('div','msg','No feeds yet.'));
+function feeds(){const j=A.feeds();if(j===feedSig)return;feedSig=j;const f=JSON.parse(j),l=$('flist');have=new Set(f.map(x=>x.url));markCat();l.textContent='';$('fhead').style.display=f.length?'':'none';
  const on=f.filter(x=>x.enabled),bad=f.filter(x=>x.enabled&&x.error).length,n=on.reduce((a,x)=>a+(x.count||0),0);
  $('fsum').textContent=!f.length?'None yet: add one from the catalogue':(on.length===1?'1 feed':on.length+' feeds')+(f.length>on.length?' on, '+(f.length-on.length)+' off':'')+' \u00b7 '+n+' stories'+(bad?' \u00b7 '+bad+' with a problem':'');
  if(feedsFirst){feedsFirst=false;if(!f.length)$('feedsfold').open=true;}
  f.forEach(x=>{const d=el('div','feed');d.append(el('div','',x.name||x.url),el('small','',x.url),el('small','',x.count+' stories, '+ago(x.lastOk)));if(x.error)d.append(el('small','bad',x.error));
   const r=el('div','row'),t=el('button','btn',x.enabled?'Disable':'Enable'),e=el('button','btn','Edit'),del=el('button','btn','Remove');
   t.onclick=()=>{A.setFeedEnabled(x.id,!x.enabled);feedSig='';tick();};
-  e.onclick=()=>{editing=x.id;$('url').value=x.url;$('name').value=x.custom?x.name:'';$('add').textContent='Save';$('cancel').style.display='';$('feedsfold').open=true;$('url').scrollIntoView({block:'center'});};
+  e.onclick=()=>{editing=x.id;$('url').value=x.url;$('name').value=x.custom?x.name:'';$('add').textContent='Save';$('cancel').style.display='';$('feedsfold').open=true;$('addf').open=true;$('url').scrollIntoView({block:'center'});};
   del.onclick=()=>{if(del.dataset.sure){A.removeFeed(x.id);feedSig='';tick();}else{del.dataset.sure=1;del.textContent='Tap again to remove';}};
   r.append(t,e,del);d.append(r);l.append(d);});}
 function list(cur){const j=A.recent()+cur;if(j===listSig)return;listSig=j;const f=JSON.parse(A.recent()),l=$('list');l.textContent='';
@@ -361,8 +418,13 @@ function stopTick(s){
 }
 $('stopok').onclick=()=>{if(typeof A.stopSeen==='function')A.stopSeen();$('stopnote').style.display='none';};
 $('stopbat').onclick=$('bgallow').onclick=()=>{if(typeof A.batteryAsk==='function')A.batteryAsk();};
+// The words as they are keyed: those sent so far in full colour, the one being sent lit.
+let readSig='';
+function readPaint(s){const r=$('read'),w=s.sent||[],sig=s.id+'|'+w.join(' ');
+ if(sig!==readSig){readSig=sig;r.textContent='';w.forEach((x,i)=>{if(i)r.append(' ');r.append(el('span','',x));});}
+ r.querySelectorAll('span').forEach((e,i)=>{const c=i<s.word?'past':i===s.word&&s.status!=='stopped'?'on':'';if(e.className!==c)e.className=c;});}
 function tick(){if(micWanted&&!$('band').classList.contains('on')){micWanted=false;A.micOn(false);}if(padWanted&&!$('band').classList.contains('on'))padSet(false);const s=JSON.parse(A.state());curStatus=s.status;stopTick(s);bandTick();const n=s.news||{};
- $('src').textContent=s.source||'';$('head').textContent=s.title||(s.status==='waiting'?'Listening for new stories':'CW News');
+ $('src').textContent=s.source||'';$('head').textContent=s.title||(s.status==='waiting'?'Listening for new stories':'CW News');readPaint(s);
  $('prog').style.width=(s.words?100*Math.min(s.word+1,s.words)/s.words:0)+'%';
  $('toggle').innerHTML=(s.status==='playing'||s.status==='waiting')?'&#10074;&#10074;':'&#9654;';
  let m=s.error||NEWS[n.state]||'';if(!s.error&&n.state==='has_news'&&n.failed)m=n.failed+' feed(s) failed on the last check.';if(s.refreshing)m='Fetching feeds...';if(!s.error&&s.sleepLeft>0)m=(m?m+' ':'')+'Stops in '+s.sleepLeft+' min.';$('msg').textContent=m;
@@ -404,11 +466,16 @@ function bandPaint(b){
  const w=b.wx||{on:false},atWx=!!(w.on&&heard(w.khz)),ev0=b.events||{},atNet=!!(ev0.net&&heard(ev0.netKhz));
  const wxLine=()=>'Weather station QWX: '+(w.real?'today\'s weather for '+w.place+', observed '+w.obs.slice(0,2)+':'+w.obs.slice(2)+' UTC':'made-up weather'+(w.place?' for '+w.place:''))+'. A bulletin, then a minute of silence.';
  const dx=ev0.dx,atDx=!!(dx&&heard(dx.khz)),inDx=!!(dx&&!atDx&&rxk()>=dx.lo-0.15&&rxk()<=dx.hi+0.15);
- $('tuned').textContent=!b.on?'Press play to start the band.':atDx?dx.call+', a rare station, works split: it listens up 1 to 2 kHz. Tap Call the DX.':inDx?'The callers of '+dx.call+'. It listens near the station it worked last. Tap Call the DX.':atNews?'Tuned to your news bulletin.':atWx?wxLine():atNet?'The weekly QRS net at 12 WPM. '+(ev0.checkIn?'The net control is taking check-ins.':'Listen to the round of comments.'):near&&heard(7023)?'The old-timer\'s frequency, 7023 kHz.':near?'A station is on this frequency.':'Nothing here. Use Signal to jump to the next one.';
+ elmNow=b.elm||{on:false};const atElm=!!(elmNow.on&&Math.abs(rxk()-7028)<0.3);
+ const elmLine=()=>elmNow.demo?'Listen: '+elmNow.call+' shows step '+elmNow.demo+', '+stepTitle(elmNow.demo)+', with '+elmNow.with+'. The visitor sends what you will send.':'Your Elmer, '+elmNow.call+(S.elmerName?' ('+S.elmerName+')':'')+', lives here: slow, friendly QSOs.'+(elmNow.awake===false?' He is off the air at night; a step from Skeds still brings him.':'');
+ $('dshow').style.display=atElm&&elmNow.demo?'':'none';$('dmean').classList.toggle('on',S.meaning===1);$('dmean').setAttribute('aria-pressed',S.meaning===1?'true':'false');$('tmean').textContent=S.meaning===1?elmNow.mean||'':'';
+ $('tuned').textContent=!b.on?'Press play to start the band.':atDx?dx.call+', a rare station, works split: it listens up 1 to 2 kHz. Tap Call the DX.':inDx?'The callers of '+dx.call+'. It listens near the station it worked last. Tap Call the DX.':atNews?'Tuned to your news bulletin.':atWx?wxLine():atNet?'The weekly QRS net at 12 WPM. '+(ev0.checkIn?'The net control is taking check-ins.':'Listen to the round of comments.'):atElm?elmLine():near&&heard(7023)?'The old-timer\'s frequency, 7023 kHz.':near?'A station is on this frequency.':'Nothing here. Use Signal to jump to the next one.';
  storyPaint(b,heard);
  const ev=b.events||{},tags=[];if(b.contest)tags.push(b.contest+' weekend');if(ev.skn)tags.push('Straight key night');if(ev.net)tags.push('QRS net on '+(+ev.netKhz).toFixed(0));if(ev.dx)tags.push('DX '+ev.dx.call+' '+(+ev.dx.khz).toFixed(1)+' UP');
  $('contest').textContent=tags.join(' \u00b7 ');
- $('bplay').innerHTML=(curStatus==='playing'||curStatus==='waiting')?'&#10074;&#10074; Pause':'&#9654; Play';
+ const playing=curStatus==='playing'||curStatus==='waiting';
+ $('bplay').innerHTML=playing?'&#10074;&#10074;':'&#9654;';$('bplay').setAttribute('aria-label',playing?'Pause':'Play');$('wfplay').style.display=playing?'none':'';
+ $('fqk').textContent=$('khz').textContent;
 }
 for(const k of TEXTS)$(k).onchange=()=>{const r=typeof A.setText==='function'?A.setText(k,$(k).value):'';$('serr').textContent=r;load();};
 // The Log tab: newest first; a contact that was not finished is shown plainly, not as an error.
@@ -533,7 +600,7 @@ $('srm').onclick=()=>{if(srmSure){$('sterr').textContent=A.removeStory($('story'
 function bandTick(){if(!$('band').classList.contains('on'))return;try{bandPaint(JSON.parse(A.band()));}catch(e){}contactTick();}
 
 // The Contact card: answer a station that calls CQ or call CQ yourself, and take part by typing.
-let live={on:false},typeOpen=-1;
+let live={on:false};
 function fillText(f){const my=S.mycall||'',th=live.call||'',n=S.myname||'',q=S.myqth||'';
  const seg={rst:'UR RST 579 579',name:'NAME '+n+' '+n,qth:'QTH '+q+' '+q,rig:'RIG '+(S.myrig||'')+' PWR '+(S.power||10)+' W',ant:'ANT '+(S.myant||''),r:'R',agn:'AGN?',qrs:'QRS'}[f];
  const ask={ask_name:'UR NAME?',ask_qth:'UR QTH?',ask_wx:'UR WX?',ask_rig:'UR RIG?',ask_ant:'UR ANT?'}[f];if(ask){addSeg(ask);return;}
@@ -552,91 +619,139 @@ $('ctemp').onchange=()=>{if($('ctemp').value==='')return;const v=$('ctext').valu
 $('cclear').onclick=()=>{$('ctext').value='';};
 $('csugsend').onclick=()=>{if(live.suggest){$('cerr').textContent=A.sendText(live.suggest);contactTick();}};
 $('cans').onclick=()=>{$('cerr').textContent=live&&live.canCheckIn&&typeof A.checkIn==='function'?A.checkIn():live&&live.canCallDx&&typeof A.callDx==='function'?A.callDx():A.answer();contactTick();};
-// Pile-up: you call CQ as an activator or a rare station, and the callers come. Three kinds, shown on a tap.
-// Lessons on the air: seven steps, each marked when done; the next one to do is marked Next. None is locked.
+// The drills under the skeds: a station sends, you send it back.
 const LESSONS=[['Words','The station sends a word; you send it back.'],['Numbers and reports','Reports, power, temperatures, times: send them back.'],
- ['Expressions','TNX FER CALL, HPE CUAGN, VY 73 and more: send them back.'],['About you','The station asks; you tell your name, QTH, report, rig and antenna.'],
- ['A first contact','A patient station calls you: report, name, QTH, 73.'],['A longer chat','A patient, chatty station: rig, weather and more.'],
- ['Relay a message','Two stations cannot hear each other: pass the message across, and the answer back.']];
-let lessonOn=-1;
-// Skeds with the Elmer on 7028: twelve, each a real QSO in Morse that adds one thing. Each is marked when done; the
-// next is marked Next. None is locked. The drills (the first three lessons) are below them.
-const SKEDS=[['Reports','He calls you; you exchange reports. What you know.'],['Your name','He gives his name, then asks yours.'],['Your QTH','Where you are; he tells you where he is.'],
- ['Asking back','You ask him: his name, his QTH.'],['Rig and antenna','Tell him about your station; he tells about his.'],['Weather','Small talk: your weather and his.'],
- ['A surprise question','One question you did not expect. YES or NO is fine.'],['You lead','You call CQ; he answers; you run the QSO and close it.'],['A story','He tells a short story; you react and tell one thing of yours.'],
- ['Copy in a crowd','Other stations call close to him. Copy only him (binaural helps).'],['Relay','Two stations cannot hear each other: pass the message across.'],['A stranger','A patient station that is not your Elmer. He asks about it next time.']];
-function lessonList(){let st={};try{st=JSON.parse(A.settings());}catch(e){}S.lessons=st.lessons||0;S.skeds=st.skeds||0;if(st.elmer){S.elmer=st.elmer;S.elmerName=st.elmerName||'';}
- $('cskedabout').textContent='Skeds with '+(S.elmer||'your Elmer')+(S.elmerName?' ('+S.elmerName+')':'')+' on 7028 kHz: real QSOs, in Morse only, one new thing each time. Tap one and he calls you. Stuck? Send ? and he tells you what to send.';
- const sd=S.skeds||0,c=$('clist');c.innerHTML='';const nx=SKEDS.findIndex((x,i)=>!(sd>>i&1));
- SKEDS.forEach((x,i)=>{const b=el('button','btn lsn'),t=el('span','',x[0]);t.append(el('small','',x[1]));b.append(el('b','',(sd>>i&1)?'\u2713':String(i+1)),t);if(i===nx)b.append(el('i','','Next'));
-  b.onclick=()=>{$('clessons').style.display='none';$('clesson').setAttribute('aria-expanded','false');const r=typeof A.sked==='function'?A.sked(i+1):'';$('cerr').textContent=r;contactTick();};c.append(b);});
- const done=S.lessons||0,d=$('cdrills');d.innerHTML='';
- LESSONS.slice(0,3).forEach((x,i)=>{const b=el('button','btn lsn'),t=el('span','',x[0]);t.append(el('small','',x[1]));b.append(el('b','',(done>>i&1)?'\u2713':'\u00b7'),t);
-  b.onclick=()=>{$('clessons').style.display='none';$('clesson').setAttribute('aria-expanded','false');const r=typeof A.lesson==='function'?A.lesson(i):'';$('cerr').textContent=r;if(!r)lessonOn=i;contactTick();};d.append(b);});}
-$('cmean').onclick=()=>{A.set('meaning',S.meaning===1?0:1);S.meaning=S.meaning===1?0:1;contactTick();};
+ ['Expressions','TNX FER CALL, HPE CUAGN, VY 73 and more: send them back.']];
+let wasOn=false,lessonOn=-1,radioOpen=false,modeOpen=false,endAt=0,demoFor=0,skedData=null,sheetStep=0,elmNow={on:false},chatSig='';
+// Skeds with the Elmer on 7028: short steps in five units, each a QSO in Morse that adds one thing. The unit with the
+// next step is open; a step opens a card with what you will send, Start and Hear it first. None is locked.
+function skedLoad(){try{skedData=typeof A.skedList==='function'?JSON.parse(A.skedList()):null;}catch(e){skedData=null;}return skedData;}
+function stepOf(n){const d=skedData||skedLoad();if(d&&d.units)for(const u of d.units)for(const x of u.steps)if(x.n===n)return x;return null;}
+function stepTitle(n){const x=stepOf(n);return x?x.t:'step '+n;}
+function dots(k,n){const d=el('span','dots');for(let i=0;i<n;i++)d.append(el('i',i<k?'on':''));return d;}
+function sheet(open){$('clessons').style.display=open?'':'none';$('clesson').setAttribute('aria-expanded',open?'true':'false');if(open){$('cpiles').style.display='none';$('cpile').setAttribute('aria-expanded','false');}}
+function lessonList(){const d=skedLoad()||{units:[]};let st={};try{st=JSON.parse(A.settings());}catch(e){}S.lessons=st.lessons||0;if(st.elmer){S.elmer=st.elmer;S.elmerName=st.elmerName||'';}if(d.next)S.skedNext=d.next;
+ $('cskedabout').textContent='Skeds with '+(d.elmer||S.elmer||'your Elmer')+(d.name?' ('+d.name+')':'')+' on 7028 kHz: short QSOs in Morse, one new thing each. Tap a step to see what you will send.';
+ const c=$('cunits');c.textContent='';
+ d.units.forEach((u,ui)=>{const det=el('details','unit'),sm=el('summary');det.open=u.steps.some(x=>x.n===d.next);
+  sm.append(el('span','ut',(ui+1)+' \u00b7 '+u.t),dots(u.steps.filter(x=>x.done).length,u.steps.length));det.append(sm);
+  u.steps.forEach(x=>{const b=el('button','btn lsn'),t=el('span','',x.t);t.append(el('small','',x.a));b.append(el('b','',x.star?'\u2605':x.done?'\u2713':String(x.n)),t);if(x.n===d.next)b.append(el('i','','Next'));
+   b.onclick=()=>stepCard(x.n);det.append(b);});
+  c.append(det);});
+ const done=S.lessons||0,dr=$('cdrills');dr.textContent='';
+ LESSONS.forEach((x,i)=>{const b=el('button','btn lsn'),t=el('span','',x[0]);t.append(el('small','',x[1]));b.append(el('b','',(done>>i&1)?'\u2713':'\u00b7'),t);
+  b.onclick=()=>{sheet(false);const r=typeof A.lesson==='function'?A.lesson(i):'';$('cerr').textContent=r;if(!r)lessonOn=i;contactTick();};dr.append(b);});
+ $('cstep').style.display='none';$('clist').style.display='';}
+function stepCard(n){const x=stepOf(n);if(!x)return;sheetStep=n;$('clist').style.display='none';$('cstep').style.display='';
+ $('csteptitle').textContent='Step '+n+' \u00b7 '+x.t;$('cstepabout').textContent=x.a;
+ const l=$('csteplines');l.textContent='';(x.lines||[]).forEach(t=>l.append(el('div','',t)));
+ $('cstepcap').style.display=l.style.display=l.childNodes.length?'':'none';
+ $('cstepdemo').style.display=x.demo&&typeof A.skedDemo==='function'?'':'none';}
+function skedOpen(n){lessonList();sheet(true);if(n)stepCard(n);$('clessons').scrollIntoView({block:'nearest'});}
+$('clesson').onclick=()=>{const o=$('clessons').style.display==='none';if(o){lessonList();sheet(true);$('clessons').scrollIntoView({block:'nearest'});}else sheet(false);};
+$('cstepback').onclick=()=>{$('cstep').style.display='none';$('clist').style.display='';};
+$('cstepgo').onclick=()=>{sheet(false);demoFor=0;$('cerr').textContent=A.sked(sheetStep);contactTick();};
+$('cstepdemo').onclick=()=>{const r=A.skedDemo(sheetStep);$('cerr').textContent=r;if(!r){demoFor=sheetStep;sheet(false);}bandTick();};
+// At 7028 the main button is his next step (its card), or after hearing an example, your turn at it.
+$('cnext').onclick=()=>{if(demoFor){const n=demoFor;demoFor=0;$('cerr').textContent=A.sked(n);contactTick();}else skedOpen(S.skedNext||1);};
+$('cagain').onclick=()=>{$('cerr').textContent=A.sked(+$('cagain').dataset.n);contactTick();};
+$('cmean').onclick=$('dmean').onclick=()=>{A.set('meaning',S.meaning===1?0:1);S.meaning=S.meaning===1?0:1;chatSig='';bandTick();};
 $('cbin').onclick=$('cbin').onkeydown=e=>{if(e.type==='keydown'&&e.key!=='Enter')return;A.set('binaural',1);load();contactTick();};
-$('clesson').onclick=()=>{const o=$('clessons').style.display==='none';if(o)lessonList();$('clessons').style.display=o?'':'none';$('clesson').setAttribute('aria-expanded',o?'true':'false');
- if(o){$('cpiles').style.display='none';$('cpile').setAttribute('aria-expanded','false');}};
-$('cpile').onclick=()=>{const o=$('cpiles').style.display==='none';$('cpiles').style.display=o?'':'none';$('cpile').setAttribute('aria-expanded',o?'true':'false');};
+// Pile-up: you call CQ as an activator or a rare station, and the callers come. Three kinds, shown on a tap.
+$('cpile').onclick=()=>{const o=$('cpiles').style.display==='none';$('cpiles').style.display=o?'':'none';$('cpile').setAttribute('aria-expanded',o?'true':'false');if(o)sheet(false);};
 document.querySelectorAll('#cpiles button').forEach(x=>x.onclick=()=>{$('cpiles').style.display='none';$('cpile').setAttribute('aria-expanded','false');
  $('cerr').textContent=typeof A.pileup==='function'?A.pileup(+x.dataset.k):'';contactTick();});
 $('ctxhere').onclick=()=>{if(typeof A.txHere==='function')A.txHere();contactTick();};
 $('ctxoff').onclick=()=>{if(typeof A.txOff==='function')A.txOff();contactTick();};
 $('ccq').onclick=()=>{$('cerr').textContent=A.callCq();contactTick();};
 $('csend').onclick=()=>{const r=A.sendText(wrapOver($('ctext').value));$('cerr').textContent=r;if(!r)$('ctext').value='';contactTick();};
+// Quick overs, sent at once as they are, like a keyer's memories: a repeat, slower, and (to the Elmer) what to send.
+function quick(t){$('cerr').textContent=A.sendText(t);contactTick();}
+$('tagn').onclick=()=>quick('AGN?');$('tqrs').onclick=()=>quick('QRS');$('thelp').onclick=()=>quick('?');
+$('cmode').onclick=()=>{modeOpen=!modeOpen;contactTick();};
 $('cuse').onclick=()=>{if(live.suggest){$('ctext').value=live.suggest;$('ctext').focus();}};
 $('cnudge').onclick=$('cnudge').onkeydown=e=>{if(e.type==='keydown'&&e.key!=='Enter')return;document.querySelector('nav button[data-t=settings]').click();openSec('station');$('mycall').focus();};
 $('cnet').onclick=()=>{A.net();bandTick();};
-$('cend').onclick=()=>{A.endContact();contactTick();};
+// End asks once more: a stray tap in the middle of a QSO does not end it.
+$('cend').onclick=()=>{if(Date.now()-endAt>3000){endAt=Date.now();$('cend').textContent='Tap again';return;}endAt=0;$('cend').textContent='End';A.endContact();contactTick();};
+// In a contact the radio is a strip over the waterfall; Tune opens the whole front panel.
+['rexp','wfplay'].forEach(id=>{$(id).onpointerdown=e=>e.stopPropagation();});
+$('rexp').onclick=e=>{e.stopPropagation();radioOpen=!radioOpen;contactTick();};
+$('wfplay').onclick=e=>{e.stopPropagation();A.command('toggle');};
 // The tabs over a contact: send with the buttons (ready-made pieces), by typing, with the paddle or with your key.
 // Buttons and Typing both send typed text; Typing leaves out the pieces and opens the keyboard.
 function typeMode(){let m=null;try{m=localStorage.getItem('typemode');}catch(e){}return m==='t'?'t':'b';}
 function tabOn(){const w=S.sendwith||0;return w===2?'p':w===1?'k':typeMode();}
 document.querySelectorAll('#ctabs button').forEach(b=>b.onclick=()=>{const m=b.dataset.m,w=m==='p'?2:m==='k'?1:0;
  if(w===0)try{localStorage.setItem('typemode',m);}catch(e){}
+ modeOpen=false;
  if((S.sendwith||0)!==w){A.set('sendwith',w);load();}
  contactTick();if(m==='t')$('ctext').focus();});
+// The transcript of a contact as a conversation: the other station on the left, you on the right in gold; with
+// Meaning on, their last over in plain English under it.
+function chatPaint(lines,partial,mean){
+ const sig=JSON.stringify([lines,partial,mean]);if(sig===chatSig)return;chatSig=sig;
+ const c=$('ctrans');c.className='trans';c.textContent='';let last=null;
+ const bub=(x,cls)=>{if(x.startsWith('YOU:')){c.append(el('div','me',x.slice(4).trim()));return;}
+  const i=x.indexOf(': '),d=el('div','th'+(cls?' '+cls:''));if(i>0){d.append(el('small','',x.slice(0,i)),document.createTextNode(x.slice(i+2)));}else d.textContent=x;c.append(d);last=d;};
+ lines.forEach(x=>bub(x));if(partial)bub(partial,'partial');
+ if(mean){const m=el('div','mean',mean);if(last)last.after(m);else c.append(m);}
+ c.scrollTop=c.scrollHeight;}
 function contactTick(){
  keyTick();
  if(typeof A.liveState!=='function')return;
  try{live=JSON.parse(A.liveState());}catch(e){return;}
  const on=!!live.on;
- $('clive').style.display=on?'':'none';$('cstart').style.display=on?'none':'';
- // One button: Answer when a station calls CQ in the filter, otherwise Call CQ.
- // At the QRS net while it takes check-ins, the same button checks in.
- // Near the DX that works split, it calls the DX.
+ if(on)demoFor=0;else{radioOpen=false;modeOpen=false;}
+ if(on!==wasOn){wasOn=on;const m=document.querySelector('main');if(on)m.scrollTop=0;else if(live.summary)setTimeout(()=>$('cstart').querySelector('.act').scrollIntoView({block:'nearest'}),0);}
+ const bd=$('band');bd.classList.toggle('incontact',on);bd.classList.toggle('compact',on&&!radioOpen);
+ $('rexp').textContent=radioOpen?'Hide':'Tune';$('rexp').setAttribute('aria-expanded',radioOpen?'true':'false');
+ $('clive').style.display=$('chead').style.display=on?'':'none';$('cstart').style.display=on?'none':'';
+ // One main button: Answer when a station calls CQ in the filter (at the net: check in; near the split DX: call it),
+ // the next step at the Elmer's frequency, otherwise Call CQ. The rest are quiet chips.
  const ans=!!(live.canAnswer||live.canCheckIn||live.canCallDx);
- $('cans').disabled=!ans;$('ccq').disabled=!live.canCall;$('cans').textContent=live.canCheckIn?'Check in to the net':live.canCallDx?'Call the DX':live.elmerCq?'Answer '+(S.elmer||'the Elmer')+' \u00b7 sked':'Answer the CQ';
- $('cans').style.display=ans?'':'none';$('ccq').style.display=ans?'none':'';
- $('clesson').style.display=ans||typeof A.lesson!=='function'?'none':'';$('clesson').textContent=S.elmer?'Skeds with '+S.elmer:'Skeds';if(ans)$('clessons').style.display='none';
+ const atElm=!!(elmNow.on&&Math.abs(rxk()-7028)<0.3),elmStep=!ans&&atElm&&!elmNow.demo&&typeof A.sked==='function';
+ if(live.skedNext)S.skedNext=live.skedNext;
+ $('cans').textContent=live.canCheckIn?'Check in to the net':live.canCallDx?'Call the DX':live.elmerCq?'Answer '+(S.elmer||'the Elmer')+' \u00b7 sked':'Answer the CQ';
+ $('cans').style.display=ans?'':'none';$('cans').disabled=!ans;
+ $('ccq').style.display=ans||atElm?'none':'';$('ccq').disabled=!live.canCall;
+ $('cnext').style.display=elmStep?'':'none';if(elmStep)$('cnext').textContent=demoFor?'Your turn: '+stepTitle(demoFor):'Next step: '+stepTitle(S.skedNext||1);
+ $('clesson').style.display=typeof A.sked==='function'?'':'none';
+ $('cpile').style.display=typeof A.pileup==='function'&&live.canCall?'':'none';if(!live.canCall){$('cpiles').style.display='none';$('cpile').setAttribute('aria-expanded','false');}
  if(!on)lessonOn=-1;else if(live.lesson!=null&&!live.sked)lessonOn=live.lesson;
  const sk=on&&live.sked?live.sked:0;
- $('cpile').style.display=ans||typeof A.pileup!=='function'?'none':'';$('cpile').disabled=!live.canCall;if(ans||!live.canCall)$('cpiles').style.display='none';
- $('csum').textContent=live.summary||'';
+ // After a contact: what it came to; after a step, Next (its card) and Again.
+ const sm=on?'':live.summary||'',after=sm&&live.skedAfter?live.skedAfter:0;
+ $('csum').style.display=sm?'':'none';$('csumt').textContent=sm;$('csumrow').style.display=after?'':'none';
+ if(after)$('cagain').dataset.n=after;
+ if(sm&&skedData&&after)skedData=null;
  $('cnudge').style.display=(S.mycall==='SP0CWN'&&!on)?'':'none';
  if(on)$('tuned').textContent='';
  padTick(on);
  copyTick(on);
- if(!on){$('ctrans').textContent=(S.showtext===1||typeof A.bandCopy!=='function')?'':A.bandCopy();return;}
+ if(!on){chatSig='';const t=(S.showtext===1||typeof A.bandCopy!=='function')?'':A.bandCopy(),c=$('ctrans');if(c.className!=='trans plain')c.className='trans plain';if(c.textContent!==t)c.textContent=t;return;}
+ if(Date.now()-endAt>3000)$('cend').textContent='End';
  document.querySelectorAll('#ctabs button').forEach(b=>b.classList.toggle('on',b.dataset.m===tabOn()));
+ $('ctabs').style.display=modeOpen?'':'none';$('cmode').setAttribute('aria-expanded',modeOpen?'true':'false');
+ $('cmode').innerHTML={b:'Buttons',t:'Typing',p:'Paddle',k:'Key'}[tabOn()]+' &#9662;';
  const PK={park:'a park activator',summit:'a summit activator',dx:'a rare call'};
- $('ccall').textContent=sk?'Sked '+sk+' with '+live.call+(live.skedNow?' \u00b7 '+live.skedNow:'')+(live.sending?' \u00b7 sending':''):lessonOn>=0?'Lesson '+(lessonOn+1)+' \u00b7 '+LESSONS[lessonOn][0]+(live.items?' \u00b7 '+Math.min(live.item+1,live.items)+' of '+live.items:'')+(live.sending?' \u00b7 sending':''):(live.pile?'Pile-up as '+(PK[live.pile]||live.pile)+' \u00b7 '+live.worked+' worked':live.split?'Calling '+live.call+', split':live.net?'In the QRS net, net control '+live.call:'In contact with '+live.call)+(live.sending?' \u00b7 sending':'');
+ $('ccall').textContent=sk?'Step '+sk+' \u00b7 '+(live.skedTitle||'')+(live.sending?' \u00b7 sending':''):lessonOn>=0?'Drill \u00b7 '+LESSONS[lessonOn][0]+(live.items?' \u00b7 '+Math.min(live.item+1,live.items)+' of '+live.items:'')+(live.sending?' \u00b7 sending':''):(live.pile?'Pile-up as '+(PK[live.pile]||live.pile)+' \u00b7 '+live.worked+' worked':live.split?'Calling '+live.call+', split':live.net?'In the QRS net, net control '+live.call:'In contact with '+live.call)+(live.sending?' \u00b7 sending':'');
+ const dt=$('cdots');dt.textContent='';if(sk&&live.skedAll>1)for(let i=0;i<live.skedAll;i++)dt.append(el('i',i<live.skedGot?'on':''));
  // Split: where you transmit, and how far up from the DX; TX here moves it to where you listen now.
  $('csplit').style.display=live.split?'':'none';
  if(live.split){const up=live.tx-live.khz;$('csplitt').textContent='TX '+(+live.tx).toFixed(2)+(Math.abs(up)<0.005?' \u00b7 on the DX':' \u00b7 UP '+up.toFixed(2))+' \u00b7 it listens '+(+live.listenLo).toFixed(1)+'\u2013'+(+live.listenHi).toFixed(1);
   $('ctxoff').style.display=live.splitOn?'':'none';}
+ // A sked is Morse only: no hint and no suggestion. ? Help asks him; Meaning puts the last over in plain English.
  $('chint').style.display=!sk&&(live.split||live.pile||lessonOn>=0)&&S.hint!==0&&live.hint?'':'none';$('chint').textContent=live.hint||'';
  $('csug').style.display=sk||S.hint===0||!live.suggest?'none':'';$('csugt').textContent=live.suggest||'';
- // A sked is Morse only: no hint and no suggestion; Meaning (off by default) puts his last over in plain English.
- $('csked').style.display=sk?'':'none';$('cmean').classList.toggle('on',S.meaning===1);$('cmean').setAttribute('aria-pressed',S.meaning===1?'true':'false');
- $('cmeant').style.display=sk&&S.meaning===1&&live.meaning?'':'none';$('cmeant').textContent=live.meaning||'';
- $('cbin').style.display=(sk===10||sk===11)&&S.binaural!==1?'':'none';
+ $('thelp').style.display=sk||lessonOn>=0?'':'none';
+ $('cmean').classList.toggle('on',S.meaning===1);$('cmean').setAttribute('aria-pressed',S.meaning===1?'true':'false');
+ $('cbin').style.display=(sk===16||sk===17)&&S.binaural!==1?'':'none';
  // With the paddle or a key the suggestion is only what to key: the typing tools stay out of the way.
  const typed=(S.sendwith||0)===0;$('csug').querySelector('.row').style.display=typed?'':'none';$('csugt').style.margin=typed?'':'0';$('cbuild').style.display=typed?'':'none';
  const chips=typed&&typeMode()==='b';$('ctype').querySelectorAll('.chips').forEach(c=>c.style.display=chips?'':'none');$('ctext').placeholder=chips?'Tap the buttons above, or type':'Type what to send';
  const st=S.showtext||0,lines=(live.lines||[]).filter(x=>st!==1||x.startsWith('YOU:'));
- let t=lines.join('\n');if(st===2&&live.partial)t+=(t?'\n':'')+live.call+': '+live.partial;
- $('ctrans').textContent=t;
+ chatPaint(lines,st===2&&live.partial?live.call+': '+live.partial:'',S.meaning===1?live.meaning||'':'');
  // Net puts the dial on the station; in a split contact it is the way back to the DX after tuning up.
  const d=Math.round((live.khz-(live.split?rxk():live.tx))*1000);
  $('cnet').style.display=Math.abs(d)<10||live.pile?'none':'';$('cnet').textContent=live.split?'To the DX':'Net';
@@ -776,7 +891,7 @@ function wfRow(p){
 // S-meter: S9 is a full-strength station, an S unit is 5 dB as in the reports the stations give. The needle falls slowly.
 function meter(level){
  const u=level>0?9+4*Math.log10(level/0.477):0;sShown=Math.max(u,sShown-0.25,0);
- $('sval').textContent=sShown<0.5?'S0':sShown<9.5?'S'+Math.round(sShown):'S9+'+5*Math.round(sShown-9);
+ $('sval').textContent=$('fqs').textContent=sShown<0.5?'S0':sShown<9.5?'S'+Math.round(sShown):'S9+'+5*Math.round(sShown-9);
 }
 function panelLoop(t){
  requestAnimationFrame(panelLoop);

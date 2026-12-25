@@ -21,6 +21,11 @@ public class T {
         eq("unknown prosign dropped", codes("A <ZZ> B"), ".- / -... /");
         eq("error sign is eight dots", codes("<HH>"), "........ /");
         eq("wait sign", codes("<AS>"), ".-... /");
+        // The read-along: the words the page lights up are the words that are keyed, one for one.
+        String story = TextNorm.story("BBC News", "Storm hits the coast — 3 dead", "", TextNorm.HEADLINE, true, Abbrev.FULL);
+        List<String> rw = Morse.words(story);
+        check("read-along: one word for each word keyed: " + rw, rw.size() == Keying.build(story, new Timing(20, 20), 8000).wordStart.length && rw.get(0).equals("DE"));
+        check("read-along: a word with nothing to send is left out, as in keying", Morse.words("A <ZZ> B").size() == 2 && Keying.build("A <ZZ> B", new Timing(20, 20), 8000).wordStart.length == 2);
     }
 
     static double seconds(Keying k) { return k.totalSamples / (double) R; }
@@ -3160,8 +3165,19 @@ public class T {
     static Qso.Tx hush(double s) { talk.append("     (silent " + Math.round(s) + " s)\n"); return el(sk.silence(s)); }
     static Qso.Tx first() { return el(nextOver(sk)); }
     static Elmer.Sked sked(Elmer e, Elmer.Memory m, int n, boolean viaCq, long seed) {
-        talk.append("== Sked ").append(n).append(viaCq ? ", you answer his CQ" : ", he calls you").append(" ==\n");
+        talk.append("== ").append(n).append(". ").append(Elmer.TITLE[Elmer.clamp(n) - 1]).append(viaCq ? ", you answer his CQ" : ", from the list").append(" ==\n");
         return sk = new Elmer.Sked(e, m, me(0), n, viaCq, new Dsp.Rng(seed), new Qso.Scene(5, 12));
+    }
+    /** A memory in which the steps before n are done and n-1 was the last. */
+    static Elmer.Memory upTo(int n) { Elmer.Memory m = new Elmer.Memory(); for (int i = 1; i < n; i++) m.finish(i); m.last = Math.max(0, n - 1); return m; }
+    /** Step n run with a learner who sends what he would tell them to: the Sked at the end, and how many overs they sent. */
+    static int dryOvers;
+    static Elmer.Sked dry(Elmer e, Profile p, Elmer.Memory m, int n, boolean demo) {
+        Elmer.Sked k = new Elmer.Sked(e, m, p, n, false, new Dsp.Rng(n + 5), new Qso.Scene(5, 12), demo);
+        k.silence(1.5);
+        dryOvers = 0;
+        for (int i = 0; i < 24 && !k.done(); i++) { String l = k.line(); if (l == null) break; dryOvers++; k.hear(Heard.parse(l, k.expect()), 4, 0, 15); }
+        return k;
     }
 
     static void skeds() {
@@ -3170,108 +3186,192 @@ public class T {
         check("elmer: the same seed gives the same operator, whatever the hour: " + e.call + " " + e.name, e.call.equals(e2.call) && e.name.equals(e2.name) && e.qth.equals(e2.qth) && e.rig.equals(e2.rig));
         check("elmer: a paddle, a clean signal, no portable or QRP", e.op.key.equals("PADDLE") && !e.op.chirp && !e.op.rough && !e.op.qrp && e.op.site == null);
         check("elmer: on 7028, the FISTS meeting place", Elmer.KHZ == 7028.0);
-        Elmer.Memory m = new Elmer.Memory();
+
+        // ---- the steps ----
+        check("steps: 18 in five units, each with a title and a line", Elmer.SKEDS == 18 && Elmer.UNIT.length == 5 && Elmer.UNIT_FROM[5] == 19 && Elmer.TITLE.length == 18 && Elmer.ABOUT.length == 18);
+        boolean small = true, all = true, shortOnes = true, ends = true;
+        StringBuilder sizes = new StringBuilder();
+        for (int n = 1; n <= Elmer.CROWD; n++) {
+            boolean joins = n == Elmer.FIRST_QSO || n == Elmer.INTRO || n == Elmer.CHAT || n == Elmer.CROWD || n == Elmer.LEAD;
+            if (!joins && Elmer.elements(n).size() > 2) small = false;
+            Elmer.Sked k = dry(e, me, upTo(n), n, false);
+            sizes.append(n).append(':').append(dryOvers).append(' ');
+            if (!k.done() || !k.complete()) all = false;
+            if (!joins && dryOvers > 2) shortOnes = false;
+            for (String l : e.lines(me, n)) if (!l.endsWith(" K") && !l.endsWith("<SK>")) ends = false;
+        }
+        check("steps: one new thing each (two for rig and antenna); the last of a unit joins them", small);
+        check("steps: every step his to run comes out complete when you send what he asks", all);
+        check("steps: a step that is not a joining one takes one or two overs of yours: " + sizes.toString().trim(), shortOnes);
+        check("your lines: step 1 is only your call: " + e.lines(me, 1), e.lines(me, 1).equals(java.util.Arrays.asList(e.call + " DE " + me.call + " K")));
+        check("your lines: each ends with K or <SK>", ends);
+        check("your lines: the surprise is not known before, so a YES: " + e.lines(me, Elmer.SURPRISE_STEP), e.lines(me, Elmer.SURPRISE_STEP).contains("YES K"));
+        check("your lines: none for the relay and the stranger", e.lines(me, Elmer.RELAY).isEmpty() && e.lines(me, Elmer.STRANGER).isEmpty());
+        check("next time: he names what comes next, and nothing after the last", Elmer.nextText(Elmer.NAME_STEP).equals("NXT TIME QTH") && Elmer.nextText(Elmer.SKEDS).isEmpty());
+
+        // Heard first: he works a visitor the same way, with none of his teaching, and it leaves no trace.
+        Profile vp = new Profile("DL4ABC", "HANS", "MUNICH", "FT710", "VERTICAL", 100, 15, Profile.PATIENT, Profile.TYPING);
+        boolean plainDemo = true, cqFirst = true, demoDone = true;
+        for (int n = 1; n <= Elmer.LEAD; n++) {
+            List<Qso.Tx> d = e.rehearse(vp, n, new Qso.Scene(5, 12), new Dsp.Rng(n), true);
+            if (d.isEmpty() || !d.get(0).text.startsWith("CQ")) cqFirst = false;
+            for (Qso.Tx t : d) if (t.who == 0 && (t.text.contains("TDY") || t.text.contains("NXT TIME") || t.text.contains("ELMER") || t.text.contains("SEND:") || t.text.contains("ALL OK") || t.text.contains("FB U LEAD"))) plainDemo = false;
+            if (d.isEmpty() || !d.get(d.size() - 1).text.endsWith("<SK>")) demoDone = false;
+        }
+        check("heard first: each example starts with a CQ (his, or the visitor's when you will call)", cqFirst);
+        check("heard first: none of his teaching in it, a plain QSO", plainDemo);
+        check("heard first: each example ends with an <SK>", demoDone);
+        Elmer.Memory md0 = new Elmer.Memory();
+        Elmer.Sked dk = dry(e, vp, md0, Elmer.INTRO, true);
+        dk.record();
+        check("heard first: no trace in his memory", dk.complete() && md0.done == 0 && md0.last == 0 && md0.clean == 0);
+        check("heard first: the stranger, the relay and the crowd have none", !Elmer.demoable(Elmer.CROWD) && !Elmer.demoable(Elmer.RELAY) && !Elmer.demoable(Elmer.STRANGER) && Elmer.demoable(Elmer.ANSWER));
+
         talk.setLength(0);
+        Elmer.Memory m = new Elmer.Memory();
 
-        // Sked 1: he calls you; reports only; 73.
-        sked(e, m, 1, false, 1);
+        // Step 1, the very first: he calls CQ; your call is all; he introduces himself and says goodbye.
+        sked(e, m, Elmer.ANSWER, false, 1);
         Qso.Tx t = first();
-        check("sked 1: he calls you for the sked: " + t.text, t.text.equals(me.call + " " + me.call + " DE " + e.call + " " + e.call + " SKED K"));
+        check("step 1: he calls CQ: " + t.text, t.text.startsWith("CQ"));
         t = you(e.call + " DE " + me.call + " K");
-        check("sked 1: he introduces himself gently and gives a report: " + t.text, t.text.contains("I AM UR ELMER") && t.text.contains("UR RST 5") && t.text.endsWith(" K"));
+        check("step 1: your call is all; gently, who he is, and goodbye: " + t.text, t.text.contains("I AM UR ELMER") && t.text.contains("UR CALL WAS FB") && t.text.contains("NXT TIME RST") && t.text.endsWith("<SK>"));
+        check("step 1: done", sk.done() && sk.complete());
+        sk.record();
+        check("step 1: remembered as done, with a star", m.finished(1) && m.star(1) && m.last == 1 && m.hard.isEmpty());
+        check("step 1: the card: " + sk.summary(), sk.summary().equals("Answer his CQ with " + e.call + ": done, all without help. Next: A report."));
+
+        // Step 2: he begins with a report; yours ends it.
+        sked(e, m, Elmer.REPORT, false, 2);
+        t = first();
+        check("step 2: he begins, with the plan and his report: " + t.text, t.text.startsWith(me.call + " DE " + e.call) && t.text.contains("TDY JUST RST") && t.text.contains("UR RST 5") && !t.text.contains("ELMER") && t.text.endsWith(" K"));
         t = you("R TNX UR RST 579 579 K");
-        check("sked 1: the report is enough; he closes and sets the next sked: " + t.text, t.text.contains("NXT SKED") && t.text.contains("SKED TMW SAME QRG?"));
-        t = you("OK TNX 73 <SK>");
-        check("sked 1: your 73 ends it: " + (t == null ? null : t.text), sk.done() && sk.complete());
+        check("step 2: your report is all; his goodbye says what is next: " + t.text, t.text.contains("R TNX FER RPRT 579") && t.text.contains("NXT TIME 73") && t.text.endsWith("<SK>") && sk.complete());
         sk.record();
-        check("sked 1: remembered as done, nothing hard", m.finished(1) && m.last == 1 && m.hard.isEmpty());
-        check("sked 1: the summary for the card: " + sk.summary(), sk.summary().startsWith("Sked 1 with " + e.call + " done, all without help") && sk.summary().contains("Next: Your name"));
 
-        // Sked 2: he names himself first, asks yours; a missing name gets a short question; ? gets "SEND:"; copying it counts with help.
-        sked(e, m, 2, true, 2);
-        t = you(e.call + " DE " + me.call + " K");
-        check("sked 2: answering his CQ starts it; his report first: " + t.text, t.text.contains("TNX FER CALL") && t.text.contains("UR RST"));
-        t = you("UR RST 589 589 K");
-        check("sked 2: he models his name, then asks yours: " + t.text, t.text.contains("NAME HR IS " + e.name) && t.text.contains("UR NAME?"));
+        // Step 3: his goodbye is answered by yours.
+        sked(e, m, Elmer.GOODBYE, false, 3); first();
+        t = you("UR RST 599 599 K");
+        check("step 3: after the report he says goodbye and waits for yours: " + t.text, t.text.contains("TNX FER QSO") && t.text.endsWith(" K") && !sk.done());
+        t = you("TNX 73 <SK>");
+        check("step 3: your 73 ends it: " + (t == null ? null : t.text), t != null && t.text.endsWith("<SK>") && sk.done() && sk.complete());
+        sk.record();
+
+        // Step 5: he names himself first and asks yours; a missing name gets a short question; ? gets "SEND:".
+        Elmer.Memory m5 = upTo(Elmer.NAME_STEP);
+        sked(e, m5, Elmer.NAME_STEP, false, 5);
+        t = first();
+        check("step 5: his name first, then he asks yours: " + t.text, t.text.contains("TDY JUST NAMES") && t.text.contains("NAME HR IS " + e.name) && t.text.contains("UR NAME?"));
         t = you("R TNX K");
-        check("sked 2: no name in the over: just the short question: " + t.text, t.text.contains("NAME?") && !t.text.contains("SEND:"));
+        check("step 5: no name in the over: just the short question: " + t.text, t.text.contains("NAME?") && !t.text.contains("SEND:"));
         t = you("?");
-        check("sked 2: ? gets what to send, once K: " + t.text, t.text.contains("SEND: NAME HR " + me.name) && !t.text.endsWith(" K K"));
+        check("step 5: ? gets what to send, once K: " + t.text, t.text.contains("SEND: NAME HR " + me.name) && !t.text.endsWith(" K K"));
         t = you("NAME HR " + me.name + " " + me.name + " K");
-        check("sked 2: he uses your name, not HR: " + t.text, t.text.contains("R FB " + me.name) && !t.text.contains("FB HR"));
-        for (int i = 0; i < 3 && !sk.done(); i++) you("TNX 73 <SK>");
+        check("step 5: he uses your name, not HR, and that is it: " + t.text, t.text.contains("R FB " + me.name) && !t.text.contains("FB HR") && t.text.endsWith("<SK>"));
         sk.record();
-        check("sked 2: done with help on the name, and that is remembered", sk.complete() && m.hard.contains(Elmer.E_NAME) && sk.summary().contains("with help: your name"));
+        check("step 5: done with help on the name: no star, and remembered: " + sk.summary(), sk.complete() && !m5.star(Elmer.NAME_STEP) && m5.hard.contains(Elmer.E_NAME) && sk.summary().contains("with help on your name"));
 
-        // Sked 3 asks first what was hard last time.
-        sked(e, m, 3, false, 3); first();
+        // Step 7 joins report, name and QTH, and asks first what needed help last time.
+        sked(e, m5, Elmer.INTRO, false, 7);
+        t = first();
+        check("step 7: he calls CQ for it: " + t.text, t.text.startsWith("CQ"));
         t = you(e.call + " DE " + me.call + " K");
-        check("sked 3: he starts with what needed help last time: " + t.text, t.text.contains("LAST TIME NAME WAS HARD"));
+        check("step 7: last time's help, kindly: " + t.text, t.text.contains("LAST TIME NAME NEEDED HELP") && t.text.contains("NO PROB") && t.text.contains("TDY NAME ES QTH"));
+        t = you("R TNX UR RST 599 599 K");
+        check("step 7: the name comes right after the report: " + t.text, t.text.contains("UR NAME?"));
 
         // A silent learner: help after half a minute, then a kind sign-off after three silences. Never a fail.
-        sked(e, new Elmer.Memory(), 3, false, 33); first();
+        sked(e, upTo(Elmer.QTH_STEP), Elmer.QTH_STEP, false, 33); first();
         Qso.Tx h1 = hush(31);
-        check("silence: after half a minute he says what to send: " + (h1 == null ? null : h1.text), h1 != null && h1.text.contains("SEND:"));
+        check("silence: after half a minute he says what to send: " + (h1 == null ? null : h1.text), h1 != null && h1.text.contains("SEND: QTH " + me.qth));
         hush(31); Qso.Tx h3 = hush(31);
-        check("silence: three times, a kind goodbye, no fail: " + (h3 == null ? null : h3.text), h3 != null && h3.text.contains("NO PROB") && h3.text.contains("CU TMW") && sk.done() && !sk.complete());
+        check("silence: three times, a kind goodbye, no fail: " + (h3 == null ? null : h3.text), h3 != null && h3.text.contains("NO PROB") && h3.text.contains("CUAGN") && sk.done() && !sk.complete());
+        check("silence: the card says it ended early, kindly: " + sk.summary(), sk.summary().contains("ended early. That is fine"));
 
-        // Sked 4: you ask back; he answers what you asked.
-        Elmer.Memory m4 = new Elmer.Memory(); for (int i = 1; i <= 3; i++) m4.finish(i); m4.last = 3;
-        sked(e, m4, 4, false, 4); first();
-        you(e.call + " DE " + me.call + " K");
-        you("UR RST 579 579 <BT> NAME " + me.name + " <BT> QTH " + me.qth + " K");
-        t = you("UR NAME? UR QTH? K");
-        check("sked 4: your questions are answered: " + t.text, t.text.contains(e.name) && t.text.contains(e.qth));
-        for (int i = 0; i < 4 && !sk.done(); i++) { Qso.Tx x = you("73 TU"); if (x == null) break; }
-        check("sked 4: complete once you asked", sk.complete());
-
-        // Sked 7: the surprise question takes YES or NO.
-        Elmer.Memory m7 = new Elmer.Memory(); for (int i = 1; i <= 6; i++) m7.finish(i); m7.last = 6;
-        sked(e, m7, 7, false, 7); first();
-        you(e.call + " DE " + me.call + " K");
-        you("UR RST 599 599 <BT> NAME " + me.name + " <BT> QTH " + me.qth + " <BT> UR QTH? K");
-        t = you("RIG " + me.rig + " ANT " + me.ant + " <BT> WX SUNNY K");
-        for (int i = 0; i < 3 && !t.text.contains("BTW"); i++) t = you("FB TNX K");
-        check("sked 7: his surprise question comes: " + t.text, t.text.contains("BTW") && t.text.contains("?"));
-        t = you("YES K");
-        check("sked 7: YES answers it, and the QSO closes: " + t.text, t.text.contains("TNX FER QSO") && sk.progress() == 1);
-
-        // Sked 8: you lead; he answers your CQ and follows; your 73 ends it.
-        Elmer.Memory m8 = new Elmer.Memory(); for (int i = 1; i <= 7; i++) m8.finish(i); m8.last = 7;
-        sked(e, m8, 8, false, 8);
+        // Step 8: you ask; he answers what you asked.
+        sked(e, upTo(Elmer.ASK_STEP), Elmer.ASK_STEP, false, 8);
         t = first();
-        check("sked 8: he asks you to call CQ: " + t.text, t.text.contains("PSE CALL CQ"));
-        t = you("CQ CQ DE " + me.call + " " + me.call + " K");
-        check("sked 8: he answers your CQ: " + t.text, t.text.startsWith(me.call + " DE " + e.call) || t.text.startsWith(me.call + " " + me.call + " DE " + e.call));
-        t = you(e.call + " DE " + me.call + " <BT> TNX CALL <BT> UR RST 599 599 <BT> NAME " + me.name + " <BT> QTH " + me.qth + " <BT> HW? K");
-        check("sked 8: he follows your lead with his report: " + t.text, t.text.contains("RST"));
-        t = you("TNX FER QSO 73 <SK>");
-        check("sked 8: your close ends the QSO: " + (t == null ? null : t.text), sk.done() && sk.complete());
+        check("step 8: he asks you to ask: " + t.text, t.text.contains("TDY U ASK ME") && t.text.contains("NW U ASK ME SMTHG"));
+        t = you("UR NAME? UR QTH? K");
+        check("step 8: your questions are answered, and that is it: " + t.text, t.text.contains(e.name) && t.text.contains(e.qth) && sk.complete());
 
-        // Sked 10: the others' words are not his.
-        Elmer.Memory m10 = new Elmer.Memory(); for (int i = 1; i <= 9; i++) m10.finish(i); m10.last = 9;
-        sked(e, m10, 10, false, 10); first();
+        // Step 9: rig and antenna, one at a time is fine.
+        sked(e, upTo(Elmer.STATION), Elmer.STATION, false, 9);
+        t = first();
+        check("step 9: his rig and antenna, then he asks yours: " + t.text, t.text.contains("RIG HR " + e.rig) && t.text.contains("UR RIG ES ANT?"));
+        t = you("RIG " + me.rig + " K");
+        check("step 9: the rig alone: he asks the antenna: " + t.text, t.text.contains("FB RIG") && t.text.contains("UR ANT?"));
+        t = you("ANT " + me.ant + " K");
+        check("step 9: done: " + t.text, sk.complete());
+
+        // Step 12: the surprise question takes YES or NO.
+        sked(e, upTo(Elmer.SURPRISE_STEP), Elmer.SURPRISE_STEP, false, 12);
+        t = first();
+        check("step 12: his surprise question: " + t.text, t.text.contains("BTW") && t.text.contains("?"));
+        t = you("NO K");
+        check("step 12: NO answers it: " + t.text, t.text.contains("R FB TNX") && sk.complete());
+
+        // Step 13: a story; a reaction and one thing of yours.
+        sked(e, upTo(Elmer.STORY_SKED), Elmer.STORY_SKED, false, 13);
+        t = first();
+        check("step 13: his story, and he asks about yours: " + t.text, t.text.contains("BTW") && t.text.contains("ES U?"));
+        t = you("FB HI <BT> MY FIRST KEY WAS A STRAIGHT KEY K");
+        check("step 13: he enjoys it: " + t.text, t.text.contains("HI HI") && sk.complete());
+
+        // Step 14: you call CQ; he answers; your report is all.
+        sked(e, upTo(Elmer.CALL_CQ), Elmer.CALL_CQ, false, 14);
+        t = first();
+        check("step 14: he asks you to call CQ: " + t.text, t.text.contains("TDY U CALL CQ") && t.text.contains("PSE CALL CQ NW"));
+        t = you("CQ CQ CQ DE " + me.call + " " + me.call + " K");
+        check("step 14: he answers your CQ: " + t.text, t.text.equals(me.call + " DE " + e.call + " " + e.call + " K"));
+        t = you(e.call + " DE " + me.call + " <BT> UR RST 599 599 K");
+        check("step 14: with your report it is done; he gives his and signs: " + t.text, t.text.contains("R TNX FER RPRT") && t.text.contains("UR RST") && t.text.contains("NXT TIME U LEAD") && t.text.endsWith("<SK>") && sk.complete());
+
+        // Step 15: you lead; he follows; your 73 ends it.
+        sked(e, upTo(Elmer.LEAD), Elmer.LEAD, false, 15);
+        t = first();
+        check("step 15: he asks you to call CQ: " + t.text, t.text.contains("TDY U LEAD") && t.text.contains("PSE CALL CQ"));
+        you("CQ CQ DE " + me.call + " " + me.call + " K");
+        t = you(e.call + " DE " + me.call + " <BT> TNX CALL <BT> UR RST 599 599 <BT> NAME " + me.name + " <BT> QTH " + me.qth + " <BT> HW? K");
+        check("step 15: he follows your lead with his report: " + t.text, t.text.contains("RST") && t.text.endsWith("BK"));
+        t = you("TNX FER QSO 73 <SK>");
+        check("step 15: your close ends the QSO: " + (t == null ? null : t.text), sk.done() && sk.complete() && t.text.contains("FB U LEAD"));
+
+        // Step 16: the others' words are not his.
+        Elmer.Memory m16 = upTo(Elmer.CROWD);
+        sked(e, m16, Elmer.CROWD, false, 16);
+        t = first();
+        check("step 16: he calls you for it: " + t.text, t.text.equals(me.call + " " + me.call + " DE " + e.call + " " + e.call + " SKED K"));
         t = you(e.call + " DE " + me.call + " K");
-        check("sked 10: he warns about the QRM: " + t.text, t.text.contains("TDY QRM") && t.text.contains("COPY ONLY ME"));
+        check("step 16: he warns about the QRM: " + t.text, t.text.contains("TDY QRM") && t.text.contains("COPY ONLY ME"));
         you("UR RST 579 579 K");
         java.util.Set<String> other = new java.util.HashSet<>(java.util.Arrays.asList("DL4XYZ", "OP", "HANS", "QTH", "MUNICH", "TNX", "FER"));
         sk.others(other);
         t = you("OP HANS QTH MUNICH K");
-        check("sked 10: copying the other station: " + t.text, t.text.contains("THAT WAS THE OTHER STN"));
+        check("step 16: copying the other station: " + t.text, t.text.contains("THAT WAS THE OTHER STN"));
         talk.append("     (the other station: DL4XYZ ... OP HANS QTH MUNICH ...)\n");
+
+        // Answering his CQ when the relay or the stranger is next: a friendly chat with everything in it.
+        check("his CQ: when the relay or the stranger is next, answering it is a longer QSO", new Elmer.Sked(e, upTo(Elmer.RELAY), me, Elmer.RELAY, true, new Dsp.Rng(1)).sked() == Elmer.CHAT
+            && new Elmer.Sked(e, upTo(Elmer.STRANGER), me, Elmer.STRANGER, true, new Dsp.Rng(1)).sked() == Elmer.CHAT);
 
         // The stranger's debrief.
         Partner.Contact c = new Partner.Contact(); c.call = "G4ABC"; c.overs = 3; c.yourName = ""; c.complete = true;
         check("stranger: the debrief names what was missing: " + Elmer.debrief(c), Elmer.debrief(c).contains("NAME"));
-        Elmer.Memory md = new Elmer.Memory(); md.last = 12; md.debrief = Elmer.debrief(c);
-        sked(e, md, 9, true, 12);
+        Elmer.Memory md = upTo(Elmer.STRANGER + 1); md.last = Elmer.STRANGER; md.debrief = Elmer.debrief(c);
+        sked(e, md, Elmer.STRANGER, true, 18);
         t = you(e.call + " DE " + me.call + " K");
         check("stranger: told at the next sked: " + t.text, t.text.contains("UR QSO WID G4ABC") && md.debrief.isEmpty());
 
-        // Memory survives a save.
-        Elmer.Memory back = Elmer.Memory.load(m.save());
-        check("memory: saved and loaded: " + m.save(), back.done == m.done && back.last == m.last && back.hard.equals(m.hard) && back.eff == m.eff);
+        // Memory survives a save, and the skeds of 2.24.0 become the steps they were split into.
+        Elmer.Memory back = Elmer.Memory.load(m5.save());
+        check("memory: saved and loaded: " + m5.save(), back.done == m5.done && back.last == m5.last && back.hard.equals(m5.hard) && back.eff == m5.eff && back.clean == m5.clean);
+        check("memory: stars kept: " + m.save(), Elmer.Memory.load(m.save()).star(1) && !Elmer.Memory.load(m.save()).star(2) == !m.star(2));
         check("memory: a broken setting gives a fresh memory", Elmer.Memory.load("x|y").done == 0);
+        Elmer.Memory old = Elmer.Memory.load("3|7|20000|11|1|");
+        check("memory: 2.24.0's skeds 1 to 3 are steps 1 to 7: next " + old.next() + ", last " + old.last, old.done == 127 && old.last == 7 && old.next() == 8 && old.eff == 11 && old.hard.contains(Elmer.E_NAME) && old.clean == 0);
+        Elmer.Memory oldAll = Elmer.Memory.load("12|4095|20000|12||");
+        check("memory: all twelve skeds done are all eighteen steps done", oldAll.done == (1 << 18) - 1 && oldAll.last == 18);
         check("meaning: plain English for his overs: " + Elmer.plain("R FB <BT> UR RST 579 <BT> HW? K"), Elmer.plain("R FB <BT> UR RST 579 <BT> HW? K").toLowerCase().contains("report"));
 
         // ---- on the band ----
@@ -3300,15 +3400,15 @@ public class T {
 
         // Answering his CQ: the sked runs on his station, and he goes back to calling CQ after it.
         Elmer.Memory mb = new Elmer.Memory();
-        Elmer.Sked bs = new Elmer.Sked(e, mb, me, 1, true, new Dsp.Rng(9), b.scene());
+        Elmer.Sked bs = new Elmer.Sked(e, mb, me, Elmer.FIRST_QSO, true, new Dsp.Rng(9), b.scene());
         List<Qso.Op> ops = new java.util.ArrayList<>(); ops.add(e.op);
         check("band: the sked starts on his station", b.elmerStart(bs, ops) && b.livePartner() == bs);
         b.userOver(Heard.parse(e.call + " DE " + me.call + " K", bs.expect()), 3, 15, 7028);
         String json = "";
         for (int k = 0; k < 120 * 100 && !json.contains("TNX FER CALL"); k++) { java.util.Arrays.fill(lr, 0); b.render(lr, 480, 7028, 600, lo, hi, 1); if (k % 100 == 0) { b.tickLive(); json = b.liveJson(); } }
-        check("band: he answers you on the air", json.contains("TNX FER CALL") && json.contains("\"sked\":1"));
+        check("band: he answers you on the air, with the step and how far it is", json.contains("TNX FER CALL") && json.contains("\"sked\":4") && json.contains("\"skedTitle\":\"Your first QSO\"") && json.contains("\"skedGot\":0,\"skedAll\":1"));
         b.userOver(Heard.parse("R TNX UR RST 579 579 K", bs.expect()), 3, 15, 7028);
-        for (int k = 0; k < 120 * 100 && !json.contains("SKED TMW"); k++) { java.util.Arrays.fill(lr, 0); b.render(lr, 480, 7028, 600, lo, hi, 1); if (k % 100 == 0) { b.tickLive(); json = b.liveJson(); } }
+        for (int k = 0; k < 120 * 100 && !json.contains("NXT TIME"); k++) { java.util.Arrays.fill(lr, 0); b.render(lr, 480, 7028, 600, lo, hi, 1); if (k % 100 == 0) { b.tickLive(); json = b.liveJson(); } }
         b.userOver(Heard.parse("OK TNX 73 <SK>", bs.expect()), 3, 15, 7028);
         for (int k = 0; k < 240 * 100 && b.hasLive(); k++) { java.util.Arrays.fill(lr, 0); b.render(lr, 480, 7028, 600, lo, hi, 1); if (k % 100 == 0) b.tickLive(); }
         check("band: the sked ends by itself after his 73", !b.hasLive() && bs.complete());
@@ -3316,10 +3416,25 @@ public class T {
         for (int k = 0; k < 6 * 60 * 100 && !again; k++) { java.util.Arrays.fill(lr, 0); b.render(lr, 480, 7028, 600, lo, hi, 1); if (k % 50 == 0 && b.elmerText().startsWith("CQ")) again = true; }
         check("band: afterwards he calls CQ again", again);
 
+        // Heard first on the band: he works a visitor in the step's way; you cannot answer him then; then his CQ again.
+        String vis = b.elmerDemo(Elmer.NAME_STEP);
+        check("heard first: he works a visitor now: " + vis + " " + b.elmerJson(), vis != null && b.elmerJson().contains("\"demo\":" + Elmer.NAME_STEP) && b.elmerJson().contains(vis));
+        boolean visName = false, couldAnswer = false; String mean = "";
+        for (int k = 0; k < 6 * 60 * 100 && b.elmerJson().contains("\"demo\":5"); k++) {
+            java.util.Arrays.fill(lr, 0); b.render(lr, 480, 7028, 600, lo, hi, 1);
+            if (k % 50 == 0) { if (b.elmerText().startsWith("NAME HR")) visName = true; if (b.elmerCalling(7028)) couldAnswer = true; String j = b.elmerJson(); int q = j.indexOf("\"mean\":\""); if (q > 0 && j.length() > q + 9 && j.charAt(q + 8) == '"' && j.charAt(q + 9) != '"') mean = j; }
+        }
+        check("heard first: the visitor sends the line you will send", visName);
+        check("heard first: his CQ in it is not yours to answer", !couldAnswer);
+        check("heard first: what each over means, for the page", mean.contains("\"mean\":"));
+        check("heard first: over by itself", b.elmerJson().contains("\"demo\":0"));
+        check("heard first: not for the crowd step, and not during a contact", b.elmerDemo(Elmer.CROWD) == null);
+
         // The crowd sked: three stations 150 to 400 Hz either side, closer and louder as it goes on, gone at the end.
-        Elmer.Sked cs = new Elmer.Sked(e, m10, me, 10, false, new Dsp.Rng(11), b.scene());
+        Elmer.Sked cs = new Elmer.Sked(e, upTo(Elmer.CROWD), me, Elmer.CROWD, false, new Dsp.Rng(11), b.scene());
         if (b.hasLive()) b.endLive();
         check("crowd: the sked starts", b.elmerStart(cs, ops));
+        check("heard first: none while a step runs", b.elmerDemo(Elmer.NAME_STEP) == null);
         java.util.Arrays.fill(lr, 0); b.render(lr, 480, 7028, 600, lo, hi, 1);
         List<double[]> qa = b.crowdAround();
         boolean far = qa.size() == 3, sides = false;
@@ -3345,6 +3460,7 @@ public class T {
         Qso.Tx ri = nextOver(rl);
         check("relay sked: he is the teacher and says so: " + ri.text, rl.call().equals(e.call) && ri.text.contains("TDY A RELAY"));
         check("relay sked: A at -0.25 kHz and B at +0.25 kHz", off != null && Math.abs(off[0] - 7027.75) < 1e-9 && Math.abs(off[1] - 7028.25) < 1e-9);
+        check("relay sked: its step and how far it is, and what the overs mean, as for any contact", b.liveJson().contains("\"sked\":17") && b.liveJson().contains("\"skedAll\":") && b.liveJson().contains("\"meaning\":"));
         b.endLive();
 
         // The slow corner: 10 to 14 WPM spacing in 7026 to 7031; off by default.
@@ -3392,7 +3508,7 @@ public class T {
         check("binaural sweep: its pan only moves left to right (" + inBand + " blocks in the passband)", mono && inBand > 20 && lastPan > 0.8);
     }
 
-    /** The transcripts of skeds 1, 4, 8 and 10 for the report. */
+    /** The transcripts of the steps for the report. */
     static void skedTalk() { talk.setLength(0); skeds(); System.out.println(talk); }
 
     /**

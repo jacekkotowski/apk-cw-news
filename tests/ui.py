@@ -16,15 +16,22 @@ micState:()=>JSON.stringify(window.mst),notWhatISent:t=>calls.push(['wrong',t]),
 liveState:()=>JSON.stringify(window.live||{on:false,canAnswer:true,canCall:true,tx:7015,summary:''}),answer:()=>{calls.push(['answer']);window.live={on:true,call:'DL1ABC',stage:1,done:false,sending:false,khz:7015.12,tx:7015,hint:'Give DL1ABC a report.',suggest:'DL1ABC DE SP0CWN <BT> R <BT> UR RST 579 579 <BT> DL1ABC DE SP0CWN <KN>',lines:['DL1ABC: CQ CQ DE DL1ABC K','YOU: DL1ABC DE SP0CWN K'],partial:'R GM',canAnswer:false,canCall:false};return '';},
 callCq:()=>{calls.push(['cq']);return 'Another station is on this frequency. Tune to a clear one.';},sendText:t=>{calls.push(['send',t]);return '';},net:()=>calls.push(['net']),endContact:()=>{calls.push(['end']);window.live={on:false,canAnswer:true,canCall:true,tx:7015,summary:'Contact with DL1ABC. Thank you for the contact.'};},setText:(k,v)=>{calls.push(['text',k,v]);if(k==='mycall'&&!/^[A-Z0-9]{1,3}[0-9][A-Z0-9]{0,3}[A-Z]$/.test(v.toUpperCase()))return 'That is not a callsign. A call looks like SP9ABC.';st[k]=v.toUpperCase();return '';},
 log:()=>JSON.stringify([{id:'4',at:Date.now()-3600000,call:'SP9ZZZ',name:'OLA',qth:'ZAKOPANE',sent:'559',rcvd:'579',khz:7030.1,complete:true,overs:5,power:5,site:'',ref:'',qsl:{via:'via bureau',arrives:Date.now()+5*86400000,design:2}},{id:'3',at:1700000500000,call:'OK1ABC/P',name:'PETR',qth:'SNEZKA',sent:'599',rcvd:'559',khz:7032.5,complete:true,overs:4,power:5,site:'SOTA',ref:'OK/KR-001',qsl:{via:'via bureau',arrives:1700400000000,design:0}},{id:'2',at:1700000000000,call:'DL1XYZ',name:'HANS',qth:'BERLIN',sent:'579',rcvd:'599',khz:7012.3,complete:true,overs:6,power:100,site:'',ref:'',qsl:{via:'direct',arrives:1700000600000,design:1}},{id:'1',at:1699990000000,call:'OH2BH',name:'',qth:'',sent:'',rcvd:'',khz:7031,complete:false,overs:2,qsl:{via:'',arrives:0,design:3}}]),awards:()=>JSON.stringify([{id:'countries',title:'Countries',what:'Different countries worked, by call prefix.',n:5,goal:10,step:1,steps:4,done:false},{id:'regulars',title:'Worked all regulars',what:'Each of the 20 regulars worked at least once.',n:20,goal:20,step:3,steps:3,done:true}]),regulars:()=>JSON.stringify([{call:'G3OLD',name:'TOM',qth:'YORK',khz:7023.0,when:'evenings, 6 days a week',role:'the old-timer',worked:2},{call:'IK1NET',name:'LUCA',qth:'NAPLES',khz:7036.0,when:'evenings, 5 days a week',role:'QRS net control',worked:0}]),exportAdif:()=>{calls.push(['adif']);return '';},checkIn:()=>{calls.push(['checkin']);window.live={on:true,net:true,call:'IK1NET',stage:1,done:false,sending:true,khz:7036,tx:7036,hint:'You are checked in.',suggest:'',lines:['IK1NET: QST QST QST DE IK1NET'],partial:'SP0CWN R GE'};return '';},logSummary:()=>JSON.stringify({contacts:2,countries:2}),
-band:()=>JSON.stringify({story:{on:true,khz:7010,title:'Hail Mary Net',ep:2,eps:3,epTitle:'THE BLIP',line:window.sline,total:600,call:'RKY',now:'Rocky, Eridian engineer',sending:true,waiting:false},wx:{on:true,khz:7000,call:'QWX',real:true,place:'Berlin',obs:'1945',sending:true},on:true,dial:window.dialV||7020,rit:window.ritV||0,passLo:-200,passHi:200,low:7000,high:7040,news:7020,contest:'CQ WW CW',events:window.evx||{skn:false,net:true,netKhz:7036,checkIn:true},sky:'Thunderstorms in the distance: crackling static.',act:[{k:7012.3,l:.8,on:true},{k:7031.1,l:.3,on:false}],plan:{st:[{k:7020,c:'NEWS',t:'your news bulletin',on:true,me:false},{k:7000,c:'QWX',t:'the weather station',on:true,me:false},{k:7010,c:'STORY',t:'the story station',on:true,me:false},{k:7023,c:'OH2OLD',t:'the old-timer',on:false,me:false},{k:7036,c:'IK1NET',t:'the QRS net',on:true,me:false},{k:7028,c:'SP9ELM',t:'your Elmer',on:true,me:true}],slow:{lo:7026,hi:7031}}}),
+band:()=>JSON.stringify({story:{on:true,khz:7010,title:'Hail Mary Net',ep:2,eps:3,epTitle:'THE BLIP',line:window.sline,total:600,call:'RKY',now:'Rocky, Eridian engineer',sending:true,waiting:false},wx:{on:true,khz:7000,call:'QWX',real:true,place:'Berlin',obs:'1945',sending:true},on:true,dial:window.dialV||7020,rit:window.ritV||0,passLo:-200,passHi:200,low:7000,high:7040,news:7020,contest:'CQ WW CW',events:window.evx||{skn:false,net:true,netKhz:7036,checkIn:true},sky:'Thunderstorms in the distance: crackling static.',act:[{k:7012.3,l:.8,on:true},{k:7031.1,l:.3,on:false}],elm:window.elmx||{on:true,call:'SP9ELM',demo:0,with:'',mean:'',awake:true},plan:{st:[{k:7020,c:'NEWS',t:'your news bulletin',on:true,me:false},{k:7000,c:'QWX',t:'the weather station',on:true,me:false},{k:7010,c:'STORY',t:'the story station',on:true,me:false},{k:7023,c:'OH2OLD',t:'the old-timer',on:false,me:false},{k:7036,c:'IK1NET',t:'the QRS net',on:true,me:false},{k:7028,c:'SP9ELM',t:'your Elmer',on:true,me:true}],slow:{lo:7026,hi:7031}}}),
 panel:()=>JSON.stringify({s:0.3,n:1,t:[window.txK||7015,window.txD||0],w:[[7012.3,.8,1],[7031.1,.3,0]]}),wxFind:t=>{calls.push(['wxfind',t]);setTimeout(()=>{if(t==='Atlantis'){onWxFound({error:'No place called Atlantis was found.'});return;}st.wxplace='Berlin, Germany';st.wxstatus='Getting the weather for Berlin…';onWxFound({place:'Berlin, Germany',status:st.wxstatus});},50);},paddleOn:o=>calls.push(['padOn',o]),paddle:(l,d)=>calls.push(['pad',l,d]),paddleState:()=>JSON.stringify(window.pst),setRit:v=>{window.ritV=v;calls.push(['rit',v]);},tick:()=>calls.push(['tick']),bandCopy:()=>'DL1ABC: CQ CQ',setDial:v=>{window.dialV=v;calls.push(['dial',v]);},nextSignal:d=>{calls.push(['next',d]);return 7012.3;},stories:()=>JSON.stringify(slist),chooseStory:i=>{calls.push(['chooseStory',i]);st.story=i;return '';},pickStory:()=>{calls.push(['pick']);st.story='file:mine.txt';setTimeout(()=>window.onStoryPicked({id:'file:mine.txt',title:'My Book'}),10);},removeStory:i=>{calls.push(['rmStory',i]);slist.pop();st.story='';return '';},storyFrom:l=>{calls.push(['storyFrom',l]);window.sline=l;},abbrevs:()=>JSON.stringify([{a:'ES',m:'and',l:1},{a:'CQ',m:'calling any station',l:0}])};
 Object.assign(window.Android,{
-lesson:k=>{calls.push(['lesson',k]);return '';},sked:n=>{calls.push(['sked',n]);return '';},pileup:k=>{calls.push(['pileup',k]);window.live={on:true,pile:['park','summit','dx'][k],worked:0,waiting:3,call:'',stage:0,done:false,sending:true,khz:7026,tx:7026,hint:'3 stations are calling. Send one call and a report.',suggest:'DL1ABC 5NN',lines:['DL1ABC: DL1ABC','F5XY: F5XY F5XY'],partial:''};return '';},
+lesson:k=>{calls.push(['lesson',k]);return '';},sked:n=>{calls.push(['sked',n]);return '';},skedList:()=>JSON.stringify(__SKEDS__),
+skedDemo:n=>{calls.push(['demo',n]);window.elmx={on:true,call:'SP9ELM',demo:n,with:'DL4ABC',mean:'Name here is Stan',awake:true};window.dialV=7028;return '';},pileup:k=>{calls.push(['pileup',k]);window.live={on:true,pile:['park','summit','dx'][k],worked:0,waiting:3,call:'',stage:0,done:false,sending:true,khz:7026,tx:7026,hint:'3 stations are calling. Send one call and a report.',suggest:'DL1ABC 5NN',lines:['DL1ABC: DL1ABC','F5XY: F5XY F5XY'],partial:''};return '';},
 callDx:()=>{calls.push(['calldx']);window.live={on:true,split:true,listenLo:7005.3,listenHi:7006.3,call:'FT5ZM',stage:0,done:false,sending:false,khz:7004.3,tx:7004.3,splitOn:false,hint:'FT5ZM works split, listening up 1 to 2 kHz.',suggest:'SP0CWN',lines:['FT5ZM: TU UP'],partial:''};return '';},
 copyAnswer:(id,a)=>{calls.push(['copy',id,JSON.parse(a)]);return JSON.stringify({score:81,rows:[{st:0,f:'call',you:'SP9XYZ',sent:'SP9XYZ',mark:'right'},{st:0,f:'name',you:'JAM',sent:'JAN',mark:'wrong'},{st:1,f:'call',you:'DL1ABD',sent:'DL1ABC',mark:'close'},{st:1,f:'rst',you:'',sent:'5NN',mark:'missed'}],avg:74,n:3,total:3});},copySkip:id=>calls.push(['copyskip',id]),
 hand:()=>JSON.stringify(window.handD||{n:0}),
 txHere:()=>{calls.push(['txhere']);window.live.tx=7005.62;window.live.splitOn=true;},txOff:()=>{calls.push(['txoff']);window.live.tx=7020;window.live.splitOn=false;}});
 """
+TITLE = ['Answer his CQ','A report','Saying goodbye','Your first QSO','Your name','Your QTH','Name and QTH','Ask him something','Rig and antenna','Weather','A longer QSO','A surprise question','A story','Call CQ','You lead','Copy in a crowd','Relay a message','A stranger']
+UNITS = [('First QSO', 1, 5), ('About you', 5, 8), ('Small talk', 8, 12), ('Your turn', 12, 16), ('On the band', 16, 19)]
+LINES = {1: ['SP9ELM DE SP0CWN K'], 4: ['SP9ELM DE SP0CWN K', 'UR RST 599 599 K', 'TNX FER QSO <BT> 73 <SK>'], 5: ['NAME HR JACEK JACEK K']}
+SKEDS = {'elmer': 'SP9ELM', 'name': 'STAN', 'next': 4, 'units': [{'t': t, 'steps': [{'n': n, 't': TITLE[n - 1], 'a': 'About step %d.' % n, 'done': n <= 3, 'star': n == 1,
+    'demo': n <= 15, 'lines': LINES.get(n, [] if n >= 17 else ['UR RST 599 599 K'])} for n in range(a, z)]} for t, a, z in UNITS]}
+FAKE = FAKE.replace('__SKEDS__', json.dumps(SKEDS))
 page_url = pathlib.Path('app/assets/index.html').resolve().as_uri()
 with sync_playwright() as p:
     b = p.chromium.launch(); g = b.new_page(viewport={'width': 360, 'height': 740}); errs = []
@@ -43,18 +50,29 @@ with sync_playwright() as p:
     g.click('.story'); assert calls()[-1] == ['story','5']
     g.evaluate("fake.status='playing';fake.title='Hello';fake.source='HN';fake.word=1;fake.words=4;fake.news={state:'all_heard',failed:0}"); g.wait_for_timeout(700)
     assert g.inner_text('#head') == 'Hello' and 'All stories heard' in g.inner_text('#msg')
+    g.evaluate("fake.sent=['DE','HN','<BT>','HELLO','WORLD','<AR>'];fake.word=3"); g.wait_for_timeout(700)
+    assert g.inner_text('#read span.on') == 'HELLO' and g.locator('#read span.past').count() == 3, g.inner_html('#read')
+    assert not g.is_visible('#fhead') and not g.is_visible('#url'), 'no feeds yet: the catalogue first, Add by address folded'
     g.screenshot(path='out_test/ui_listen.png')
-    g.fill('#url','http://x'); g.click('#add'); assert 'https' in g.inner_text('#ferr')
+    g.click('.hq[data-help=now]'); assert g.is_visible('#help') and 'News in Morse' in g.inner_text('#helpb'); g.click('#helpx'); assert not g.is_visible('#help')
+    g.click('#addf > summary'); g.fill('#url','http://x'); g.click('#add'); assert 'https' in g.inner_text('#ferr')
     g.fill('#url','https://x.example/rss'); g.click('#add'); g.wait_for_timeout(100); assert 'HTTP 500' in g.inner_text('#flist')
     assert g.locator('#cat details').count() >= 6
     g.click('#cat summary >> nth=0'); g.click('#cat .ci .btn >> nth=0'); g.wait_for_timeout(700)
     g.click('text=Disable'); assert calls()[-1] == ['en','1',False]
     assert '1 feed' in g.inner_text('#fsum') or 'feeds' in g.inner_text('#fsum'), g.inner_text('#fsum')
+    assert g.is_visible('#fhead')
     g.wait_for_timeout(100); g.click('text=Remove'); g.click('text=Tap again'); assert calls()[-1] == ['rm','1']
     g.click('nav button[data-t=band]'); g.evaluate("document.querySelectorAll('#band details').forEach(d=>d.open=true)"); g.wait_for_timeout(700)
     assert '7 020.00' in g.inner_text('#khz'), g.inner_text('#khz')
     assert g.evaluate("(()=>{const c=document.getElementById('wf'),d=c.getContext('2d').getImageData(Math.round(c.width*12.3/40),0,1,1).data;return d[0]+d[1]+d[2]})()") > 300, 'waterfall shows the station'
     assert g.inner_text('#sval').startswith('S')
+    assert not g.is_visible('#wfplay') and g.inner_text('#bplay') != '\u25b6', 'playing: no Play over the waterfall'
+    g.screenshot(path='out_test/ui_band_idle.png')
+    g.evaluate("fake.status='stopped'"); g.wait_for_timeout(700)
+    assert g.is_visible('#wfplay') and g.inner_text('#bplay') == '\u25b6', 'stopped: Play on the waterfall'
+    g.click('#wfplay'); assert calls()[-1] == ['toggle'] and abs(g.evaluate('dialV') - 7020) < 0.01, 'the Play button does not tune'
+    g.evaluate("fake.status='playing'"); g.wait_for_timeout(700)
     assert not g.is_visible('#sline'), 'no Story line away from 7010'
     g.evaluate("window.dialV=7010"); g.wait_for_timeout(700)
     assert g.is_visible('#sline') and g.inner_text('#sline') == 'Story: Hail Mary Net, EP 2 \u00b7 Rocky, Eridian engineer \u25b8', g.inner_text('#sline')
@@ -76,19 +94,28 @@ with sync_playwright() as p:
     assert g.is_visible('#cnudge') and 'Demo call SP0CWN' in g.inner_text('#cnudge')
     g.click('#cans'); g.wait_for_timeout(100); assert calls()[-1] == ['answer']
     g.wait_for_timeout(700); assert g.is_visible('#clive') and 'DL1ABC' in g.inner_text('#ccall')
-    assert 'DL1ABC: CQ CQ' in g.inner_text('#ctrans') and 'R GM' not in g.inner_text('#ctrans')
+    assert g.locator('#ctrans .th').count() == 1 and 'CQ CQ DE DL1ABC K' in g.inner_text('#ctrans .th') and g.inner_text('#ctrans .th small') == 'DL1ABC'
+    assert g.inner_text('#ctrans .me') == 'DL1ABC DE SP0CWN K' and 'R GM' not in g.inner_text('#ctrans') and 'YOU:' not in g.inner_text('#ctrans')
+    assert 'compact' in g.get_attribute('#band', 'class') and not g.is_visible('#knob') and g.is_visible('#fq') and '7 020.00' in g.inner_text('#fq'), 'in a contact the radio is a strip'
+    g.click('#rexp'); g.wait_for_timeout(100); assert g.is_visible('#knob') and g.inner_text('#rexp') == 'Hide'
+    g.click('#rexp'); g.wait_for_timeout(100); assert not g.is_visible('#knob') and abs(g.evaluate('dialV') - 7020) < 0.01, 'Tune does not tune'
+    assert not g.is_visible('#ctabs') and g.inner_text('#cmode').startswith('Buttons') and not g.is_visible('#thelp')
+    g.click('#tagn'); assert calls()[-1] == ['send', 'AGN?']
+    g.click('#tqrs'); assert calls()[-1] == ['send', 'QRS']
+    g.screenshot(path='out_test/ui_contact.png')
     assert g.is_visible('#cnet')  # the partner is 120 Hz off, so Net is offered
     assert not g.is_visible('#pad') and not any(c[0] == 'padOn' and c[1] for c in calls()), 'no paddle when typing'
     assert g.locator('#ctabs button.on').inner_text() == 'Buttons' and g.is_visible('#cbuild') and g.is_visible('#clive .chips.tell'), 'the Buttons tab by default when typing'
-    g.click('#ctabs button[data-m=t]'); g.wait_for_timeout(100)
+    g.click('#cmode'); g.click('#ctabs button[data-m=t]'); g.wait_for_timeout(100)
+    assert not g.is_visible('#ctabs'), 'choosing closes the modes'
     assert g.locator('#ctabs button.on').inner_text() == 'Typing' and not g.is_visible('#clive .chips.tell') and g.is_visible('#ctext'), 'Typing: the text line without the pieces'
     assert g.evaluate("document.activeElement.id") == 'ctext', 'Typing opens the keyboard'
-    g.click('#ctabs button[data-m=p]'); g.wait_for_timeout(700)
+    g.click('#cmode'); g.click('#ctabs button[data-m=p]'); g.wait_for_timeout(700)
     assert calls()[-1] == ['set','sendwith',2] or ['set','sendwith',2] in calls()[-4:], calls()[-4:]
     assert g.is_visible('#pad') and not g.is_visible('#cbuild') and g.locator('#ctabs button.on').inner_text() == 'Paddle'
-    g.click('#ctabs button[data-m=k]'); g.wait_for_timeout(700); assert ['set','sendwith',1] in calls()[-4:] and g.is_visible('#keybox') and not g.is_visible('#pad')
-    g.click('#ctabs button[data-m=t]'); g.wait_for_timeout(700); assert ['set','sendwith',0] in calls()[-4:] and g.locator('#ctabs button.on').inner_text() == 'Typing'
-    g.click('#ctabs button[data-m=b]'); g.wait_for_timeout(700); assert g.is_visible('#clive .chips.tell') and not g.is_visible('#keybox')
+    g.click('#cmode'); g.click('#ctabs button[data-m=k]'); g.wait_for_timeout(700); assert ['set','sendwith',1] in calls()[-4:] and g.is_visible('#keybox') and not g.is_visible('#pad')
+    g.click('#cmode'); g.click('#ctabs button[data-m=t]'); g.wait_for_timeout(700); assert ['set','sendwith',0] in calls()[-4:] and g.locator('#ctabs button.on').inner_text() == 'Typing'
+    g.click('#cmode'); g.click('#ctabs button[data-m=b]'); g.wait_for_timeout(700); assert g.is_visible('#clive .chips.tell') and not g.is_visible('#keybox')
     assert 'UR RST 579 579' in g.inner_text('#csugt'); g.click('#cuse'); assert 'UR RST 579 579' in g.input_value('#ctext')
     g.click('#clive [data-f=call]'); assert g.input_value('#ctext') == 'DL1ABC DE SP0CWN SP0CWN K'
     for f in ['rst','name','qth']: g.click('#clive [data-f=%s]' % f)
@@ -97,12 +124,14 @@ with sync_playwright() as p:
     g.click('#csend'); assert calls()[-1][0] == 'send' and calls()[-1][1] == 'DL1ABC DE SP0CWN <BT> ' + v + ' <BT> DL1ABC DE SP0CWN <KN>', calls()[-1]
     g.evaluate('document.querySelector(".seg[data-k=showtext] button[data-v=\'2\']").click()'); assert calls()[-1] == ['set','showtext',2]; g.wait_for_timeout(700)
     assert 'R GM' in g.inner_text('#ctrans')
-    g.evaluate('document.querySelector(".seg[data-k=showtext] button[data-v=\'1\']").click()'); g.wait_for_timeout(700); assert 'DL1ABC: CQ CQ' not in g.inner_text('#ctrans') and 'YOU:' in g.inner_text('#ctrans')
+    g.evaluate('document.querySelector(".seg[data-k=showtext] button[data-v=\'1\']").click()'); g.wait_for_timeout(700); assert g.locator('#ctrans .th').count() == 0 and g.locator('#ctrans .me').count() == 1
     g.click('#cclear'); g.click('#clive [data-f=ask_name]'); g.click('#clive [data-f=ask_wx]'); assert g.input_value('#ctext') == 'UR NAME? <BT> UR WX?'
     g.click('#cclear'); g.select_option('#cwx','RAIN'); g.select_option('#ctemp','12'); assert g.input_value('#ctext') == 'WX HR RAIN TEMP 12 C'
     g.click('#cclear'); g.select_option('#ctemp','-3'); assert g.input_value('#ctext') == 'WX HR TEMP -3 C'; g.click('#cclear')
     g.click('#cnet'); assert calls()[-1] == ['net']
-    g.click('#cend'); g.wait_for_timeout(700); assert not g.is_visible('#clive') and 'Thank you' in g.inner_text('#csum')
+    g.click('#cend'); g.wait_for_timeout(100); assert g.inner_text('#cend') == 'Tap again' and calls()[-1] != ['end'] and g.is_visible('#clive'), 'one tap does not end it'
+    g.click('#cend'); g.wait_for_timeout(700); assert calls()[-1] == ['end'] and not g.is_visible('#clive') and 'Thank you' in g.inner_text('#csum') and not g.is_visible('#csumrow')
+    assert 'compact' not in g.get_attribute('#band', 'class') and g.is_visible('#knob')
     g.evaluate("window.live={on:false,canAnswer:false,canCall:false,tx:7015,summary:''}"); g.wait_for_timeout(700); assert g.is_disabled('#cans') and g.is_disabled('#ccq')
     g.evaluate("window.live={on:false,canAnswer:false,canCall:true,tx:7015,summary:''}"); g.wait_for_timeout(700)
     assert g.is_visible('#ccq') and not g.is_visible('#cans')
@@ -124,6 +153,7 @@ with sync_playwright() as p:
     g.evaluate("pst.running=false"); g.wait_for_timeout(700); assert 'could not start' in g.inner_text('#psent'); g.evaluate("pst.running=true")
     # Your own signal on the waterfall: a green trace at the transmit frequency.
     g.evaluate("fake.status='playing';window.txK=7015;window.txD=1"); g.wait_for_timeout(400)
+    assert not g.is_visible('#wfplay'), 'playing: no Play over the waterfall'
     px = g.evaluate("(()=>{const c=document.getElementById('wf'),d=c.getContext('2d').getImageData(Math.round(c.width*15/40),0,1,1).data;return [d[0],d[1],d[2]]})()")
     assert px[1] > 180 and px[1] > px[0] + 40 and px[1] > px[2] + 20, px
     g.evaluate("window.txD=0;fake.status='stopped'")
@@ -200,37 +230,66 @@ with sync_playwright() as p:
     assert g.inner_text('#cans') == 'Check in to the net' and g.is_visible('#cans') and not g.is_visible('#ccq'), (g.inner_text('#cans'), g.is_visible('#cans'), g.is_visible('#ccq'), g.evaluate('JSON.stringify(live)'))
     g.click('#cans'); g.wait_for_timeout(100); assert calls()[-1] == ['checkin'] and 'In the QRS net, net control IK1NET' in g.inner_text('#ccall'), g.inner_text('#ccall')
     g.evaluate("window.live={on:false,canAnswer:true,canCall:true,tx:7015,summary:''}"); g.wait_for_timeout(700); assert g.inner_text('#cans') == 'Answer the CQ'
-    # Skeds: the button names the Elmer and lists twelve skeds (done ones ticked, the next marked) and three drills.
-    g.evaluate("window.live={on:false,canAnswer:false,canCall:true,tx:7026,summary:''};st.lessons=3;st.skeds=3"); g.evaluate('load()'); g.wait_for_timeout(700)
-    assert g.is_visible('#clesson') and not g.is_visible('#clessons') and g.inner_text('#clesson') == 'Skeds with SP9ELM', g.inner_text('#clesson')
-    g.click('#clesson'); assert g.is_visible('#clessons') and g.locator('#clist .lsn').count() == 12 and g.locator('#cdrills .lsn').count() == 3
+    # Skeds: five units of short steps; the unit with the next step is open; done ones ticked, a star without help.
+    g.evaluate("window.live={on:false,canAnswer:false,canCall:true,tx:7026,summary:''};st.lessons=3"); g.evaluate('load()'); g.wait_for_timeout(700)
+    assert g.is_visible('#clesson') and not g.is_visible('#clessons') and g.inner_text('#clesson') == 'Skeds', g.inner_text('#clesson')
+    g.click('#clesson'); assert g.is_visible('#clessons') and g.locator('#cunits details.unit').count() == 5 and g.locator('#cunits .lsn').count() == 18 and g.locator('#cdrills .lsn').count() == 3
     assert 'SP9ELM (STAN) on 7028' in g.inner_text('#cskedabout')
-    marks = g.locator('#clist .lsn b').all_inner_texts(); assert marks[:3] == ['\u2713', '\u2713', '3'], marks
-    assert g.locator('#clist .lsn').nth(2).locator('i').inner_text() == 'Next' and g.locator('#clist i').count() == 1
-    assert g.locator('#cdrills .lsn b').all_inner_texts() == ['\u2713', '\u2713', '\u00b7']
-    g.locator('#clist .lsn').nth(2).click(); g.wait_for_timeout(100)
-    assert calls()[-1] == ['sked', 3] and not g.is_visible('#clessons')
-    # During a sked: Morse only. No hint, no suggestion; the header names the sked; Meaning is off until tapped.
-    g.evaluate("window.live={on:true,sked:3,skedNow:'your QTH',meaning:'Thanks for the call · your report 579',call:'SP9ELM',stage:2,done:false,sending:false,khz:7028,tx:7028,hint:'Should not show',suggest:'SP9ELM DE SP0CWN',lines:['SP9ELM: SP0CWN DE SP9ELM TNX FER CALL'],partial:'',canAnswer:false,canCall:false}"); g.wait_for_timeout(700)
-    assert g.inner_text('#ccall') == 'Sked 3 with SP9ELM \u00b7 your QTH', g.inner_text('#ccall')
-    assert not g.is_visible('#chint') and not g.is_visible('#csug') and g.is_visible('#cmean') and not g.is_visible('#cmeant') and not g.is_visible('#cbin')
-    g.click('#cmean'); g.wait_for_timeout(700); assert calls()[-1] == ['set', 'meaning', 1] and g.is_visible('#cmeant') and 'your report 579' in g.inner_text('#cmeant'), calls()[-3:]
-    g.click('#cmean'); g.wait_for_timeout(700); assert not g.is_visible('#cmeant')
-    # Skeds 10 and 11 suggest headphones while binaural is off; a tap turns it on, and the line goes.
-    g.evaluate("live.sked=10;window.live=live"); g.wait_for_timeout(700); assert g.is_visible('#cbin')
+    assert g.evaluate("[...document.querySelectorAll('#cunits details.unit')].map(d=>d.open)") == [True, False, False, False, False]
+    marks = g.locator('#cunits .lsn b').all_inner_texts(); assert marks[:4] == ['\u2605', '\u2713', '\u2713', '4'], marks
+    assert g.locator('#cunits .lsn').nth(3).locator('i').inner_text() == 'Next' and g.locator('#cunits i').count() == 1 + 18, 'one Next (and the dots)'
+    assert g.locator('#cunits details.unit').nth(0).locator('summary .dots i.on').count() == 3
+    g.screenshot(path='out_test/ui_sheet.png')
+    # A step's card: what you will send, Start, Hear it first.
+    g.locator('#cunits .lsn').nth(3).click(); g.wait_for_timeout(100)
+    assert g.is_visible('#cstep') and not g.is_visible('#cunits') and g.inner_text('#csteptitle') == 'Step 4 \u00b7 Your first QSO'
+    assert g.locator('#csteplines div').all_inner_texts() == ['SP9ELM DE SP0CWN K', 'UR RST 599 599 K', 'TNX FER QSO <BT> 73 <SK>'] and g.is_visible('#cstepdemo')
+    g.screenshot(path='out_test/ui_step.png')
+    g.click('#cstepgo'); g.wait_for_timeout(100); assert calls()[-1] == ['sked', 4] and not g.is_visible('#clessons')
+    # Hear it first: he works a visitor in that step's way at 7028; the main button waits, then it is your turn.
+    g.click('#clesson'); g.locator('#cunits details.unit').nth(1).locator('summary').click(); g.locator('#cunits .lsn').nth(4).click(); g.click('#cstepdemo'); g.wait_for_timeout(800)
+    assert calls()[-1] == ['demo', 5] and not g.is_visible('#clessons')
+    assert g.inner_text('#tuned').startswith('Listen: SP9ELM shows step 5, Your name, with DL4ABC.') and not g.is_visible('#cans') and not g.is_visible('#ccq') and not g.is_visible('#cnext'), g.inner_text('#tuned')
+    assert g.is_visible('#dmean') and g.inner_text('#tmean') == ''
+    g.click('#dmean'); g.wait_for_timeout(700); assert calls()[-1] == ['set', 'meaning', 1] and g.inner_text('#tmean') == 'Name here is Stan'
+    g.click('#dmean'); g.wait_for_timeout(100)
+    g.evaluate("window.elmx.demo=0"); g.wait_for_timeout(700)
+    assert g.is_visible('#cnext') and g.inner_text('#cnext') == 'Your turn: Your name' and not g.is_visible('#ccq'), g.inner_text('#cnext')
+    assert 'Your Elmer, SP9ELM (STAN), lives here' in g.inner_text('#tuned'), g.inner_text('#tuned')
+    g.click('#cnext'); g.wait_for_timeout(100); assert calls()[-1] == ['sked', 5]
+    g.wait_for_timeout(700); assert g.inner_text('#cnext') == 'Next step: Your first QSO', 'at 7028 the main button is the next step'
+    g.click('#cnext'); g.wait_for_timeout(100); assert g.is_visible('#cstep') and g.inner_text('#csteptitle') == 'Step 4 \u00b7 Your first QSO'
+    g.click('#cstepback'); assert g.is_visible('#cunits') and not g.is_visible('#cstep'); g.click('#clesson')
+    g.evaluate("window.dialV=7020"); g.wait_for_timeout(700)
+    # During a step: Morse only. No hint, no suggestion; the header names the step, the dots how far it is.
+    g.evaluate("window.live={on:true,sked:7,skedTitle:'Name and QTH',skedNow:'your QTH',skedGot:2,skedAll:3,meaning:'Thanks for the call · your report 579',call:'SP9ELM',stage:2,done:false,sending:false,khz:7028,tx:7028,hint:'Should not show',suggest:'SP9ELM DE SP0CWN',lines:['SP9ELM: SP0CWN DE SP9ELM TNX FER CALL'],partial:'',canAnswer:false,canCall:false}"); g.wait_for_timeout(700)
+    assert g.inner_text('#ccall') == 'Step 7 \u00b7 Name and QTH', g.inner_text('#ccall')
+    assert g.evaluate("(()=>{const t=document.getElementById('ctools');return t.scrollWidth<=t.clientWidth&&[...t.children].every(b=>b.scrollWidth<=b.clientWidth)})()"), 'the five tools fit'
+    assert g.locator('#cdots i').count() == 3 and g.locator('#cdots i.on').count() == 2
+    assert not g.is_visible('#chint') and not g.is_visible('#csug') and g.is_visible('#cmean') and g.locator('#ctrans .mean').count() == 0 and not g.is_visible('#cbin')
+    assert g.is_visible('#thelp'); g.click('#thelp'); assert calls()[-1] == ['send', '?']
+    g.click('#cmean'); g.wait_for_timeout(700); assert calls()[-1] == ['set', 'meaning', 1] and 'your report 579' in g.inner_text('#ctrans .mean'), calls()[-3:]
+    g.screenshot(path='out_test/ui_sked_contact.png')
+    g.click('#cmean'); g.wait_for_timeout(700); assert g.locator('#ctrans .mean').count() == 0
+    # The crowd and the relay suggest headphones while binaural is off; a tap turns it on, and the line goes.
+    g.evaluate("live.sked=16;window.live=live"); g.wait_for_timeout(700); assert g.is_visible('#cbin')
     g.locator('#cbox').screenshot(path='out_test/ui_sked.png')
-    g.click('#cbin'); g.wait_for_timeout(700); assert ['set', 'binaural', 1] in calls() and not g.is_visible('#cbin') and g.inner_text('#bbin') == 'Binaural: On'
-    g.click('#bbin'); g.wait_for_timeout(200); assert calls()[-1] == ['set', 'binaural', 0] and g.inner_text('#bbin') == 'Binaural: Off'
     # His CQ in the filter: the answer button answers him for the next sked.
-    g.evaluate("window.live={on:false,canAnswer:true,elmerCq:true,canCall:false,tx:7028,summary:'Sked 3 with SP9ELM done, all without help. Next: Asking back.'}"); g.wait_for_timeout(700)
-    assert g.inner_text('#cans') == 'Answer SP9ELM \u00b7 sked' and 'Sked 3 with SP9ELM done' in g.inner_text('#csum')
+    g.evaluate("window.live={on:false,canAnswer:true,elmerCq:true,canCall:false,tx:7028,summary:'Saying goodbye with SP9ELM: done, all without help. Next: Your first QSO.',skedAfter:3,skedNext:4,skedNextTitle:'Your first QSO'}"); g.wait_for_timeout(700)
+    assert g.inner_text('#cans') == 'Answer SP9ELM \u00b7 sked' and 'Saying goodbye with SP9ELM: done' in g.inner_text('#csum')
+    assert g.is_visible('#cagain') and g.locator('#csum').bounding_box()['y'] < g.locator('#cans').bounding_box()['y'], 'the result above the main button'
+    g.screenshot(path='out_test/ui_after.png')
+    g.click('#cagain'); assert calls()[-1] == ['sked', 3]
+    g.evaluate("window.live={on:false,canAnswer:false,canCall:false,tx:7028,summary:'Your name with SP9ELM ended early. That is fine: he is on 7028 any time.',skedAfter:5,skedNext:5,skedNextTitle:'Your name'}"); g.wait_for_timeout(700)
+    assert g.is_visible('#cagain') and 'ended early' in g.inner_text('#csumt')
+    g.evaluate("window.live={on:false,canAnswer:true,elmerCq:true,canCall:false,tx:7028,summary:''}"); g.wait_for_timeout(700)
     g.click('#cans'); g.wait_for_timeout(100); assert calls()[-1] == ['answer'], calls()[-1]
     # A drill still starts on the dial.
     g.evaluate("window.live={on:false,canAnswer:false,canCall:true,tx:7026,summary:''}"); g.wait_for_timeout(700)
-    g.click('#clesson'); g.locator('#cdrills .lsn').nth(2).click(); g.wait_for_timeout(100); assert calls()[-1] == ['lesson', 2]
+    g.click('#clesson'); g.evaluate("document.getElementById('cdrillsf').open=true"); g.locator('#cdrills .lsn').nth(2).click(); g.wait_for_timeout(100); assert calls()[-1] == ['lesson', 2]
     g.evaluate("window.live={on:true,lesson:2,item:2,items:8,call:'K1ABC',stage:2,done:false,sending:false,khz:7026,tx:7026,hint:'Send back what you hear, then wait.',suggest:'',lines:['K1ABC: TNX FER CALL'],partial:'',canAnswer:false,canCall:false}"); g.wait_for_timeout(700)
-    assert g.inner_text('#ccall') == 'Lesson 3 \u00b7 Expressions \u00b7 3 of 8', g.inner_text('#ccall')
-    assert g.is_visible('#chint') and 'Send back' in g.inner_text('#chint') and not g.is_visible('#csug') and not g.is_visible('#csked')
+    assert g.inner_text('#ccall') == 'Drill \u00b7 Expressions \u00b7 3 of 8', g.inner_text('#ccall')
+    assert g.is_visible('#chint') and 'Send back' in g.inner_text('#chint') and not g.is_visible('#csug') and g.is_visible('#thelp')
     g.evaluate("window.live={on:false,canAnswer:false,canCall:true,tx:7026,summary:''}"); g.wait_for_timeout(700)
     # The band plan on the waterfall: the fixed stations' calls, the Elmer in gold, the slow corner as a bar.
     assert g.locator('#plan span').count() == 6 and g.locator('#plan span.me').inner_text() == 'SP9ELM' and g.locator('#plan s').count() == 1
@@ -242,9 +301,9 @@ with sync_playwright() as p:
     g.click('#cpiles button[data-k="0"]'); g.wait_for_timeout(100)
     assert calls()[-1] == ['pileup',0] and 'Pile-up as a park activator \u00b7 0 worked' in g.inner_text('#ccall'), g.inner_text('#ccall')
     assert g.is_visible('#chint') and '3 stations are calling' in g.inner_text('#chint') and not g.is_visible('#cnet') and not g.is_visible('#csplit')
-    assert 'F5XY: F5XY F5XY' in g.inner_text('#ctrans') and g.inner_text('#csugt') == 'DL1ABC 5NN'
+    assert 'F5XY F5XY' in g.inner_text('#ctrans .th >> nth=1') and g.inner_text('#csugt') == 'DL1ABC 5NN'
     g.locator('#cbox').screenshot(path='out_test/ui_pile.png')
-    g.click('#cend'); g.wait_for_timeout(100)
+    g.click('#cend'); g.click('#cend'); g.wait_for_timeout(100)
     # Split: near the DX the one button calls it; the card says where you transmit, TX here moves it there.
     g.evaluate("window.live={on:false,canAnswer:false,canCallDx:true,canCall:false,tx:7020,summary:''}"); g.wait_for_timeout(700)
     assert g.inner_text('#cans') == 'Call the DX' and not g.is_visible('#cpile')
@@ -256,7 +315,7 @@ with sync_playwright() as p:
     g.locator('#cbox').screenshot(path='out_test/ui_split.png')
     g.click('#ctxoff'); assert calls()[-1] == ['txoff']
     g.click('#cnet'); assert calls()[-1] == ['net']
-    g.click('#cend'); g.wait_for_timeout(100)
+    g.click('#cend'); g.click('#cend'); g.wait_for_timeout(100)
     # Copy practice: offered between contacts only, with just the fields that were sent; checked, then the result.
     g.evaluate("window.live={on:false,canAnswer:true,canCall:true,tx:7015,summary:'',copy:{id:5,khz:7012.3,overs:6,ask:[['call','name'],['call','rst']]}}"); g.wait_for_timeout(700)
     assert g.is_visible('#copybox') and 'a contact on 7012.3 kHz (6 overs)' in g.inner_text('#copyq') and g.inner_text('#copygo') == 'Check my copy', g.inner_text('#copybox')
@@ -286,6 +345,8 @@ with sync_playwright() as p:
     g.evaluate("window.evx=null;window.dialV=7020;window.live={on:false,canAnswer:true,canCall:true,tx:7015,summary:''}"); g.wait_for_timeout(1300)
     assert g.evaluate("JSON.parse(localStorage.getItem('qslseen')).length") == 2, 'the first visit to the Log tab saw the cards'
     g.evaluate("localStorage.removeItem('qslseen');lastBadge=0"); g.wait_for_timeout(700); assert g.inner_text('#lbadge') == '2'
+    g.click('.hq[data-help=band]'); assert 'Your Elmer and the skeds' in g.inner_text('#helpb') and 'Hear it first' in g.inner_text('#helpb')
+    g.screenshot(path='out_test/ui_help.png'); g.click('#helpx')
     g.click('nav button[data-t=log]'); g.wait_for_timeout(700)
     assert '2 contacts, 2 countries' in g.inner_text('#lsum'), g.inner_text('#lsum')
     ll = g.inner_text('#llist')

@@ -40,6 +40,8 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
     static volatile boolean running;
     static volatile long storyId = PlaybackQueue.NONE;
     static volatile int word, words;
+    /** The words of the story being sent, as they are keyed, for the page's read-along; empty when they do not match. */
+    static volatile String[] sent = new String[0];
     /** The band being played, or null; the dial is where the receiver is tuned (kHz). */
     static volatile Band band;
     /** The band's regulars, made once per install from a saved seed, with what they remember of the user. */
@@ -243,7 +245,7 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
         running = false;
         prefs.edit().putBoolean("playing", false).apply();
         band = null; storyOn = ""; storyWant = ""; storyBand = null;
-        status = STOPPED; storyId = PlaybackQueue.NONE; title = ""; source = ""; word = 0; words = 0;
+        status = STOPPED; storyId = PlaybackQueue.NONE; title = ""; source = ""; word = 0; words = 0; sent = new String[0];
         am.abandonAudioFocusRequest(focus);
         if (noisyOn) { unregisterReceiver(noisy); noisyOn = false; }
         if (wake.isHeld()) wake.release();
@@ -404,12 +406,15 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
         Db.Story s = id == PlaybackQueue.NONE ? null : db.story(id);
         if (s == null) return false;
         if (TextNorm.forMorse(s.title).isEmpty()) { db.markHeard(id); return false; } // nothing in this headline can be sent
-        Keying k = Keying.build(TextNorm.story(s.source, s.title, s.summary, mode, announce, abbr), new Timing(wpm, eff), RATE);
+        String text = TextNorm.story(s.source, s.title, s.summary, mode, announce, abbr);
+        Keying k = Keying.build(text, new Timing(wpm, eff), RATE);
         boolean wasHeld = paused;
         engine.load(k, startWord);
         engine.hold(wasHeld);
         storyId = id; title = s.title; source = s.source;
         words = engine.words(); word = engine.word();
+        java.util.List<String> w = Morse.words(text);
+        sent = w.size() == words ? w.toArray(new String[0]) : new String[0];
         savePosition();
         publish();
         return true;
@@ -427,7 +432,7 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
         long id = queue.next(db_next);
         if (id == PlaybackQueue.NONE || !load(id, 0)) {
             if (id == PlaybackQueue.NONE) {
-                storyId = PlaybackQueue.NONE; title = ""; source = ""; word = 0; words = 0;
+                storyId = PlaybackQueue.NONE; title = ""; source = ""; word = 0; words = 0; sent = new String[0];
                 gap = WAIT_POLL_S * RATE;
                 if (status != WAITING) publish();
             }

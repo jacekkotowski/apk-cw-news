@@ -129,6 +129,9 @@ final class Band {
     private double elmGap, elmQuiet;
     private boolean elmTuned;
     private final List<Station> qrmSt = new ArrayList<>();
+    // The example he works for the user to hear first: the step it shows (0: none) and the visitor's call.
+    private int demoStep;
+    private String demoWith = "";
     private static final double[] QRM_SIDE = {-1, 1, 1}, QRM_FAR = {0.36, 0.40, 0.28}, QRM_NEAR = {0.15, 0.17, 0.22}, QRM_DB_FAR = {14, 12, 16}, QRM_DB_NEAR = {6, 4, 8};
     // The slow corner around the Elmer (off by default): stations there send slowly, with their own random source.
     private boolean slowCorner;
@@ -1283,7 +1286,7 @@ final class Band {
      * Elmer again only changes his speed. His own random source keeps the band's draws as they are.
      */
     synchronized void setElmer(Elmer e, double charWpm, double effWpm) {
-        if (e == null) { elmer = null; elmSt = null; qrmSt.clear(); return; }
+        if (e == null) { elmer = null; elmSt = null; qrmSt.clear(); demoStep = 0; return; }
         if (elmer != null && elmSt != null && elmer.call.equals(e.call)) { elmSt.fixedWpm = charWpm; elmSt.fixedEff = Math.min(charWpm, effWpm); return; }
         elmer = e;
         elmRng = new Dsp.Rng(e.call.hashCode() * 0x9E3779B97F4A7C15L + 0x7028);
@@ -1343,14 +1346,17 @@ final class Band {
     }
 
     /** His station with these operators (he is the first); in a relay the two are below and above, the far one weaker. */
-    private void elmBuild(List<Qso.Op> ops, boolean relay) {
+    private void elmBuild(List<Qso.Op> ops, boolean relay) { elmBuild(ops, relay, false); }
+
+    /** clear: the others are steady and only a little weaker than he is (an example to be heard first). */
+    private void elmBuild(List<Qso.Op> ops, boolean relay, boolean clear) {
         Station s = elmSt;
         Qso q = Qso.group(ops);
         s.qso = q; s.next = 0; s.who = 0; s.key = null; s.partial.setLength(0); s.idle = 0;
         s.op = new Op[ops.size()];
         for (int i = 0; i < s.op.length; i++) {
-            double db = i == 0 ? 3 : relay ? 14 : Math.max(6, Math.min(24, 0.8 * q.lossDb[i]));
-            double depth = i == 0 ? 1 : relay ? 5 : Math.max(2, q.qsbDb[i]);
+            double db = i == 0 ? 3 : relay ? 14 : clear ? 7 : Math.max(6, Math.min(24, 0.8 * q.lossDb[i]));
+            double depth = i == 0 ? 1 : relay ? 5 : clear ? 2 : Math.max(2, q.qsbDb[i]);
             double off = relay ? (i == 0 ? -RELAY_KHZ : RELAY_KHZ) : i == 0 ? 0 : elmRng.gauss() * 0.03;
             s.op[i] = steadyOp(q, i, db, depth, off, elmRng);
         }
@@ -1363,6 +1369,7 @@ final class Band {
 
     /** He calls CQ once or twice; now and then a slow station answers and they have a short QSO. */
     private void elmCycle() {
+        demoStep = 0;
         Qso.Op v = null;
         Qso.Scene sc = scene();
         if (elmRng.chance(0.35)) {
@@ -1402,9 +1409,50 @@ final class Band {
     /** For the tests and the page: the Elmer, or null. */
     synchronized Elmer elmer() { return elmer; }
 
+    /**
+     * He works a visitor now in a QSO that shows step n, for the user to hear before doing it: the visitor sends what the
+     * user will send. Returns the visitor's call, or null when he is busy or off, or the step has no example.
+     */
+    synchronized String elmerDemo(int n) {
+        if (elmSt == null || elmSt.live != null || liveStation() != null || !Elmer.demoable(n)) return null;
+        Qso.Scene sc = scene();
+        Qso.Gen g = new Qso.Gen(elmRng, sc, null, new ArrayList<Qso.Tx>());
+        Qso.Op v = g.op(Qso.CASUAL);
+        Profile vp = new Profile(v.call, v.name == null || v.name.isEmpty() ? "OM" : v.name, v.city == null ? "" : v.city, v.rig == null ? "" : v.rig,
+            v.ant == null ? "" : v.ant, v.power <= 0 ? 100 : v.power, 15, Profile.PATIENT, Profile.TYPING);
+        List<Qso.Tx> tx = elmer.rehearse(vp, n, sc, new Dsp.Rng(elmRng.nextInt(1 << 30) + 1L), true);
+        if (tx.isEmpty()) return null;
+        List<Qso.Op> ops = new ArrayList<>();
+        ops.add(elmer.op); ops.add(v);
+        elmBuild(ops, false, true);
+        elmSt.qso.tx.addAll(tx);
+        elmSt.log.setLength(0); elmSt.lines.clear();
+        elmSt.wait = rate;
+        elmGap = 90 + 60 * elmRng.uniform();
+        demoStep = n; demoWith = v.call;
+        return v.call;
+    }
+
+    /** Whether the example he works for the user is on the air now. */
+    private boolean demoRunning() { return demoStep > 0 && elmSt != null && elmSt.live == null && elmSt.qso != null && elmSt.next < elmSt.qso.tx.size(); }
+
+    /**
+     * For the page: whether he is on, and while his example runs the step it shows, the visitor's call and a plain
+     * reading of the last over in it.
+     */
+    synchronized String elmerJson() {
+        if (elmSt == null || elmer == null) return "{\"on\":false}";
+        boolean d = demoRunning();
+        String text = "";
+        int i = elmSt.next - 1;
+        if (d && i >= 0 && i < elmSt.qso.tx.size()) text = elmSt.qso.tx.get(i).text;
+        return "{\"on\":true,\"call\":" + quote(elmer.call) + ",\"demo\":" + (d ? demoStep : 0) + ",\"with\":" + quote(d ? demoWith : "")
+            + ",\"mean\":" + quote(text.isEmpty() ? "" : Elmer.plain(text)) + ",\"awake\":" + elmerAwake() + "}";
+    }
+
     /** Whether the user can answer him from rx: tuned to him, and his CQ is on the air or ended a moment ago. */
     synchronized boolean elmerCalling(double rxKhz) {
-        if (elmSt == null || elmSt.live != null || liveStation() != null || Math.abs(rxKhz - Elmer.KHZ) > 0.3) return false;
+        if (elmSt == null || elmSt.live != null || liveStation() != null || demoRunning() || Math.abs(rxKhz - Elmer.KHZ) > 0.3) return false;
         Station s = elmSt;
         int i = s.key != null ? s.next : s.next - 1;
         if (i < 0 || i >= s.qso.tx.size()) return false;
@@ -1424,6 +1472,7 @@ final class Band {
         s.log.setLength(0); s.lines.clear();
         s.live = l;
         s.wait = 1 << 30;
+        demoStep = 0;
         qrmSt.clear();
         if (l instanceof Elmer.Sked && ((Elmer.Sked) l).sked() == Elmer.CROWD) for (int i = 0; i < QRM_SIDE.length; i++) { Station x = new Station(); x.own = elmRng; qrmSt.add(x); qrmNew(x); }
         return true;
@@ -1668,16 +1717,19 @@ final class Band {
             for (Station c : crowdSt) if (c != null && c.key != null) sending = true;
         } else if (p instanceof Elmer.Sked) {
             Elmer.Sked k = (Elmer.Sked) p;
-            extra = ",\"sked\":" + k.sked() + ",\"skedNow\":" + quote(k.now()) + ",\"meaning\":" + quote(k.meaning());
+            extra = ",\"sked\":" + k.sked() + ",\"skedTitle\":" + quote(Elmer.TITLE[k.sked() - 1]) + ",\"skedNow\":" + quote(k.now())
+                + ",\"skedGot\":" + k.gotCount() + ",\"skedAll\":" + k.allCount() + ",\"meaning\":" + quote(k.meaning());
         } else if (p instanceof Lesson) {
             Lesson n = (Lesson) p;
             extra = ",\"lesson\":" + n.kind + ",\"item\":" + n.at() + ",\"items\":" + n.size();
-            if (n.elmer != null) {
-                String last = "";
-                for (int i = s.lines.size() - 1; i >= 0 && last.isEmpty(); i--) { String x = s.lines.get(i); int c = x.indexOf(": "); if (!x.startsWith("YOU:") && c > 0) last = x.substring(c + 2); }
-                extra += ",\"sked\":" + Elmer.RELAY + ",\"skedNow\":\"relay\",\"meaning\":" + quote(Elmer.plain(last));
-            }
+            if (n.elmer != null) extra += ",\"sked\":" + Elmer.RELAY + ",\"skedTitle\":" + quote(Elmer.TITLE[Elmer.RELAY - 1]) + ",\"skedNow\":\"relay\",\"skedGot\":" + Math.min(n.at(), n.size()) + ",\"skedAll\":" + n.size();
         } else if (p instanceof Dx) extra = ",\"split\":true,\"listenLo\":" + num(s.khz + Dx.UP_LO) + ",\"listenHi\":" + num(s.khz + Dx.UP_HI);
+        // What the other station's last over means in plain English, for the Meaning switch (a sked keeps its own).
+        if (!(p instanceof Elmer.Sked)) {
+            String last = "";
+            for (int i = s.lines.size() - 1; i >= 0 && last.isEmpty(); i--) { String x = s.lines.get(i); int c = x.indexOf(": "); if (!x.startsWith("YOU:") && c > 0) last = x.substring(c + 2); }
+            extra += ",\"meaning\":" + quote(last.isEmpty() || last.equals("(not heard here)") ? "" : Elmer.plain(last));
+        }
         return "{\"on\":true,\"net\":" + (s == netSt) + extra + ",\"call\":" + quote(p.call()) + ",\"stage\":" + p.stage() + ",\"done\":" + p.done() + ",\"sending\":" + sending
             + ",\"khz\":" + num(s.khz) + ",\"hint\":" + quote(p.hint()) + ",\"suggest\":" + quote(p.suggest()) + ",\"lines\":" + l + ",\"partial\":" + quote(s.partial.toString().trim()) + "}";
     }

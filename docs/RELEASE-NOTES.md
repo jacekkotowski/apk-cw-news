@@ -11,16 +11,21 @@ An Android app that turns the news into Morse code, and a practice band where yo
 ## First five minutes
 
 **News as Morse**
-1. Listen tab: open *Feeds*, then *Built-in catalogue*, open a group and tap *Add* on a feed or two.
-2. Listen tab: tap the big Play button. Headlines are sent as Morse. On the Band tab the news is the station at 7 020 kHz. Settings sets the speed and the tone.
+1. Listen tab: under *Feeds*, *Choose from the catalogue*: open a group and tap *Add* on a feed or two.
+2. Listen tab: tap the big Play button. Headlines are sent as Morse, and the words light up as they are sent. On the Band tab the news is the station at 7 020 kHz. Settings sets the speed and the tone.
 
 **The practice band**
 1. Settings > *Your station*: enter your callsign (a made-up one works), name and QTH. Settings > *Band*: choose your region.
-2. Band tab: tap *Play*. Turn the knob, tap the waterfall, or use the *Signal* buttons to find a station. The button under the left Signal button switches the filter (Wide, Very wide, Narrow); the one under it turns binaural on, for headphones. The text window under the knob shows what the station you are tuned to sends, to check what you copied by ear (Settings > Show their text turns it off).
+2. Band tab: tap *Play*. Turn the knob, tap the waterfall, or use the *Signal* arrows beside the knob to find a station. Under the knob, *Filter* goes Wide, Very wide, Narrow, and *Binaural* is for headphones. The text window under it shows what the station you are tuned to sends, to check what you copied by ear (Settings > Show their text turns it off).
 3. When a station calls CQ, tap **Answer the CQ**. On a clear spot the same button says **Call CQ**.
-4. Tap **Send this** to send the suggested text, or key it on the paddles (see below). The tabs over the contact (*Buttons*, *Typing*, *Paddle*, *Key*) switch how you send, at any moment. To build your own over on the *Buttons* tab, use the coloured buttons: **Tell** (RST, Name, QTH, Weather and temperature, Rig, Ant), **Ask** (Name?, QTH?, Weather?, Rig?) and **Say** (Call, R, AGN?, QRS, 73), then **Send**. **Net** puts the dial on the other station. **End** logs the contact in the Log tab.
+4. Tap **Send this** to send the suggested text, or key it on the paddles (see below). **AGN?** and **QRS** are one tap. The last button of that row (*Buttons*) switches how you send, at any moment: *Buttons*, *Typing*, *Paddle* or *Key*. To build your own over with *Buttons*, use the coloured buttons: **Tell** (RST, Name, QTH, Weather and temperature, Rig, Ant), **Ask** (Name?, QTH?, Weather?, Rig?) and **Say** (Call, R, AGN?, QRS, 73), then **Send**. **Net** puts the dial on the other station. **End**, tapped twice, logs the contact in the Log tab.
 
 The other station is patient. It asks again kindly, slows down when you ask, and never fails you. A contact needs only both callsigns and one report.
+
+**Skeds with your Elmer**
+1. Band tab: tap **Skeds**, or tune to 7028 kHz, where your Elmer lives.
+2. Tap a step to see what you will send. **Hear it first** lets you listen to him working a visitor the same way; then tap **Your turn** (or **Start**).
+3. During a step there are no hints on the screen: he helps in Morse. Stuck? Tap **? Help**. **Meaning** shows his last over in plain English.
 
 **With the paddles on the screen**
 1. Settings > *Your station* > *Send with* > **Paddle** (already chosen on a new install).
@@ -41,7 +46,29 @@ The other station is patient. It asks again kindly, slows down when you ask, and
 2. Band tab: tune to 7010 kHz. The stations talk to each other, each at its own pitch. The story waits while you are tuned away and resumes where you stopped.
 3. Tap the *Story:* line to pick an episode, move along the story, or hear the last over again. How the files work, and a prompt for making new nets: docs/STORIES.md.
 
-## New in {{VERSION}}: skeds with your Elmer on 7028, a band plan on the waterfall, binaural for everything
+## New in {{VERSION}}: the Elmer in short steps, and a calmer screen
+
+- **Skeds in short steps.** The twelve skeds are now 18 short steps in five units. Most steps add one thing and take one or two of your overs; the last step of a unit joins the unit into a whole QSO.
+  1. **First QSO**: answer his CQ, a report, saying goodbye, your first QSO.
+  2. **About you**: your name, your QTH, name and QTH.
+  3. **Small talk**: ask him something, rig and antenna, weather, a longer QSO.
+  4. **Your turn**: a surprise question, a story, call CQ, you lead.
+  5. **On the band**: copy in a crowd, relay a message, a stranger.
+- **See it before you do it.** Tap a step: it shows what you will send, made from your station settings. **Hear it first** has him work a visitor in exactly that way at 7028, at your speed, while you listen (Meaning shows each over in plain English). Then the main button says **Your turn**.
+- **Stars and no fail.** A step done without any help gets a star, one done with help a tick. Afterwards a card says how it went, with **Again**; at 7028 the main button opens the next step. A step that ended early says so kindly, and nothing is lost. Skeds done in 2.24.0 count as done for the steps they covered.
+- **Lifelines in every contact.** **AGN?** and **QRS** are one tap each, and in a step or a drill **? Help** sends ? to ask what to send. They send just that, and leave what you were typing alone. **Meaning** now works in any contact.
+- **A calmer Band tab.**
+  - In a contact the radio shrinks to a strip with the frequency, so the conversation has room; **Tune** opens it. The transcript reads as a conversation: their overs on the left under their call, yours on the right.
+  - One main button at a time, in gold: Answer, Call CQ, or the next step at 7028. Skeds and Pile-up are quiet buttons under it.
+  - The Signal arrows sit either side of the knob. **Filter** and **Binaural** have a light that shows when they are on, and Play is a round button. When the band is stopped, **Play the band** sits on the waterfall.
+  - The waterfall is taller, and the line about the contest, the net or the DX sits above it.
+  - How you send (Buttons, Typing, Paddle, Key) is behind the last button of the row under the transcript.
+  - **End asks once more** ("Tap again"), so a slip of the finger does not end a contact.
+- **Listen:** the words of a headline light up as they are sent, so you can read along. With no feeds the catalogue comes first, and adding a feed by its address is folded away.
+- **Help behind a ? on each tab**, in place of How to use in Settings. Settings > Your station is a compact grid, and the tab bar has icons.
+- Not tried on a phone yet. The screens were tested in a browser at phone size (360 and 320 points wide) with a scripted page test, and the steps on a PC with scripted learners.
+
+## Earlier, in 2.24.0: skeds with your Elmer on 7028, a band plan on the waterfall, binaural for everything
 
 - **Your Elmer on 7028 kHz.** An experienced operator now lives on 7028, the FISTS CW Club's meeting place on 40 m. He is the same operator every time, with his own call, name, QTH and stories. Every few minutes he calls CQ slowly when the frequency is quiet (not at night), and now and then he works another slow station: you can listen to how he does it.
 - **Skeds: QSO lessons on the air, in Morse only.** Answer his CQ, or tap **Skeds with <his call>** on the Band tab, and he gives you the next sked. Each sked is a real QSO; the first is only reports, which you know, and each one keeps everything before and adds one thing:

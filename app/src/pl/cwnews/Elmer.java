@@ -14,31 +14,61 @@ import java.util.Set;
  * teaches the user to hold a conversation, on the air and in Morse only. He is the same man every time (made once from
  * a seed), calls CQ slowly when the frequency is quiet, and remembers the user between skeds.
  *
- * The skeds are a ladder: sked 1 is only what a shy beginner has done before (a report exchange), and each later sked
- * is the whole earlier QSO plus one new thing. He says each thing about himself first and then asks; the user's answer
- * is read and answered as a person would. Help comes from him in CW: a short question for a missing part, and on "?"
- * or after a silence a sentence to copy ("SEND: NAME HR JACEK K"). There is no wrong and no fail. Pure Java.
+ * The skeds are short steps in five units. A step is one new thing in one to three overs of the user's, so it is over
+ * in a minute or two; the last step of a unit joins its pieces into one QSO. He says each thing about himself first
+ * and then asks; the user's answer is read and answered as a person would. Help comes from him in CW: a short question
+ * for a missing part, and on "?" or after a silence a sentence to copy ("SEND: NAME HR JACEK K"). There is no wrong and
+ * no fail. Each step can be heard first (he works a visitor in the same way) and its lines read before it starts.
+ * Pure Java.
  */
 final class Elmer {
     static final double KHZ = 7028.0;
-    /** The skeds, 1 to 12. 10 to 12 are the crowd (here), the relay (a Lesson taught by him) and a stranger (a Partner). */
-    static final int SKEDS = 12, LEAD = 8, STORY_SKED = 9, CROWD = 10, RELAY = 11, STRANGER = 12;
-    static final String[] TITLE = {"Reports", "Your name", "Your QTH", "Asking back", "Rig and antenna", "Weather", "A surprise question",
-        "You lead", "A story", "Copy in a crowd", "Relay a message", "A stranger"};
+
+    /** The steps, 1 to 18, in five units. */
+    static final int SKEDS = 18;
+    static final int ANSWER = 1, REPORT = 2, GOODBYE = 3, FIRST_QSO = 4, NAME_STEP = 5, QTH_STEP = 6, INTRO = 7,
+        ASK_STEP = 8, STATION = 9, WEATHER = 10, CHAT = 11, SURPRISE_STEP = 12, STORY_SKED = 13, CALL_CQ = 14, LEAD = 15,
+        CROWD = 16, RELAY = 17, STRANGER = 18;
+    static final String[] UNIT = {"First QSO", "About you", "Small talk", "Your turn", "On the band"};
+    /** The first step of each unit, and one past the last step. */
+    static final int[] UNIT_FROM = {1, 5, 8, 12, 16, 19};
+    static final String[] TITLE = {"Answer his CQ", "A report", "Saying goodbye", "Your first QSO",
+        "Your name", "Your QTH", "Name and QTH",
+        "Ask him something", "Rig and antenna", "Weather", "A longer QSO",
+        "A surprise question", "A story", "Call CQ", "You lead",
+        "Copy in a crowd", "Relay a message", "A stranger"};
     static final String[] ABOUT = {
-        "He calls you; you exchange reports, as you have done before.",
+        "He calls CQ; you send your call. That is all.",
+        "He gives you a report; you give him one.",
+        "A report, then he says goodbye and you say yours.",
+        "He calls you for the sked: your call, reports, goodbye. A whole QSO.",
         "He tells his name and asks yours.",
         "He tells where he is and asks where you are.",
-        "Now you ask him: his name, QTH, rig, anything.",
+        "You answer his CQ: report, name, QTH, goodbye.",
+        "Now you ask him: his name, his QTH, his rig.",
         "Bragging about your rig and antenna, both ways.",
         "Weather and temperature, both ways.",
-        "He asks something you did not expect; a short answer will do.",
-        "You call CQ and run the QSO; he only follows.",
-        "He tells a short story; you react and tell something of yours.",
-        "Other stations call around him; copy only him.",
+        "You answer his CQ and chat: everything so far.",
+        "He asks something you did not expect. YES or NO will do.",
+        "He tells a short story; you react and say one thing of yours.",
+        "You call CQ; he answers; you give him a report.",
+        "You call CQ and run the whole QSO; he only follows.",
+        "Other stations call close to him. Copy only him (binaural helps).",
         "Two stations cannot hear each other: you pass the message across.",
-        "Your first QSO with a station that is not your Elmer.",
+        "Your first QSO with a station that is not your Elmer. He asks about it next time.",
     };
+    /** In CW, what each step is about, for his goodbye at the step before ("NXT TIME NAMES"). */
+    private static final String[] TOPIC = {"UR CALL", "RST", "73", "A WHOLE QSO", "NAMES", "QTH", "NAME ES QTH", "U ASK ME", "RIG ES ANT", "WX",
+        "A LONGER QSO", "A SURPRISE", "A STORY", "U CALL CQ", "U LEAD", "QRM", "A RELAY", "A NEW STN"};
+
+    /** How a step begins: he calls CQ and the user answers; he calls the user for the sked; he begins with the first thing; the user calls CQ. */
+    static final int CQ_ANSWER = 0, SKED_CALL = 1, DIRECT = 2, YOU_CQ = 3;
+    private static final int[] START = {CQ_ANSWER, DIRECT, DIRECT, SKED_CALL, DIRECT, DIRECT, CQ_ANSWER, DIRECT, DIRECT, DIRECT, CQ_ANSWER,
+        DIRECT, DIRECT, YOU_CQ, YOU_CQ, SKED_CALL, SKED_CALL, SKED_CALL};
+    /** Whether the user ends the QSO with their own 73 after his; otherwise he signs off once the step is done. */
+    private static final boolean[] YOU_CLOSE = {false, false, true, true, false, false, true, false, false, false, true, false, false, false, true,
+        true, true, true};
+
     /** Seconds of quiet before he helps, and how many quiet spells before he signs off kindly. */
     static final double NUDGE_S = 30;
     static final int SILENCES = 3;
@@ -98,43 +128,62 @@ final class Elmer {
         return g.materialize(op);
     }
 
-    /** What sked n practises; 0 for the first, report only. */
-    static int newElement(int n) {
-        switch (n) { case 2: return E_NAME; case 3: return E_QTH; case 4: return E_ASK; case 5: return E_RIG; case 6: return E_WX; case 7: return E_SURPRISE; case 9: return E_STORY; default: return E_RST; }
-    }
+    static int clamp(int n) { return Math.max(1, Math.min(SKEDS, n)); }
+    /** How step n begins (CQ_ANSWER, SKED_CALL, DIRECT or YOU_CQ). */
+    static int start(int n) { return START[clamp(n) - 1]; }
+    /** Whether the user ends step n with their own 73. */
+    static boolean youClose(int n) { return YOU_CLOSE[clamp(n) - 1]; }
+    /** The unit of step n, 0 to 4. */
+    static int unitOf(int n) { int u = 0; while (u + 1 < UNIT.length && clamp(n) >= UNIT_FROM[u + 1]) u++; return u; }
+    /** Whether step n can be heard first: he works a visitor the same way. Not the crowd, the relay or the stranger. */
+    static boolean demoable(int n) { return n >= 1 && n <= LEAD; }
 
-    /** The elements of sked n, in order. */
+    /** What step n practises, in order. Empty for the first (only the call) and for the step where the user leads. */
     static List<Integer> elements(int n) {
         List<Integer> e = new ArrayList<>();
-        e.add(E_RST);
-        if (n == CROWD) { e.add(E_NAME); e.add(E_QTH); e.add(E_WX); return e; }
-        if (n >= 2) e.add(E_NAME);
-        if (n >= 3) e.add(E_QTH);
-        if (n >= 4) e.add(E_ASK);
-        if (n >= 5) { e.add(E_RIG); e.add(E_ANT); }
-        if (n >= 6) e.add(E_WX);
-        if (n >= 7) e.add(E_SURPRISE);
-        if (n >= 9) e.add(E_STORY);
+        switch (n) {
+            case REPORT: case GOODBYE: case FIRST_QSO: case CALL_CQ: e.add(E_RST); break;
+            case NAME_STEP: e.add(E_NAME); break;
+            case QTH_STEP: e.add(E_QTH); break;
+            case INTRO: e.add(E_RST); e.add(E_NAME); e.add(E_QTH); break;
+            case ASK_STEP: e.add(E_ASK); break;
+            case STATION: e.add(E_RIG); e.add(E_ANT); break;
+            case WEATHER: e.add(E_WX); break;
+            case CHAT: e.add(E_RST); e.add(E_NAME); e.add(E_QTH); e.add(E_ASK); e.add(E_RIG); e.add(E_ANT); e.add(E_WX); break;
+            case SURPRISE_STEP: e.add(E_SURPRISE); break;
+            case STORY_SKED: e.add(E_STORY); break;
+            case CROWD: e.add(E_RST); e.add(E_NAME); e.add(E_QTH); e.add(E_WX); break;
+            default: break;
+        }
         return e;
     }
 
-    /** In CW, what sked n adds, for his plan of the day. */
+    /** In CW, what step n is, for his plan of the day. */
     static String planText(int n) {
         switch (n) {
-            case 1: return "TDY JUST RST <BT> EASY";
-            case 2: return "TDY WE ADD NAMES";
-            case 3: return "TDY WE ADD QTH";
-            case 4: return "TDY U ASK ME QUESTIONS";
-            case 5: return "TDY RIG ES ANT";
-            case 6: return "TDY WE TALK WX";
-            case 7: return "TDY A SURPRISE QUESTION HI";
-            case 8: return "TDY U LEAD <BT> U CALL CQ <BT> I ANS U";
-            case 9: return "TDY I TELL U A STORY";
-            case 10: return "TDY QRM <BT> COPY ONLY ME <BT> I AM IN THE MIDDLE";
-            case 11: return "TDY A RELAY";
+            case ANSWER: return "TDY JUST UR CALL";
+            case REPORT: return "TDY JUST RST";
+            case GOODBYE: return "TDY RST ES 73";
+            case FIRST_QSO: return "TDY A WHOLE QSO";
+            case NAME_STEP: return "TDY JUST NAMES";
+            case QTH_STEP: return "TDY JUST QTH";
+            case INTRO: return "TDY NAME ES QTH";
+            case ASK_STEP: return "TDY U ASK ME";
+            case STATION: return "TDY RIG ES ANT";
+            case WEATHER: return "TDY WX";
+            case CHAT: return "TDY A LONGER QSO";
+            case SURPRISE_STEP: return "TDY A SURPRISE QUESTION HI";
+            case STORY_SKED: return "TDY I TELL U A STORY";
+            case CALL_CQ: return "TDY U CALL CQ <BT> I ANS U";
+            case LEAD: return "TDY U LEAD <BT> U CALL CQ <BT> I ANS U";
+            case CROWD: return "TDY QRM <BT> COPY ONLY ME <BT> I AM IN THE MIDDLE";
+            case RELAY: return "TDY A RELAY";
             default: return "TDY A QSO WID A NEW FRIEND";
         }
     }
+
+    /** In CW, what comes after step n, for his goodbye; "" after the last. */
+    static String nextText(int n) { return n >= 1 && n < SKEDS ? "NXT TIME " + TOPIC[n] : ""; }
 
     /** One CQ, slow, as he calls when the frequency is quiet. */
     String cq(Dsp.Rng r) { return r.chance(0.3) ? "CQ FISTS CQ FISTS DE " + call + " " + call + " K" : "CQ CQ CQ DE " + call + " " + call + " QRS PSE K"; }
@@ -160,6 +209,44 @@ final class Elmer {
         return t;
     }
 
+    /**
+     * Step n run with a learner who sends what he would tell them to send: the overs in order, his as who 0 and the
+     * learner's as who 1. With demo it is a QSO with a visitor, as he works one for the user to hear first (it starts
+     * with a CQ and has none of his teaching); otherwise the learner's lines are the user's own, to read before the step.
+     */
+    List<Qso.Tx> rehearse(Profile learner, int n, Qso.Scene sc, Dsp.Rng r, boolean demo) {
+        Memory mm = new Memory();
+        for (int i = 1; i < clamp(n); i++) mm.finish(i);
+        mm.last = Math.max(1, clamp(n) - 1);
+        Sked k = new Sked(this, mm, learner, n, false, r, sc, demo);
+        List<Qso.Tx> out = new ArrayList<>();
+        Qso.Tx t = k.silence(1.5);
+        if (t != null) out.add(new Qso.Tx(0, t.text, 1, 1));
+        for (int i = 0; i < 24 && !k.done(); i++) {
+            String l = k.line();
+            if (l == null) break;
+            out.add(new Qso.Tx(1, l, 1, 2));
+            t = k.hear(Heard.parse(l, k.expect()), 4, 0, 15);
+            if (t != null) out.add(new Qso.Tx(0, t.text, 1, Math.max(1, t.pause)));
+        }
+        return out;
+    }
+
+    /** The user's own lines for step n, to read before it: what they will send if all goes well. */
+    List<String> lines(Profile me, int n) {
+        List<String> l = new ArrayList<>();
+        if (n == RELAY || n == STRANGER) return l;
+        List<Qso.Tx> tx = rehearse(me, n, new Qso.Scene(5, 12), new Dsp.Rng(n * 7919L + 13), false);
+        for (int i = 0; i < tx.size(); i++) {
+            Qso.Tx t = tx.get(i);
+            if (t.who != 1) continue;
+            // His surprise question is not known before; a YES or a NO answers any of them.
+            boolean surprise = n == SURPRISE_STEP && i > 0 && tx.get(i - 1).text.contains("BTW ");
+            l.add(surprise ? "YES K" : t.text);
+        }
+        return l;
+    }
+
     /** At the next sked he says one thing about the QSO with the stranger, taken from what was missing in it. */
     static String debrief(Partner.Contact c) {
         String who = c.call == null || c.call.isEmpty() ? "THE NEW STN" : c.call;
@@ -172,25 +259,34 @@ final class Elmer {
 
     // ---- what he remembers ----
 
-    /** Between skeds: the last sked, those finished, the elements that needed help last time, and his sending speed. */
+    /**
+     * Between skeds: the last step, those done, those done without any help (a star), the elements that needed help last
+     * time, and his sending speed. Saved as text; the twelve skeds of 2.24.0 are read into the steps they became.
+     */
     static final class Memory {
-        int last, done, eff = 10;
+        int last, done, clean, eff = 10;
         long day;
         final List<Integer> hard = new ArrayList<>();
         String debrief = "";
 
         boolean finished(int n) { return (done >> (n - 1) & 1) != 0; }
-        /** The first sked not yet finished, or the last one when all are. */
+        /** Whether step n was done once without any help. */
+        boolean star(int n) { return (clean >> (n - 1) & 1) != 0; }
+        /** The first step not yet done, or the last one when all are. */
         int next() { for (int n = 1; n <= SKEDS; n++) if (!finished(n)) return n; return SKEDS; }
         void finish(int n) { done |= 1 << (n - 1); }
+        void star(int n, boolean on) { if (on) clean |= 1 << (n - 1); }
         /** His spacing speed for a learner who listens at userEff WPM: that, moved by what he learned in the skeds (eff starts at 10). */
         int effFor(int userEff, int charWpm) { return Math.max(6, Math.min(charWpm, userEff + eff - 10)); }
 
         String save() {
             StringBuilder h = new StringBuilder();
             for (int e : hard) { if (h.length() > 0) h.append(','); h.append(e); }
-            return last + "|" + done + "|" + day + "|" + eff + "|" + h + "|" + debrief.replace('|', ' ');
+            return last + "|" + done + "|" + day + "|" + eff + "|" + h + "|" + debrief.replace('|', ' ') + "|" + clean + "|2";
         }
+
+        /** The skeds of 2.24.0 (index 1 to 12) and the steps each one became. */
+        private static final int[][] OLD = {{}, {1, 2, 3, 4}, {5}, {6, 7}, {8}, {9}, {10, 11}, {12}, {14, 15}, {13}, {16}, {17}, {18}};
 
         static Memory load(String s) {
             Memory m = new Memory();
@@ -200,6 +296,13 @@ final class Elmer {
                 m.last = Integer.parseInt(p[0]); m.done = Integer.parseInt(p[1]); m.day = Long.parseLong(p[2]); m.eff = Integer.parseInt(p[3]);
                 if (p.length > 4 && !p[4].isEmpty()) for (String x : p[4].split(",")) m.hard.add(Integer.parseInt(x));
                 if (p.length > 5) m.debrief = p[5];
+                if (p.length > 7 && p[7].equals("2")) m.clean = Integer.parseInt(p[6]);
+                else {
+                    int d = 0, last = 0;
+                    for (int k = 1; k < OLD.length; k++) if ((m.done >> (k - 1) & 1) != 0) for (int x : OLD[k]) d |= 1 << (x - 1);
+                    if (m.last >= 1 && m.last < OLD.length) for (int x : OLD[m.last]) last = Math.max(last, x);
+                    m.done = d; m.last = last;
+                }
             } catch (RuntimeException e) { return new Memory(); }
             return m;
         }
@@ -221,6 +324,7 @@ final class Elmer {
             "HI", "(laughter)", "BTW", "by the way", "XYL", "wife", "NR", "number", "MIN", "minutes", "W", "watts", "C", "°C",
             "PROB", "problem", "QSP", "relay", "WRKD", "worked", "HLP", "help", "YRS", "years", "QRP", "low power (5 W or less)",
             "FISTS", "(a CW club)", "CQ", "calling anyone", "1ST", "first", "TIME", "time", "ALL", "all", "OK", "OK",
+            "THATS", "that is", "BK", "back to you", "EE", "(dit dit: bye)", "<AR>", "(end of message)", "CL", "closing down",
         };
         for (int i = 0; i + 1 < d.length; i += 2) PLAIN.put(d[i], d[i + 1]);
     }
@@ -240,12 +344,13 @@ final class Elmer {
 
     // ---- a sked ----
 
-    /** One sked with the user: a QSO that teaches one new thing. A Live like a partner or the net. */
+    /** One step with the user: a short QSO that teaches one new thing. A Live like a partner or the net. */
     static final class Sked implements Live {
         static final int CALL = 0, RUN = 1, CLOSE = 2, LEAD_CQ = 3, LEAD_RUN = 4, OVER = 5;
 
         final Elmer e;
-        private final boolean viaCq;
+        private final boolean viaCq, demo;
+        private final int start;
         /** He in this scene, for the greeting and the weather. */
         private final Qso.Op o;
         private final String wx;
@@ -264,13 +369,20 @@ final class Elmer {
         private String lastText = "", userName = "", meaning = "";
         private Set<String> others = new HashSet<>();
 
-        /** viaCq: the user answered his CQ (their call over comes next); otherwise he calls the user for the sked. */
-        Sked(Elmer e, Memory m, Profile me, int n, boolean viaCq, Dsp.Rng r) { this(e, m, me, n, viaCq, r, null); }
+        /** viaCq: the user answered his CQ (their call over comes next); otherwise the step begins as it is set to. */
+        Sked(Elmer e, Memory m, Profile me, int n, boolean viaCq, Dsp.Rng r) { this(e, m, me, n, viaCq, r, null, false); }
+        Sked(Elmer e, Memory m, Profile me, int n, boolean viaCq, Dsp.Rng r, Qso.Scene scene) { this(e, m, me, n, viaCq, r, scene, false); }
 
-        Sked(Elmer e, Memory m, Profile me, int n, boolean viaCq, Dsp.Rng r, Qso.Scene scene) {
-            this.e = e; this.m = m; this.me = me; this.r = r; this.viaCq = viaCq;
+        /** demo: a QSO with a visitor that shows the step, as he works one for the user to hear; me is then the visitor. */
+        Sked(Elmer e, Memory m, Profile me, int n, boolean viaCq, Dsp.Rng r, Qso.Scene scene, boolean demo) {
+            this.e = e; this.m = m; this.me = me; this.r = r; this.viaCq = viaCq; this.demo = demo;
             o = e.now(scene); wx = wxText(o);
-            this.n = Math.max(1, Math.min(CROWD, n == RELAY || n == STRANGER ? CROWD : n));
+            int k = clamp(n);
+            // The relay and the stranger are not his to run: answering his CQ then is a friendly chat with everything in it.
+            this.n = k == RELAY || k == STRANGER ? CHAT : k;
+            int st = start(this.n);
+            if (demo && (st == SKED_CALL || st == DIRECT)) st = CQ_ANSWER;
+            start = st;
             rep = "5" + (7 + r.nextInt(3)) + "9";
             String[][] pool = {
                 {"HW LONG HAM?", "YRS YR NEW NOVICE MONTH MONTHS WEEK WEEKS"},
@@ -281,42 +393,49 @@ final class Elmer {
                 {"ANY DX LATELY?", "DX WRKD NIL"},
             };
             surprise = pool[r.nextInt(pool.length)];
-            gotName = m.finished(2) || m.last >= 3;
-            if (this.n == LEAD) stage = viaCq ? CALL : LEAD_CQ;
-            else {
-                List<Integer> el = elements(this.n);
-                todo.add(E_RST);
-                // What needed help last time comes first, after the report.
-                for (int x : m.hard) if (el.contains(x) && !todo.contains(x)) todo.add(x);
+            gotName = !demo && (m.finished(NAME_STEP) || m.last > NAME_STEP);
+            List<Integer> el = elements(this.n);
+            if (demo && this.n == ANSWER) el.add(E_RST);   // heard first, answering goes on to the report
+            if (!el.isEmpty()) {
+                todo.add(el.get(0));
+                // What needed help last time comes next, after the first thing.
+                if (!demo) for (int x : m.hard) if (el.contains(x) && !todo.contains(x)) todo.add(x);
                 for (int x : el) if (!todo.contains(x)) todo.add(x);
-                stage = CALL;
             }
+            if (lead()) stage = viaCq ? CALL : LEAD_CQ;
+            else stage = start == DIRECT && !viaCq ? RUN : CALL;
             if (!viaCq) {
-                if (this.n == LEAD) plan.add(tx(me.call + " DE " + e.call + " <BT> " + greet() + " " + who() + " <BT> " + planText(LEAD) + " <BT> PSE CALL CQ NW K", 1));
-                else plan.add(tx(me.call + " " + me.call + " DE " + e.call + " " + e.call + " SKED K", 1));
+                if (start == CQ_ANSWER) plan.add(tx(e.cq(r), 1));
+                else if (start == SKED_CALL) plan.add(tx(me.call + " " + me.call + " DE " + e.call + " " + e.call + " SKED K", 1));
+                else if (start == DIRECT) plan.add(tx(first(false, ""), 1));
+                else if (!demo) plan.add(tx(sign() + " <BT> " + greet() + " " + who() + " <BT> " + planText(this.n) + " <BT> PSE CALL CQ NW K", 1));
             }
         }
 
         private static Qso.Tx tx(String text, double pause) { return new Qso.Tx(0, text.replaceAll("\\s+", " ").trim(), 1, pause); }
+        private boolean lead() { return n == LEAD || n == CALL_CQ; }
         private String greet() { return Qso.greeting(o.hour); }
         private String who() { return gotName ? me.name : "OM"; }
         private String sign() { return me.call + " DE " + e.call; }
         int sked() { return n; }
         int helps() { return helped.size(); }
-        boolean complete() { return stage == OVER && (n == LEAD ? leadRst : got.containsAll(todo)); }
+        boolean complete() { return stage == OVER && (lead() ? leadRst : got.containsAll(todo)); }
         /** For the crowd: how far the sked has come, 0 to 1; the other stations come closer as it goes on. */
         double progress() { return todo.isEmpty() ? 0 : Math.min(1, got.size() / (double) todo.size()); }
+        /** For the page: the things of this step done so far, and how many there are (the call, or the report when you lead, counts as one). */
+        int gotCount() { return lead() ? (leadRst ? 1 : 0) : todo.isEmpty() ? (stage == OVER ? 1 : 0) : got.size(); }
+        int allCount() { return lead() || todo.isEmpty() ? 1 : todo.size(); }
         /** The words the other stations near him have sent, so a copy of theirs can be told apart from a miss. */
         void others(Set<String> w) { others = w == null ? new HashSet<String>() : w; }
         /** A plain-English reading of his last over. */
         String meaning() { return meaning; }
         /** What is practised now, for the header: the current element, or "" before and after. */
         String now() {
-            if (n == LEAD) return "you lead";
+            if (lead()) return "you lead";
             int c = current();
-            return c < 0 ? "" : TITLE[n - 1].equals("Reports") ? "reports" : label(c);
+            return c < 0 ? "" : label(c);
         }
-        private static String label(int el) {
+        static String label(int el) {
             switch (el) { case E_RST: return "reports"; case E_NAME: return "your name"; case E_QTH: return "your QTH"; case E_ASK: return "you ask him";
                 case E_RIG: case E_ANT: return "rig and antenna"; case E_WX: return "weather"; case E_SURPRISE: return "a surprise question"; default: return "a story"; }
         }
@@ -358,21 +477,37 @@ final class Elmer {
             }
             if (seconds < NUDGE_S) return null;
             silences++;
-            if (stage == CLOSE) return out(tx("R R " + who() + " <BT> CU TMW <BT> 73 TU <SK>", 0));
-            if (silences >= SILENCES) return out(tx("NO PROB " + who() + " <BT> CU TMW SAME QRG <BT> 73 <SK>", 0));
+            if (stage == CLOSE) return out(tx("R R " + who() + " <BT> CUAGN <BT> 73 TU <SK>", 0));
+            if (silences >= SILENCES) return out(tx("NO PROB " + who() + " <BT> CUAGN SAME QRG <BT> 73 <SK>", 0));
             return out(help(silences > 1 ? "AGN " : ""));
+        }
+
+        /** What he waits for now, as the line he would tell the learner to send; null when nothing is awaited. */
+        String line() {
+            switch (stage) {
+                case CALL: return e.call + " DE " + me.call + " K";
+                case LEAD_CQ: return "CQ CQ CQ DE " + me.call + " " + me.call + " K";
+                case LEAD_RUN:
+                    if (leadRst) return "TNX FER QSO <BT> 73 " + e.call + " DE " + me.call + " <SK>";
+                    return n == CALL_CQ ? e.call + " DE " + me.call + " <BT> UR RST 599 599 K"
+                        : e.call + " DE " + me.call + " <BT> UR RST 599 599 <BT> NAME " + me.name + " <BT> QTH " + me.qth + " <BT> HW? K";
+                case CLOSE: return "TNX FER QSO <BT> 73 <SK>";
+                case RUN: {
+                    int c = current();
+                    if (c < 0) return null;
+                    String s = model(c);
+                    return s.endsWith(" K") || s.endsWith("<SK>") ? s : s + " K";
+                }
+                default: return null;
+            }
         }
 
         /** A sentence to copy for what he waits for now. */
         private Qso.Tx help(String pre) {
-            String model;
-            if (stage == CALL) model = e.call + " DE " + me.call + " K";
-            else if (stage == LEAD_CQ) model = "CQ CQ CQ DE " + me.call + " " + me.call + " K";
-            else if (stage == LEAD_RUN) model = !leadRst ? e.call + " DE " + me.call + " <BT> UR RST 599 599 <BT> NAME " + me.name + " <BT> QTH " + me.qth + " <BT> HW? K"
-                : "TNX FER QSO <BT> 73 " + e.call + " DE " + me.call + " <SK>";
-            else if (stage == CLOSE) model = "TNX FER QSO <BT> 73 <SK>";
-            else { int c = current(); if (c < 0) return null; helped.add(c); model = model(c); }
-            return tx(pre + "SEND: " + model + (model.endsWith(" K") || model.endsWith("<SK>") ? "" : " K"), 0.8);
+            String l = line();
+            if (l == null) return null;
+            if (stage == RUN) helped.add(current());
+            return tx(pre + "SEND: " + l, 0.8);
         }
 
         private String model(int el) {
@@ -421,27 +556,45 @@ final class Elmer {
                     if (u.contains("CQ")) { stage = LEAD_RUN; return out(tx(me.call + " DE " + e.call + " " + e.call + " K", 1.5)); }
                     return out(tx("PSE CALL CQ <BT> I ANS U K", 1));
                 case LEAD_RUN: return out(lead(h, u, answers));
-                case CLOSE: return out(tx((answers.isEmpty() ? "" : answers + " <BT> ") + "R R " + who() + " <BT> CU TMW <BT> 73 TU <SK>", 1.2));
+                case CLOSE: return out(tx(seq(answers, "R R " + who(), demo ? "" : "CUAGN", "73 TU <SK>"), 1.2));
                 default: return out(run(h, u, answers));
             }
         }
 
-        /** His first real over: the greeting, what he remembers, the plan of the day, and the report. */
+        /** His answer to the user's call: the first real over, or for the first step (only the call) his kind goodbye. */
         private Qso.Tx opening(String answers) {
-            stage = n == LEAD ? LEAD_CQ : RUN;
-            StringBuilder b = new StringBuilder(sign()).append(" <BT> ");
-            b.append(greet()).append(' ').append(who()).append(viaCq ? " TNX FER CALL <BT> " : " <BT> ");
-            if (!answers.isEmpty()) b.append(answers).append(" <BT> ");
-            if (m.last == 0) b.append("I AM UR ELMER <BT> WE GO SLOW <BT> NO STRESS HI <BT> ");
-            else if (!m.debrief.isEmpty()) { b.append(m.debrief).append(" <BT> "); m.debrief = ""; }
-            else if (!m.hard.isEmpty() && todo.contains(m.hard.get(0))) b.append("LAST TIME ").append(ELEMENT[m.hard.get(0)]).append(" WAS HARD <BT> WE DO IT FIRST <BT> ");
-            b.append(planText(n)).append(" <BT> ");
-            if (n == LEAD) return tx(b.append("PSE CALL CQ NW K").toString(), 1.2);
-            b.append("UR RST ").append(rep).append(' ').append(rep).append(" <BT> HW CPY? ").append(sign()).append(" K");
-            return tx(b.toString(), 1.2);
+            if (lead()) { stage = LEAD_CQ; return tx(first(true, answers), 1.2); }
+            stage = RUN;
+            if (todo.isEmpty()) {
+                StringBuilder b = new StringBuilder(sign()).append(" <BT> ").append(greet()).append(' ').append(who()).append(" TNX FER CALL <BT> ");
+                if (!answers.isEmpty()) b.append(answers).append(" <BT> ");
+                if (m.last == 0) b.append("I AM UR ELMER <BT> NO STRESS HI <BT> ");
+                return tx(b.append(seq("UR CALL WAS FB", "THATS ALL TDY", nextText(n), "73 CUAGN <SK>")).toString(), 1.2);
+            }
+            return tx(first(true, answers), 1.2);
         }
 
-        /** A turn of the QSO: what the user gave is acknowledged, then the next thing is said and asked, or the end. */
+        /**
+         * His first real over: the greeting, what he remembers, the plan of the day, then the first thing of the step,
+         * said about himself and asked. afterCall: the user has called him (thanked when it was an answer to his CQ).
+         */
+        private String first(boolean afterCall, String answers) {
+            StringBuilder b = new StringBuilder(sign()).append(" <BT> ").append(greet()).append(' ').append(who());
+            b.append(afterCall && (viaCq || start == CQ_ANSWER) ? " TNX FER CALL <BT> " : " <BT> ");
+            if (!answers.isEmpty()) b.append(answers).append(" <BT> ");
+            if (!demo) {
+                if (m.last == 0) b.append("I AM UR ELMER <BT> NO STRESS HI <BT> ");
+                else if (!m.debrief.isEmpty()) { b.append(m.debrief).append(" <BT> "); m.debrief = ""; }
+                else if (!m.hard.isEmpty() && todo.contains(m.hard.get(0))) b.append("LAST TIME ").append(ELEMENT[m.hard.get(0)]).append(" NEEDED HELP <BT> NO PROB <BT> ");
+                b.append(planText(n)).append(" <BT> ");
+            }
+            if (lead()) return b.append("PSE CALL CQ NW K").toString();
+            int c = todo.isEmpty() ? E_RST : todo.get(0);
+            if (c == E_RST) return b.append("UR RST ").append(rep).append(' ').append(rep).append(" <BT> HW CPY? ").append(sign()).append(" K").toString();
+            return b.append(say(c)).append(" K").toString();
+        }
+
+        /** A turn of the QSO: what the user gave is acknowledged, then the next thing is said and asked, or the goodbye. */
         private Qso.Tx run(Heard h, List<String> u, String answers) {
             int c = current();
             // In the crowd: words of the other stations that are not the user's own mean the wrong station was copied.
@@ -467,13 +620,16 @@ final class Elmer {
             tries = 0;
             int next = current();
             String head = acks.isEmpty() ? "R" : join(acks);
-            if (next < 0) {
-                stage = CLOSE;
-                String praise = helped.isEmpty() && missed.isEmpty() ? "VY FB <BT> ALL OK FIRST TIME" : helped.isEmpty() ? "FB" : "FB <BT> NO PROB";
-                int nx = Math.min(SKEDS, n + 1);
-                return tx(head + " <BT> TNX FER QSO " + who() + " <BT> " + praise + " <BT> NXT SKED " + planText(nx).replace("TDY ", "") + " <BT> SKED TMW SAME QRG? <BT> 73 " + sign() + " K", 1.2);
-            }
+            if (next < 0) return goodbye(head);
             return tx(head + " <BT> " + say(next) + " K", 1.2);
+        }
+
+        /** The step is done: his thanks and praise, what comes next time, and 73; the user's 73 ends it when it is theirs to end. */
+        private Qso.Tx goodbye(String head) {
+            String praise = demo ? "" : helped.isEmpty() && missed.isEmpty() ? "VY FB <BT> ALL OK FIRST TIME" : helped.isEmpty() ? "FB" : "FB <BT> NO PROB";
+            String nx = demo ? "" : nextText(n);
+            if (youClose(n)) { stage = CLOSE; return tx(seq(head, "TNX FER QSO " + who(), praise, nx, "73 " + sign() + " K"), 1.2); }
+            return tx(seq(head, praise, nx, "73 CUAGN " + who() + " <SK>"), 1.2);
         }
 
         /** He says it about himself first, then asks. */
@@ -612,7 +768,10 @@ final class Elmer {
             return join(a);
         }
 
-        /** You lead: he follows, giving back what the user gives, and closes when the user does. */
+        /**
+         * The user leads: he follows, giving back what the user gives. In Call CQ he signs off once he has the report; in
+         * You lead the user's 73 ends it.
+         */
         private Qso.Tx lead(Heard h, List<String> u, String answers) {
             List<String> a = new ArrayList<>();
             boolean rst = h.report != null || hasReport(u), nm = h.values.containsKey("NAME"), qt = h.values.containsKey("QTH");
@@ -621,8 +780,12 @@ final class Elmer {
             if (nm && !leadName) { leadName = true; String v = value(h, u, "NAME"); v = v == null ? me.name : v.split(" ")[0]; userName = v; gotName = true; a.add("R " + v + " <BT> NAME HR " + e.name + " " + e.name); }
             if (qt && !leadQth) { leadQth = true; a.add("QTH " + e.qth); }
             if (!answers.isEmpty()) a.add(answers);
+            if (n == CALL_CQ && leadRst) {
+                String praise = demo ? "" : helped.isEmpty() ? "UR CQ WAS FB" : "FB";
+                return tx(seq(sign(), a.isEmpty() ? "R" : join(a), praise, demo ? "" : nextText(n), "73 CUAGN " + who() + " <SK>"), 1.2);
+            }
             if (close && leadRst) {
-                return tx((a.isEmpty() ? "R " : join(a) + " <BT> ") + "TNX " + who() + " <BT> FB U LEAD VY WELL <BT> 73 TU <SK>", 1.2);
+                return tx((a.isEmpty() ? "R " : join(a) + " <BT> ") + "TNX " + who() + (demo ? "" : " <BT> FB U LEAD VY WELL") + " <BT> 73 TU <SK>", 1.2);
             }
             if (a.isEmpty()) {
                 tries++;
@@ -646,27 +809,32 @@ final class Elmer {
             return k >= 2;
         }
 
-        /** Notes what this sked taught in the memory: once, when it ends or is left. */
+        /** Notes what this step taught in the memory: once, when it ends or is left. A demo leaves no trace. */
         void record() {
-            if (recorded) return;
+            if (recorded || demo) return;
             recorded = true;
             m.last = n;
             m.hard.clear();
             for (int x : todo) if (helped.contains(x)) m.hard.add(x);
             if (complete()) {
                 m.finish(n);
-                if (helped.isEmpty() && missed.isEmpty()) m.eff = Math.min(Math.max(6, m.eff + 1), 16);
+                boolean clean = helped.isEmpty() && missed.isEmpty();
+                m.star(n, clean);
+                if (clean) m.eff = Math.min(Math.max(6, m.eff + 1), 16);
             }
             if (helped.size() >= 2) m.eff = Math.max(6, m.eff - 1);
         }
 
-        /** A plain summary for the card after the sked. */
+        /** A plain summary for the card after the step. */
         String summary() {
-            if (!complete()) return overs == 0 ? "" : "Sked " + n + " with " + e.call + " ended early. He will be on " + num(KHZ) + " again.";
-            StringBuilder b = new StringBuilder("Sked " + n + " with " + e.call + " done");
-            if (helped.isEmpty()) b.append(", all without help.");
+            String t = TITLE[n - 1];
+            // Left at once, before anything was said, leaves no card; a step he ended after the silences does, to try again.
+            if (!complete()) return overs == 0 && silences == 0 ? "" : t + " with " + e.call + " ended early. That is fine: he is on " + num(KHZ) + " any time.";
+            StringBuilder b = new StringBuilder(t + " with " + e.call + ": done");
+            if (helped.isEmpty() && missed.isEmpty()) b.append(", all without help.");
+            else if (helped.isEmpty()) b.append(".");
             else {
-                b.append("; with help: ");
+                b.append("; with help on ");
                 int k = 0;
                 for (int x : todo) if (helped.contains(x)) { if (k++ > 0) b.append(", "); b.append(label(x)); }
                 b.append(".");
@@ -693,5 +861,7 @@ final class Elmer {
         return true;
     }
     private static String join(List<String> a) { StringBuilder b = new StringBuilder(); for (String s : a) { if (s.isEmpty()) continue; if (b.length() > 0) b.append(" <BT> "); b.append(s); } return b.toString(); }
+    /** The parts that are not empty, joined with <BT>. */
+    private static String seq(String... parts) { return join(Arrays.asList(parts)); }
     static String num(double khz) { return String.format(Locale.ROOT, "%.0f", khz); }
 }

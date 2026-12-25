@@ -36,6 +36,13 @@ final class Morse {
     static boolean supported(char c) { return CODE.containsKey(c); }
     static String code(char c) { return CODE.get(c); }
 
+    /** The words of text that are sent, in order: those with at least one character Morse has (as parse counts them). */
+    static List<String> words(String text) {
+        List<String> w = new ArrayList<>();
+        for (String t : text.split(" ")) if (!t.isEmpty() && !parse(t).isEmpty()) w.add(t);
+        return w;
+    }
+
     /** Splits text into words, each a list of codes. A prosign written as &lt;BT&gt; is one token with no inner letter gaps. */
     static List<List<String>> parse(String text) {
         List<List<String>> words = new ArrayList<>();
