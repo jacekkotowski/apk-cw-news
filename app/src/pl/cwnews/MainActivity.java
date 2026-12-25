@@ -47,6 +47,8 @@ public class MainActivity extends Activity {
     private String summary = "";
     /** The Elmer's step that ended last, for the page's Next and Again under its summary; 0 after any other contact. */
     private int skedAfter;
+    /** The lesson of words just ended (for Again on the card after it), or 0. */
+    private int wordsAfter;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -112,7 +114,15 @@ public class MainActivity extends Activity {
             Regulars regs = CwService.regulars;
             int lesson = lessonKind; lessonKind = -1;
             boolean stranger = skedStranger; skedStranger = false;
-            skedAfter = 0;
+            skedAfter = 0; wordsAfter = 0;
+            if (p instanceof Elmer.Practice) {
+                Elmer.Practice w = (Elmer.Practice) p;
+                w.record();
+                saveElmer(w.m);
+                summary = w.summary();
+                if (!summary.isEmpty()) wordsAfter = w.p;
+                return;
+            }
             if (p instanceof Elmer.Sked) {
                 Elmer.Sked k = (Elmer.Sked) p;
                 Elmer.Memory m = k.m;
@@ -129,7 +139,7 @@ public class MainActivity extends Activity {
                 String t = Elmer.TITLE[Elmer.RELAY - 1];
                 if (ls.userOvers() > 0) { m.last = Elmer.RELAY; m.hard.clear(); if (ok) { m.finish(Elmer.RELAY); m.star(Elmer.RELAY, true); } saveElmer(m); skedAfter = Elmer.RELAY; }
                 summary = !ok ? (ls.userOvers() == 0 ? "" : t + " with " + ls.elmer.call + " ended early. That is fine: he is on 7028 any time.")
-                    : t + " with " + ls.elmer.call + ": done, you relayed the message and the answer. Next: " + Elmer.TITLE[Elmer.STRANGER - 1] + ".";
+                    : t + " with " + ls.elmer.call + ": done, you relayed the message and the answer." + Elmer.nextLine(m);
                 return;
             }
             if (p instanceof Lesson) {
@@ -652,7 +662,7 @@ public class MainActivity extends Activity {
                 o.put("relay", prefs.getInt("relay", 0)); o.put("manmade", prefs.getInt("manmade", Radar.SOMETIMES)); o.put("lessons", prefs.getInt("lessons", 0)); o.put("binaural", prefs.getInt("binaural", 0));
                 Elmer el = CwService.elmer(prefs);
                 Elmer.Memory em = elmerMemory();
-                o.put("skeds", em.done); o.put("skedStars", em.clean); o.put("skedNext", em.next()); o.put("elmer", el.call); o.put("elmerName", el.name);
+                o.put("skeds", em.done); o.put("skedStars", em.clean); o.put("skedNext", em.next()); o.put("skedNextWords", em.nextWords()); o.put("elmer", el.call); o.put("elmerName", el.name);
                 o.put("meaning", prefs.getInt("meaning", 0)); o.put("slowCorner", prefs.getInt("slowCorner", 1));
                 o.put("story", prefs.getString("story", ""));
                 o.put("wxreal", prefs.getInt("wxreal", 0)); o.put("wxplace", WxFetch.hasPlace(prefs) ? prefs.getString("wxshown", prefs.getString("wxplace", "")) : ""); o.put("wxstatus", WxFetch.status(prefs));
@@ -786,9 +796,12 @@ public class MainActivity extends Activity {
                 if (!on && b != null) o.put("copy", new JSONObject("{\"c\":" + b.copyJson() + "}").opt("c"));
                 synchronized (liveLock) {
                     o.put("summary", on ? "" : summary);
-                    if (!on && skedAfter > 0 && !summary.isEmpty()) {
-                        int nx = elmerMemory().next();
-                        o.put("skedAfter", skedAfter); o.put("skedNext", nx); o.put("skedNextTitle", Elmer.TITLE[nx - 1]);
+                    if (!on && (skedAfter > 0 || wordsAfter > 0) && !summary.isEmpty()) {
+                        Elmer.Memory m = elmerMemory();
+                        int nx = m.next(), nw = m.nextWords();
+                        o.put("skedAfter", skedAfter); o.put("wordsAfter", wordsAfter);
+                        o.put("skedNext", nx); o.put("skedNextTitle", Elmer.TITLE[nx - 1]);
+                        o.put("skedNextWords", nw); if (nw > 0) o.put("skedNextWordsTitle", Elmer.PIECES[nw - 1].title);
                     }
                     if (on && contact instanceof Pileup) logPile(((Pileup) contact).takeLogged(false), System.currentTimeMillis());
                 }
@@ -800,7 +813,11 @@ public class MainActivity extends Activity {
             Band b = CwService.band;
             if (b == null || CwService.engine == null) return "Press play to start the band.";
             double khz = CwService.rxKhz();
-            if (b.elmerCalling(khz)) return startSked(b, elmerMemory().next(), true);
+            if (b.elmerCalling(khz)) {
+                Elmer.Memory m = elmerMemory();
+                int w = m.nextWords();
+                return w > 0 ? startWords(b, w, true) : startSked(b, m.next(), true);
+            }
             Qso q = b.cqNear(khz);
             if (q == null) return "No station is calling CQ here.";
             Profile me = profile();
@@ -813,7 +830,7 @@ public class MainActivity extends Activity {
             synchronized (liveLock) { contact = p; contactKhz = khz; summary = ""; }
             return "";
         }
-        /** Calls CQ on the dial: your CQ is played, and a station answers after it. */
+        /** Calls CQ on the dial: the contact opens, the user sends the CQ, and a station answers after it. */
         @JavascriptInterface public String callCq() {
             Band b = CwService.band;
             Engine e = CwService.engine;
@@ -827,10 +844,9 @@ public class MainActivity extends Activity {
             int kind = Math.max(0, Math.min(2, prefs.getInt("ckind", Partner.STANDARD)));
             Partner p = reg < 0 ? Partner.answering(rr, b.scene(), me, me.manners, kind) : Partner.answering(rr, b.scene(), me, me.manners, kind, regs.ops[reg], regs.memory(reg));
             p.baseWpm = prefs.getInt("wpm", 20); p.logged = db.logCount();
-            Keying k = Keying.build("CQ CQ DE " + me.call + " " + me.call + " K", new Timing(me.sendWpm, me.sendWpm), CwService.RATE);
-            double after = k.totalSamples / (double) CwService.RATE;
-            if (!b.answerMe(CwService.dial, p, after)) return "A contact is already running.";
-            e.send(k);
+            // The user sends the CQ themselves; a station answers once it has heard it.
+            p.waitForCq();
+            if (!b.answerMe(CwService.dial, p, 0)) return "A contact is already running.";
             synchronized (liveLock) { contact = p; contactKhz = CwService.dial; summary = ""; }
             return "";
         }
@@ -857,10 +873,8 @@ public class MainActivity extends Activity {
             Profile me = profile();
             double khz = CwService.dial;
             Pileup p = new Pileup(new Dsp.Rng(System.nanoTime()), b.scene(), me, Math.max(0, Math.min(2, kind)), khz);
-            Keying k = Keying.build(p.cqText(), new Timing(me.sendWpm, me.sendWpm), CwService.RATE);
-            double after = k.totalSamples / (double) CwService.RATE;
-            if (!b.startPileup(p, after)) return "A contact is already running.";
-            e.send(k);
+            // The callers come after the user's own CQ.
+            if (!b.startPileup(p, -1)) return "A contact is already running.";
             synchronized (liveLock) { contact = p; contactKhz = khz; summary = ""; }
             return "";
         }
@@ -900,9 +914,25 @@ public class MainActivity extends Activity {
             if (b.hasLive()) return "A contact is already running.";
             return startSked(b, Elmer.clamp(n), false);
         }
+        /** Makes a step (1 to 18) or a lesson of words (100 + p) the next thing, back or forward; what was done stays done. */
+        @JavascriptInterface public String skedGo(int item) {
+            if (!Elmer.validItem(item)) return "";
+            Elmer.Memory m = elmerMemory();
+            m.cursor = item;
+            saveElmer(m);
+            return "";
+        }
+        /** Lesson of words p (1 to Elmer.PIECES.length) with the Elmer on 7028: the receiver goes there and he begins. */
+        @JavascriptInterface public String learn(int p) {
+            Band b = CwService.band;
+            if (b == null || CwService.engine == null) return "Press play to start the band.";
+            if (b.hasLive()) return "A contact is already running.";
+            return startWords(b, Elmer.clampPiece(p), false);
+        }
         /**
-         * The Elmer's steps for the Skeds list: {"elmer","name","next","units":[{"t","steps":[{"n","t","a","done","star",
-         * "lines":[what you will send],"demo":whether it can be heard first}]}]}.
+         * The Elmer's steps for the Skeds list: {"elmer","name","next","nextWords","units":[{"t","steps":[{"n","t","a",
+         * "done","star","lines":[what you will send],"demo":whether it can be heard first,"words":[the lessons of words
+         * before it: {"p","t","done","lines":[[what you send, what it means]]}]}]}]}.
          */
         @JavascriptInterface public String skedList() {
             try {
@@ -910,7 +940,7 @@ public class MainActivity extends Activity {
                 Elmer.Memory m = elmerMemory();
                 Profile me = profile();
                 JSONObject o = new JSONObject();
-                o.put("elmer", el.call); o.put("name", el.name); o.put("next", m.next());
+                o.put("elmer", el.call); o.put("name", el.name); o.put("next", m.next()); o.put("nextWords", m.nextWords());
                 org.json.JSONArray us = new org.json.JSONArray();
                 for (int u = 0; u < Elmer.UNIT.length; u++) {
                     JSONObject uo = new JSONObject();
@@ -921,6 +951,16 @@ public class MainActivity extends Activity {
                         so.put("n", n); so.put("t", Elmer.TITLE[n - 1]); so.put("a", Elmer.ABOUT[n - 1]);
                         so.put("done", m.finished(n)); so.put("star", m.star(n)); so.put("demo", Elmer.demoable(n));
                         so.put("lines", new org.json.JSONArray(el.lines(me, n)));
+                        org.json.JSONArray ws = new org.json.JSONArray();
+                        for (int p : Elmer.piecesBefore(n)) {
+                            JSONObject wo = new JSONObject();
+                            wo.put("p", p); wo.put("t", Elmer.PIECES[p - 1].title); wo.put("done", m.wfinished(p));
+                            org.json.JSONArray wl = new org.json.JSONArray();
+                            for (String[] x : Elmer.pieceLines(p, me, el)) wl.put(new org.json.JSONArray().put(x[0]).put(x[1]));
+                            wo.put("lines", wl);
+                            ws.put(wo);
+                        }
+                        so.put("words", ws);
                         st.put(so);
                     }
                     uo.put("steps", st);
@@ -938,6 +978,18 @@ public class MainActivity extends Activity {
             if (b.elmer() == null) return "The Elmer is not on the band. Press play again.";
             if (b.elmerDemo(Elmer.clamp(n)) == null) return "He is busy for a moment. Try again in a minute.";
             setDial(Elmer.KHZ - CwService.rit / 1000.0);
+            return "";
+        }
+        /** Starts lesson of words p: as an answer to his CQ (viaCq) or at once, on 7028. Returns "" or a message for the page. */
+        private String startWords(Band b, int p, boolean viaCq) {
+            Elmer el = b.elmer();
+            if (el == null) return "The Elmer is not on the band. Press play again.";
+            if (!viaCq) setDial(Elmer.KHZ - CwService.rit / 1000.0);
+            Elmer.Practice w = new Elmer.Practice(el, elmerMemory(), profile(), p, viaCq, b.scene());
+            List<Qso.Op> ops = new ArrayList<>();
+            ops.add(el.op);
+            if (!b.elmerStart(w, ops)) return "A contact is already running.";
+            synchronized (liveLock) { contact = w; contactKhz = Elmer.KHZ; summary = ""; lessonKind = -1; skedStranger = false; }
             return "";
         }
         /** Starts sked n: as an answer to his CQ (viaCq) or as the sked he calls you for. Returns "" or a message for the page. */

@@ -3239,7 +3239,7 @@ public class T {
         check("step 1: done", sk.done() && sk.complete());
         sk.record();
         check("step 1: remembered as done, with a star", m.finished(1) && m.star(1) && m.last == 1 && m.hard.isEmpty());
-        check("step 1: the card: " + sk.summary(), sk.summary().equals("Answer his CQ with " + e.call + ": done, all without help. Next: A report."));
+        check("step 1: the card: " + sk.summary(), sk.summary().equals("Answer his CQ with " + e.call + ": done, all without help. Next: Learn UR, RST, 599."));
 
         // Step 2: he begins with a report; yours ends it.
         sked(e, m, Elmer.REPORT, false, 2);
@@ -3509,6 +3509,238 @@ public class T {
     }
 
     /** The transcripts of the steps for the report. */
+    // ---- lessons of words with the Elmer ----
+
+    static Elmer.Practice pr;
+    static Qso.Tx py(String text) { talk.append("YOU: ").append(text).append('\n'); return el(pr.hear(Heard.parse(text, pr.expect()), 4, 0, 15)); }
+    static Qso.Tx pq(double s) { talk.append("     (silent " + Math.round(s) + " s)\n"); return el(pr.silence(s)); }
+    static Elmer.Practice learn(Elmer e, Elmer.Memory m, int p, boolean viaCq) {
+        talk.append("== Learn ").append(Elmer.PIECES[p - 1].title).append(viaCq ? ", you answer his CQ" : ", from the list").append(" ==\n");
+        return pr = new Elmer.Practice(e, m, me(0), p, viaCq, new Qso.Scene(5, 12));
+    }
+    /** Sends what he waits for until the lesson ends: how many overs that took. */
+    static Qso.Tx pfirst() { return el(nextOver(pr)); }
+    static int pdry() { int n = 0; for (int i = 0; i < 80 && !pr.done(); i++) { String l = pr.line(); if (l == null) break; n++; py(l); } return n; }
+
+    static void practice() {
+        Profile me = me(0);
+        Elmer e = Elmer.of(42, new Qso.Scene(0, 12));
+        // ---- the lessons ----
+        boolean small = true, reps = true, joined = true;
+        for (Elmer.Piece pc : Elmer.PIECES) {
+            if (pc.cards.length > 4 || pc.words() < 1 || pc.words() > 3) small = false;
+            for (Elmer.Card c : pc.cards) if (c.reps() != (c.kind == Elmer.W_Q || c.kind == Elmer.W_SIGN ? 3 : 2)) reps = false;
+        }
+        for (int n : new int[]{Elmer.FIRST_QSO, Elmer.INTRO, Elmer.CHAT, Elmer.LEAD}) if (!Elmer.piecesBefore(n).isEmpty()) joined = false;
+        check("lessons: 15, each one to three new words and at most four things to send", Elmer.PIECES.length == 15 && small);
+        check("lessons: a Q code or a prosign is sent back three times, the rest twice", reps);
+        check("lessons: none before the steps that only join what is known", joined && Elmer.piecesBefore(Elmer.ANSWER).equals(java.util.Arrays.asList(1)) && Elmer.piecesBefore(Elmer.GOODBYE).equals(java.util.Arrays.asList(3, 4)));
+        check("lessons: the phrases use your own details: " + Elmer.resolve("NAME HR @N @N", me, e), Elmer.resolve("NAME HR @N @N", me, e).equals("NAME HR JACEK JACEK") && Elmer.resolve("@H DE @C K", me, e).equals(e.call + " DE SP0CWN K"));
+        boolean everyDone = true;
+        for (int p = 1; p <= Elmer.PIECES.length; p++) { learn(e, new Elmer.Memory(), p, false); pdry(); if (!pr.complete()) everyDone = false; }
+        check("lessons: each one comes out complete when you send what he asks", everyDone);
+
+        talk.setLength(0);
+        Elmer.Memory m = new Elmer.Memory();
+        // ---- the first one: DE and K ----
+        learn(e, m, 1, false);
+        Qso.Tx t = pfirst();
+        check("first lesson: he begins, gently, who he is and how it goes: " + t.text, t.text.startsWith(me.call + " DE " + e.call) && t.text.contains("I AM UR ELMER") && t.text.contains("NO STRESS")
+            && t.text.contains("TDY 2 NEW WORDS") && t.text.contains("I SEND ES U SEND BACK") && t.text.endsWith("DE MEANS FROM <BT> PSE SEND DE K"));
+        t = py("DE");
+        check("first lesson: right, and once more: " + t.text, t.text.equals("FB <BT> AGN DE K"));
+        t = py("DE");
+        check("first lesson: twice right, praised, the next word explained: " + t.text, (t.text.startsWith("VY FB <BT> U HV IT") || t.text.startsWith("PERFECT") || t.text.startsWith("VY GUD")) && t.text.endsWith("NXT K MEANS OVER TO U <BT> PSE SEND K"));
+        py("K"); t = py("K");
+        check("first lesson: then the phrase made of them, his call and yours: " + t.text, t.text.endsWith("NW UR ANS TO A CQ <BT> PSE SEND " + e.call + " DE " + me.call + " K"));
+        py(e.call + " DE " + me.call + " K"); t = py(e.call + " DE " + me.call + " K");
+        check("first lesson: at the end the meaning, you send the word, the last one first: " + t.text, t.text.contains("NW I SEND THE MEANING <BT> U SEND THE WORD <BT> WORD FER OVER TO U? K"));
+        t = py("K");
+        check("first lesson: R K FB, then the other: " + t.text, t.text.equals("R K FB <BT> WORD FER FROM? K"));
+        t = py("DE");
+        check("first lesson: the close says what was learned and what comes next: " + t.text, t.text.contains("2 NEW WORDS TDY <BT> ALL FB") && t.text.contains("NXT TIME WE USE THEM IN A QSO") && t.text.endsWith("73 CUAGN OM <SK>"));
+        check("first lesson: done", pr.done() && pr.complete() && pr.gotCount() == 3 && pr.allCount() == 3);
+        pr.record();
+        check("first lesson: remembered, nothing hard", m.wfinished(1) && m.whard.isEmpty() && m.nextWords() == 0 && m.next() == Elmer.ANSWER);
+        check("first lesson: the card: " + pr.summary(), pr.summary().equals("Learn DE and K with " + e.call + ": done, every word right the first time. Next: Answer his CQ."));
+        Elmer.Practice again = learn(e, m, 1, false);
+        check("a lesson again: he does not introduce himself twice", !pfirst().text.contains("I AM UR ELMER"));
+
+        // ---- QTH: a letter wrong, then slowly, then later; asked again next time ----
+        Elmer.Memory mq = upTo(Elmer.QTH_STEP);
+        for (int p : new int[]{1, 2, 3, 4, 5}) mq.wfinish(p);
+        learn(e, mq, 6, false);
+        t = pfirst();
+        check("QTH: he reviews a word from last time first: " + t.text, t.text.contains("FIRST FROM LAST TIME <BT> ") && t.text.contains(" FER ") && t.text.endsWith("? K"));
+        while (pr.line() != null && !pr.line().equals("QTH K")) py(pr.line());
+        t = py("QRH");
+        check("QTH: one letter wrong: which one, and again slower: " + t.text, t.text.equals("ALMOST <BT> T NOT R <BT> AGN QTH K") && t.speed < 1);
+        t = py("XYZ");
+        check("QTH: wrong again: no problem, letter by letter: " + t.text, t.text.equals("NO PROB <BT> SLOWLY <BT> Q T H <BT> PSE SEND QTH K"));
+        t = py("ABC");
+        check("QTH: a third time: we try it later, and on to the phrase: " + t.text, t.text.startsWith("NO PROB <BT> WE TRY IT LATER <BT> NW UR QTH 2 TIMES"));
+        py("QTH KRAKOW KRAKOW"); t = py("QTH KRAKOW KRAKOW");
+        check("QTH: the word left for later comes back at the end: " + t.text, t.text.contains("BACK TO QTH <BT> Q CODE QTH MEANS MY LOCATION"));
+        py("QTH"); t = py("QTH");
+        check("QTH: then the close names it for next time: " + t.text, t.text.contains("NXT TIME I ASK QTH AGN") && pr.complete());
+        pr.record();
+        check("QTH: it is kept as needing help: " + mq.whard, mq.whard.contains(60) && mq.wfinished(6));
+        check("QTH: the card says so: " + pr.summary(), pr.summary().contains("QTH needed help: he will ask it again next time."));
+        learn(e, mq, 7, false);
+        t = pfirst();
+        check("next lesson: QTH comes back first, by its meaning: " + t.text, t.text.contains("FIRST FROM LAST TIME <BT> Q CODE FER MY LOCATION? K"));
+        t = py("QTH");
+        check("next lesson: right the first time, R QTH FB: " + t.text, t.text.startsWith("R QTH FB"));
+        pdry(); pr.record();
+        check("next lesson: right the first time, it is no longer hard", !mq.whard.contains(60));
+
+        // ---- asking him: ?, AGN, QRS; and a near miss that only looks like QRS ----
+        Elmer.Memory mh = new Elmer.Memory();
+        learn(e, mh, 6, false);
+        String open = pfirst().text;
+        t = py("?");
+        check("?: the word explained and spelled, slowly: " + t.text, t.text.equals("QTH MEANS MY LOCATION <BT> Q T H <BT> PSE SEND QTH K") && t.speed < 1);
+        t = py("AGN?");
+        check("AGN?: his last over again", t.text.equals("QTH MEANS MY LOCATION <BT> Q T H <BT> PSE SEND QTH K"));
+        int eff = mh.eff;
+        t = py("QRS");
+        check("QRS: slower, and he remembers it", t.speed <= 0.75 && mh.eff == eff - 1);
+        learn(e, new Elmer.Memory(), 13, false); pfirst();
+        t = py("QRS");
+        check("QRS sent for QRM is a try at the word, not a request: " + t.text, t.text.startsWith("ALMOST <BT> M NOT S"));
+        learn(e, new Elmer.Memory(), 7, false); pfirst();
+        t = py("HW");
+        check("a missing ? is named: " + t.text, t.text.startsWith("ALMOST <BT> WID ? AT THE END"));
+        learn(e, new Elmer.Memory(), 1, false); pfirst(); py("DE"); py("DE"); py("K"); py("K");
+        t = py(e.call + " DE " + me.call);
+        check("a missing K is named: " + t.text, t.text.startsWith("ALMOST <BT> K AT THE END"));
+        t = py("XX1XX DE " + me.call + " K");
+        check("his call miscopied: he spells it: " + t.text, t.text.startsWith("NO PROB") || t.text.contains("MY CALL IS " + e.call + " " + e.call));
+        t = py("");
+        check("an empty over: SRI ?", t == null || t.text.startsWith("SRI ?") || t.text.contains("PSE SEND"));
+
+        // ---- silence: a nudge, then slowly, then another time ----
+        Elmer.Memory ms = new Elmer.Memory();
+        learn(e, ms, 2, false); pfirst();
+        t = pq(Elmer.NUDGE_S - 1);
+        check("silence: nothing before half a minute", t == null);
+        t = pq(Elmer.NUDGE_S + 1);
+        check("silence: a gentle nudge: " + t.text, t.text.equals("OM? <BT> PSE SEND UR K"));
+        t = pq(Elmer.NUDGE_S + 1);
+        check("silence: then slowly: " + t.text, t.text.startsWith("NO RUSH <BT> U R"));
+        t = pq(Elmer.NUDGE_S + 1);
+        check("silence: then kindly, for another time: " + t.text, t.text.equals("NO PROB OM <BT> WE CONTINUE NXT TIME <BT> 73 <SK>") && pr.done() && !pr.complete());
+        pr.record();
+        check("silence: not done, and the card says it is fine: " + pr.summary(), !ms.wfinished(2) && pr.summary().contains("ended early. That is fine"));
+
+        // ---- by his CQ: your call first ----
+        learn(e, new Elmer.Memory(), 1, true);
+        check("by his CQ: he waits for your call", pfirst() == null && pr.line().equals(e.call + " DE " + me.call + " K"));
+        t = py(e.call + " DE " + me.call + " K");
+        check("by his CQ: then thanks for the call and begins: " + t.text, t.text.contains("TNX FER CALL") && t.text.endsWith("PSE SEND DE K"));
+
+        // ---- his name: once the name lesson is done he uses yours ----
+        Elmer.Memory mn = new Elmer.Memory();
+        learn(e, mn, 5, false); pfirst(); py("HR"); py("HR");
+        t = py("NAME HR JACEK JACEK");
+        check("your name: the first time he hears it, nice to meet you: " + t.text, t.text.contains("R FB JACEK <BT> NICE TO MEET U") || t.text.contains("GUD") || t.text.contains("FB"));
+        pdry(); pr.record();
+        learn(e, mn, 6, false);
+        check("your name: from then on he greets you by it", pfirst().text.contains(" JACEK "));
+
+        // ---- the memory keeps it all; older memories are read ----
+        Elmer.Memory sv = new Elmer.Memory();
+        sv.finish(1); sv.finish(2); sv.star(1, true); sv.wfinish(1); sv.wfinish(2); sv.whard.add(21); sv.wturn = 3; sv.cursor = 102; sv.last = 2;
+        Elmer.Memory ld = Elmer.Memory.load(sv.save());
+        check("memory: saved and read back: " + sv.save(), ld.done == sv.done && ld.clean == sv.clean && ld.wdone == sv.wdone && ld.whard.equals(sv.whard) && ld.wturn == 3 && ld.cursor == 102 && ld.last == 2);
+        Elmer.Memory v2 = Elmer.Memory.load("5|31|0|10|6||31|2");
+        check("memory: one from 2.25.0 keeps its steps and starts the words where it is", v2.done == 31 && v2.clean == 31 && v2.wdone == 0 && v2.cursor == 0 && v2.nextWords() == 6 && v2.next() == Elmer.QTH_STEP);
+        Elmer.Memory bad = Elmer.Memory.load(sv.save().replace("|102|3", "|999|3"));
+        check("memory: a place that is not a step or a lesson is dropped", bad.cursor == 0 && bad.wdone == sv.wdone);
+        check("memory: nonsense gives a fresh one", Elmer.Memory.load("x|y|z").done == 0);
+    }
+
+    static void place() {
+        // ---- your place in the course: what comes next, set back or forward ----
+        Elmer.Memory m = new Elmer.Memory();
+        check("place: fresh, the first lesson of words, before step 1", m.nextItem() == Elmer.WORDS + 1 && m.nextWords() == 1 && m.next() == 1);
+        m.wfinish(1);
+        check("place: then step 1", m.nextWords() == 0 && m.next() == 1);
+        m.finish(1);
+        check("place: then the words of step 2", m.nextWords() == 2 && m.next() == 2);
+        Elmer.Memory up = upTo(6);
+        check("place: steps done before the lessons existed are not taken back", up.nextWords() == 6 && up.next() == Elmer.QTH_STEP);
+        check("place: valid places", Elmer.validItem(1) && Elmer.validItem(18) && !Elmer.validItem(0) && !Elmer.validItem(19) && Elmer.validItem(101) && Elmer.validItem(115) && !Elmer.validItem(116) && !Elmer.validItem(100));
+        java.util.List<Integer> o = Elmer.order();
+        check("place: the course in order, each step after its words: " + o.subList(0, 7), o.size() == 18 + 15 && o.subList(0, 7).equals(java.util.Arrays.asList(101, 1, 102, 2, 103, 104, 3)));
+        // Set back to step 2: it comes next; after it the course goes on in order through what is done, then the new.
+        up.cursor = 2;
+        check("set back: step 2 is next", up.next() == 2 && up.nextWords() == 0 && Elmer.nextLine(up).equals(" Next: A report."));
+        up.finish(2);
+        check("set back: then the words of step 3, done or not", up.nextWords() == 3);
+        up.wfinish(3); up.wfinish(4);
+        check("set back: then step 3", up.next() == 3 && up.nextWords() == 0);
+        up.finish(3); up.finish(4); up.wfinish(5); up.finish(5);
+        check("set back: back at the first thing not done, the place lets go: " + up.cursor, up.cursor == 0 && up.nextWords() == 6);
+        // Forward: lesson 10, then what follows it, while the ones skipped wait.
+        up.cursor = Elmer.WORDS + 10;
+        check("forward: lesson 10 next, before its step", up.nextWords() == 10 && up.next() == Elmer.SURPRISE_STEP);
+        up.wfinish(10);
+        check("forward: then its step, the skipped ones still waiting", up.next() == Elmer.SURPRISE_STEP && up.cursor == Elmer.SURPRISE_STEP && up.pending(Elmer.WORDS + 6));
+        up.cursor = 0;
+        check("forward: let go, the first not done again", up.nextWords() == 6);
+        // A step done from the list away from the place does not move the place.
+        up.cursor = 2; up.finish(7);
+        check("place: a step done away from the place leaves it", up.cursor == 2);
+        // All done: no next line.
+        Elmer.Memory all = new Elmer.Memory();
+        for (int n = 1; n <= Elmer.SKEDS; n++) all.finish(n);
+        for (int p = 1; p <= Elmer.PIECES.length; p++) all.wfinish(p);
+        check("place: all done, nothing next", Elmer.nextLine(all).isEmpty() && all.next() == Elmer.SKEDS);
+        all.cursor = 5;
+        check("place: all done, set back to step 5", Elmer.nextLine(all).equals(" Next: Your name.") && all.next() == 5);
+    }
+
+    static void ownCq() {
+        Profile me = me(0);
+        // ---- Call CQ: you send it; the station answers only after it ----
+        Partner p = Partner.answering(new Dsp.Rng(5), new Qso.Scene(5, 12), me, Profile.PATIENT, Partner.STANDARD);
+        p.waitForCq();
+        check("own CQ: nobody answers before it", p.waitingCq() && p.first() == null && p.silence(200) == null);
+        check("own CQ: the suggestion is a CQ: " + p.suggest(), p.suggest().equals("CQ CQ CQ DE SP0CWN SP0CWN K") && p.hint().startsWith("Send your CQ"));
+        check("own CQ: a QRL? is not answered", over(p, "QRL?") == null && p.waitingCq());
+        Qso.Tx t = over(p, "CQ CQ DE SP0CWN SP0CWN K");
+        check("own CQ: after your CQ a station calls you: " + (t == null ? null : t.text), t != null && t.text.startsWith("SP0CWN DE " + p.call()) && !p.waitingCq());
+        Qso.Tx t2 = over(p, p.suggest());
+        check("own CQ: and the contact goes on as usual: " + (t2 == null ? null : t2.text), t2 != null && t2.text.contains("SP0CWN"));
+        // On the band: the station stays silent until the CQ, then answers on your frequency.
+        Band b = new Band(R, 3, 5, null);
+        b.setPlace(50, 20); b.setClock(5, 4, 3, 19.0);
+        Partner q = Partner.answering(new Dsp.Rng(7), b.scene(), me, Profile.PATIENT, Partner.STANDARD);
+        q.waitForCq();
+        check("own CQ on the band: the contact opens", b.answerMe(7015.0, q, 0) && b.hasLive());
+        renderBand(b, 7015.0, 40);
+        check("own CQ on the band: silent before your CQ, no call shown: " + b.liveJson(), !b.liveJson().contains(q.call()) && b.liveJson().contains("\"cqWait\":true"));
+        b.userOver(Heard.parse("CQ CQ DE SP0CWN SP0CWN K", q.expect()), 5, 15, 7015.0, 5);
+        renderBand(b, 7015.0, 40);
+        check("own CQ on the band: then it answers: " + b.liveJson(), b.liveJson().contains(q.call() + ": SP0CWN DE " + q.call()) && !b.liveJson().contains("cqWait"));
+        b.endLive();
+        // ---- Pile-up: the callers come after your own CQ ----
+        Pileup u = new Pileup(new Dsp.Rng(3), new Qso.Scene(5, 12), me, Pileup.PARK, 7030);
+        CrowdSim sim = new CrowdSim(u);
+        u.start(-1);
+        sim.go(30);
+        check("own pile-up: nobody calls before your CQ", sim.log.isEmpty() && u.waitingCq() && u.hint().startsWith("Send your CQ") && u.suggest().equals(u.cqText()));
+        u.userOver(Heard.parse("QRL?", u.expect()), 1, 7030);
+        sim.go(10);
+        check("own pile-up: a QRL? starts nothing", sim.log.isEmpty() && u.waitingCq());
+        u.userOver(Heard.parse(u.cqText(), u.expect()), 3, 7030);
+        sim.go(2.5);
+        check("own pile-up: nobody during your CQ", sim.log.isEmpty() && !u.waitingCq());
+        sim.go(8);
+        check("own pile-up: after it they call: " + sim.log, sim.log.size() >= 2);
+    }
+
     static void skedTalk() { talk.setLength(0); skeds(); System.out.println(talk); }
 
     /**
@@ -3804,6 +4036,8 @@ public class T {
         if (a.length == 1 && a[0].equals("soak")) { soak(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("spatial")) { spatial(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("skeds")) { skeds(); System.out.println(ok + " passed, " + bad + " failed"); return; }
+        if (a.length == 1 && a[0].equals("practice")) { practice(); place(); ownCq(); System.out.println(ok + " passed, " + bad + " failed"); return; }
+        if (a.length == 1 && a[0].equals("practiceTalk")) { talk.setLength(0); practice(); System.out.println(talk); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("skedtalk")) { skedTalk(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("lesson")) { lessons(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("iono")) { ionosphere(); System.out.println(ok + " passed, " + bad + " failed"); return; }
@@ -3811,7 +4045,7 @@ public class T {
         if (a.length == 1 && a[0].equals("f7")) { sounder(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("f6")) { copyPractice(); hand(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("f5")) { pileup(); dx(); crowdOnBand(); System.out.println(ok + " passed, " + bad + " failed"); return; }
-        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); wx(); regulars(); net(); logbook(); pileup(); dx(); crowdOnBand(); copyPractice(); hand(); sounder(); paddleSpacing(); glass(); offFrequency(); ionosphere(); lessons(); spatial(); skeds(); soak(); if (a.length == 0) { audio(); receiver(); noise(); }
+        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); wx(); regulars(); net(); logbook(); pileup(); dx(); crowdOnBand(); copyPractice(); hand(); sounder(); paddleSpacing(); glass(); offFrequency(); ionosphere(); lessons(); spatial(); skeds(); practice(); place(); ownCq(); soak(); if (a.length == 0) { audio(); receiver(); noise(); }
         if (a.length == 1 && a[0].equals("targets")) learnerTargets();
         if (a.length > 1) { FeedParser.Feed f = FeedParser.parse(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(a[1])), "https://x.example/"); System.out.println("real feed: " + f.title + ", " + f.items.size() + " items, first: " + TextNorm.story(f.title, f.items.get(0).title, f.items.get(0).summary, 1, true)); }
         System.out.println(ok + " passed, " + bad + " failed");

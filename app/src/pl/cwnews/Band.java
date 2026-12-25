@@ -1445,7 +1445,7 @@ final class Band {
         boolean d = demoRunning();
         String text = "";
         int i = elmSt.next - 1;
-        if (d && i >= 0 && i < elmSt.qso.tx.size()) text = elmSt.qso.tx.get(i).text;
+        if ((d || elmSt.live == null) && i >= 0 && i < elmSt.qso.tx.size()) text = elmSt.qso.tx.get(i).text;
         return "{\"on\":true,\"call\":" + quote(elmer.call) + ",\"demo\":" + (d ? demoStep : 0) + ",\"with\":" + quote(d ? demoWith : "")
             + ",\"mean\":" + quote(text.isEmpty() ? "" : Elmer.plain(text)) + ",\"awake\":" + elmerAwake() + "}";
     }
@@ -1713,24 +1713,30 @@ final class Band {
         boolean sending = s.key != null;
         if (p instanceof Pileup) {
             Pileup u = (Pileup) p;
-            extra = ",\"pile\":" + quote(Pileup.KIND[u.kind]) + ",\"worked\":" + u.worked() + ",\"waiting\":" + u.waiting();
+            extra = ",\"pile\":" + quote(Pileup.KIND[u.kind]) + ",\"worked\":" + u.worked() + ",\"waiting\":" + u.waiting() + (u.waitingCq() ? ",\"cqWait\":true" : "");
             for (Station c : crowdSt) if (c != null && c.key != null) sending = true;
         } else if (p instanceof Elmer.Sked) {
             Elmer.Sked k = (Elmer.Sked) p;
             extra = ",\"sked\":" + k.sked() + ",\"skedTitle\":" + quote(Elmer.TITLE[k.sked() - 1]) + ",\"skedNow\":" + quote(k.now())
                 + ",\"skedGot\":" + k.gotCount() + ",\"skedAll\":" + k.allCount() + ",\"meaning\":" + quote(k.meaning());
+        } else if (p instanceof Elmer.Practice) {
+            // A lesson of words: Morse only like a sked, and what is sent goes as it is (no calls around it).
+            Elmer.Practice w = (Elmer.Practice) p;
+            extra = ",\"words\":" + w.p + ",\"wordsTitle\":" + quote(w.title()) + ",\"skedGot\":" + w.gotCount() + ",\"skedAll\":" + w.allCount() + ",\"meaning\":" + quote(w.meaning());
         } else if (p instanceof Lesson) {
             Lesson n = (Lesson) p;
             extra = ",\"lesson\":" + n.kind + ",\"item\":" + n.at() + ",\"items\":" + n.size();
             if (n.elmer != null) extra += ",\"sked\":" + Elmer.RELAY + ",\"skedTitle\":" + quote(Elmer.TITLE[Elmer.RELAY - 1]) + ",\"skedNow\":\"relay\",\"skedGot\":" + Math.min(n.at(), n.size()) + ",\"skedAll\":" + n.size();
-        } else if (p instanceof Dx) extra = ",\"split\":true,\"listenLo\":" + num(s.khz + Dx.UP_LO) + ",\"listenHi\":" + num(s.khz + Dx.UP_HI);
+        } else if (p instanceof Partner && ((Partner) p).waitingCq()) extra = ",\"cqWait\":true";
+        else if (p instanceof Dx) extra = ",\"split\":true,\"listenLo\":" + num(s.khz + Dx.UP_LO) + ",\"listenHi\":" + num(s.khz + Dx.UP_HI);
         // What the other station's last over means in plain English, for the Meaning switch (a sked keeps its own).
-        if (!(p instanceof Elmer.Sked)) {
+        if (!(p instanceof Elmer.Sked) && !(p instanceof Elmer.Practice)) {
             String last = "";
             for (int i = s.lines.size() - 1; i >= 0 && last.isEmpty(); i--) { String x = s.lines.get(i); int c = x.indexOf(": "); if (!x.startsWith("YOU:") && c > 0) last = x.substring(c + 2); }
             extra += ",\"meaning\":" + quote(last.isEmpty() || last.equals("(not heard here)") ? "" : Elmer.plain(last));
         }
-        return "{\"on\":true,\"net\":" + (s == netSt) + extra + ",\"call\":" + quote(p.call()) + ",\"stage\":" + p.stage() + ",\"done\":" + p.done() + ",\"sending\":" + sending
+        boolean cqWait = p instanceof Partner && ((Partner) p).waitingCq();
+        return "{\"on\":true,\"net\":" + (s == netSt) + extra + ",\"call\":" + quote(cqWait ? "" : p.call()) + ",\"stage\":" + p.stage() + ",\"done\":" + p.done() + ",\"sending\":" + sending
             + ",\"khz\":" + num(s.khz) + ",\"hint\":" + quote(p.hint()) + ",\"suggest\":" + quote(p.suggest()) + ",\"lines\":" + l + ",\"partial\":" + quote(s.partial.toString().trim()) + "}";
     }
 

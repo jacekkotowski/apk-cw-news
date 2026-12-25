@@ -72,8 +72,10 @@ final class Pileup implements Crowd {
         return "CQ CQ DE " + c + " " + c + " K";
     }
 
-    /** The callers start after the user's CQ, which takes afterS seconds. */
-    void start(double afterS) { started = true; lastActivity = t; round(t + afterS + 0.3, 1.0); }   // after a CQ everyone calls at once
+    /** The callers start after the user's CQ, which takes afterS seconds; with afterS below 0 they wait for the user to send it. */
+    void start(double afterS) { if (afterS < 0) return; started = true; lastActivity = t; round(t + afterS + 0.3, 1.0); }   // after a CQ everyone calls at once
+    /** Whether the user has still to send their CQ. */
+    boolean waitingCq() { return !started && !closed; }
 
     private Caller join() {
         if (callers.size() >= maxCallers) return null;
@@ -159,6 +161,12 @@ final class Pileup implements Crowd {
     public void userOver(Heard h, double afterS, double txKhz) {
         if (closed) return;
         userOvers++;
+        if (!started) {
+            // The user's own CQ (or a QRZ?) opens the pile-up; before it nobody calls.
+            String up = " " + (h == null ? "" : h.text).toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9/? ]", " ") + " ";
+            if (up.contains(" CQ ") || up.contains(" QRZ")) start(Math.max(0, afterS));
+            return;
+        }
         again = 0;
         lastActivity = t + afterS;
         double at = t + afterS + 0.3 + 0.5 * r.uniform();
@@ -321,11 +329,12 @@ final class Pileup implements Crowd {
         }
         if (cur != null) return worked > 0 && waiting() == 0 ? "QRZ?" : "TU QRZ?";
         if (!heard.isEmpty()) return heard.get(0).op.call + " 5NN";
-        return worked == 0 && userOvers == 0 ? cqText() : "QRZ?";
+        return !started || worked == 0 && userOvers == 0 ? cqText() : "QRZ?";
     }
 
     public String hint() {
         if (closed) return "QRT. " + worked + (worked == 1 ? " contact" : " contacts") + " in the log.";
+        if (!started) return "Send your CQ when you are ready, such as " + cqText() + ". The callers come after it.";
         String n = worked == 0 ? "" : " Worked so far: " + worked + ".";
         if (cur != null && cur.state == NEED_RPT) return cur.op.call + " gave you a report. Send yours, and TU." + n;
         if (cur != null && cur.state == CORRECTED) return "Not quite: they sent their call again. Send it as you hear it now, with a report." + n;

@@ -19,7 +19,8 @@ import java.util.Set;
  * and then asks; the user's answer is read and answered as a person would. Help comes from him in CW: a short question
  * for a missing part, and on "?" or after a silence a sentence to copy ("SEND: NAME HR JACEK K"). There is no wrong and
  * no fail. Each step can be heard first (he works a visitor in the same way) and its lines read before it starts.
- * Pure Java.
+ * Before the steps that bring new words there are short lessons of words: he explains each word or Q code in CW and
+ * has it sent back two or three times (Practice). Pure Java.
  */
 final class Elmer {
     static final double KHZ = 7028.0;
@@ -261,28 +262,63 @@ final class Elmer {
 
     /**
      * Between skeds: the last step, those done, those done without any help (a star), the elements that needed help last
-     * time, and his sending speed. Saved as text; the twelve skeds of 2.24.0 are read into the steps they became.
+     * time, his sending speed, and the lessons of words with the words that needed help. Saved as text; older saves
+     * are read too (the twelve skeds of 2.24.0 into the steps they became).
      */
     static final class Memory {
         int last, done, clean, eff = 10;
         long day;
         final List<Integer> hard = new ArrayList<>();
         String debrief = "";
+        /** The lessons of words done (one bit each), the cards that needed help (Elmer.card numbers), and whose turn it is to come back. */
+        int wdone, wturn;
+        /** Where the user chose to go on from (a step, or WORDS + a lesson of words), set back or forward; 0 to go on from the first still to do. */
+        int cursor;
+        final List<Integer> whard = new ArrayList<>();
 
         boolean finished(int n) { return (done >> (n - 1) & 1) != 0; }
         /** Whether step n was done once without any help. */
         boolean star(int n) { return (clean >> (n - 1) & 1) != 0; }
-        /** The first step not yet done, or the last one when all are. */
-        int next() { for (int n = 1; n <= SKEDS; n++) if (!finished(n)) return n; return SKEDS; }
-        void finish(int n) { done |= 1 << (n - 1); }
+        /** The step to do next (for a lesson of words, the step it comes before); the last step when all are done. */
+        int next() { int it = nextItem(); return it > WORDS ? PIECES[it - WORDS - 1].before : it; }
+        /** The lesson of words to do next, or 0 when a step is next. */
+        int nextWords() { int it = nextItem(); return it > WORDS ? it - WORDS : 0; }
+        /**
+         * The next thing to do, as a step n or WORDS + p for lesson of words p: the one the user chose, or else the first
+         * still to do in order (a lesson of words before its step).
+         */
+        int nextItem() {
+            if (validItem(cursor)) return cursor;
+            for (int it : order()) if (pending(it)) return it;
+            return SKEDS;
+        }
+        /** Still to do: a step not done, or a lesson of words not done before a step not done. */
+        boolean pending(int it) { return it > WORDS ? !wfinished(it - WORDS) && !finished(PIECES[it - WORDS - 1].before) : !finished(it); }
+        void finish(int n) { done |= 1 << (n - 1); moved(n); }
+        boolean wfinished(int p) { return p >= 1 && (wdone >> (p - 1) & 1) != 0; }
+        void wfinish(int p) { wdone |= 1 << (p - 1); moved(WORDS + p); }
+        /**
+         * The chosen place was done: go on in order from it, done or not (set back, the user goes through it all again).
+         * Once the place is the first thing still to do, it needs no keeping.
+         */
+        private void moved(int it) {
+            if (cursor != it) return;
+            List<Integer> o = order();
+            int i = o.indexOf(it) + 1;
+            cursor = i < o.size() ? o.get(i) : 0;
+            int c = cursor;
+            cursor = 0;
+            if (c != nextItem()) cursor = c;
+        }
         void star(int n, boolean on) { if (on) clean |= 1 << (n - 1); }
         /** His spacing speed for a learner who listens at userEff WPM: that, moved by what he learned in the skeds (eff starts at 10). */
         int effFor(int userEff, int charWpm) { return Math.max(6, Math.min(charWpm, userEff + eff - 10)); }
 
         String save() {
-            StringBuilder h = new StringBuilder();
+            StringBuilder h = new StringBuilder(), w = new StringBuilder();
             for (int e : hard) { if (h.length() > 0) h.append(','); h.append(e); }
-            return last + "|" + done + "|" + day + "|" + eff + "|" + h + "|" + debrief.replace('|', ' ') + "|" + clean + "|2";
+            for (int e : whard) { if (w.length() > 0) w.append(','); w.append(e); }
+            return last + "|" + done + "|" + day + "|" + eff + "|" + h + "|" + debrief.replace('|', ' ') + "|" + clean + "|" + wdone + "|" + w + "|" + wturn + "|" + cursor + "|3";
         }
 
         /** The skeds of 2.24.0 (index 1 to 12) and the steps each one became. */
@@ -296,7 +332,16 @@ final class Elmer {
                 m.last = Integer.parseInt(p[0]); m.done = Integer.parseInt(p[1]); m.day = Long.parseLong(p[2]); m.eff = Integer.parseInt(p[3]);
                 if (p.length > 4 && !p[4].isEmpty()) for (String x : p[4].split(",")) m.hard.add(Integer.parseInt(x));
                 if (p.length > 5) m.debrief = p[5];
-                if (p.length > 7 && p[7].equals("2")) m.clean = Integer.parseInt(p[6]);
+                // 2.26.0 adds the lessons of words; 2.25.0 ended with "2"; 2.24.0 had twelve skeds.
+                int ver = p.length > 11 && p[11].equals("3") ? 3 : p.length > 7 && p[7].equals("2") ? 2 : 1;
+                if (ver == 3) {
+                    m.wdone = Integer.parseInt(p[7]);
+                    if (!p[8].isEmpty()) for (String x : p[8].split(",")) m.whard.add(Integer.parseInt(x));
+                    m.wturn = Integer.parseInt(p[9]);
+                    m.cursor = Integer.parseInt(p[10]);
+                    if (!validItem(m.cursor)) m.cursor = 0;
+                }
+                if (ver >= 2) m.clean = Integer.parseInt(p[6]);
                 else {
                     int d = 0, last = 0;
                     for (int k = 1; k < OLD.length; k++) if ((m.done >> (k - 1) & 1) != 0) for (int x : OLD[k]) d |= 1 << (x - 1);
@@ -325,17 +370,21 @@ final class Elmer {
             "PROB", "problem", "QSP", "relay", "WRKD", "worked", "HLP", "help", "YRS", "years", "QRP", "low power (5 W or less)",
             "FISTS", "(a CW club)", "CQ", "calling anyone", "1ST", "first", "TIME", "time", "ALL", "all", "OK", "OK",
             "THATS", "that is", "BK", "back to you", "EE", "(dit dit: bye)", "<AR>", "(end of message)", "CL", "closing down",
+            "QRL", "is the frequency in use", "QRZ", "who is calling me", "QSL", "I confirm", "QSB", "fading", "MSG", "message", "WA", "word after",
+            "WB", "word before", "DX", "distant station", "FREQ", "frequency", "TEMP", "temperature", "HV", "have", "ALMOST", "almost",
         };
         for (int i = 0; i + 1 < d.length; i += 2) PLAIN.put(d[i], d[i + 1]);
     }
 
     /** A plain-English reading of a CW over: abbreviations spelled out, other words kept. */
-    static String plain(String cw) {
+    static String plain(String cw) { return plain(cw, null); }
+    /** The same, keeping the words in keep as they are sent. */
+    static String plain(String cw, Set<String> keep) {
         StringBuilder b = new StringBuilder();
         for (String w : cw.trim().split("\\s+")) {
             if (w.isEmpty()) continue;
             String q = w.endsWith("?") && w.length() > 1 ? w.substring(0, w.length() - 1) : w;
-            String p = PLAIN.get(q);
+            String p = keep != null && keep.contains(q) ? null : PLAIN.get(q);
             if (b.length() > 0) b.append(' ');
             b.append(p == null ? q : p).append(w.endsWith("?") && w.length() > 1 ? "?" : "");
         }
@@ -393,7 +442,7 @@ final class Elmer {
                 {"ANY DX LATELY?", "DX WRKD NIL"},
             };
             surprise = pool[r.nextInt(pool.length)];
-            gotName = !demo && (m.finished(NAME_STEP) || m.last > NAME_STEP);
+            gotName = !demo && (m.finished(NAME_STEP) || m.last > NAME_STEP || m.wfinished(piecesBefore(NAME_STEP).get(0)));
             List<Integer> el = elements(this.n);
             if (demo && this.n == ANSWER) el.add(E_RST);   // heard first, answering goes on to the report
             if (!el.isEmpty()) {
@@ -548,6 +597,8 @@ final class Elmer {
                 return out(new Qso.Tx(0, lastText.isEmpty() ? "QRZ? DE " + e.call + " K" : lastText, qrs ? 0.75 : 1, 1));
             }
             if (wantsHelp) return out(help(""));
+            // QRL? first, as taught in the lesson before: the frequency is free.
+            if (stage == LEAD_CQ && !u.contains("CQ") && (u.contains("QRL") || u.contains("QRL?"))) return out(tx("FB QRL? FIRST <BT> QRG FREE <BT> PSE CALL CQ K", 1));
             if (h.unreadable) return out(tx("SRI ? <BT> PSE AGN K", 1));
             String answers = answer(h);
             switch (stage) {
@@ -568,7 +619,7 @@ final class Elmer {
             if (todo.isEmpty()) {
                 StringBuilder b = new StringBuilder(sign()).append(" <BT> ").append(greet()).append(' ').append(who()).append(" TNX FER CALL <BT> ");
                 if (!answers.isEmpty()) b.append(answers).append(" <BT> ");
-                if (m.last == 0) b.append("I AM UR ELMER <BT> NO STRESS HI <BT> ");
+                if (m.last == 0 && m.wdone == 0) b.append("I AM UR ELMER <BT> NO STRESS HI <BT> ");
                 return tx(b.append(seq("UR CALL WAS FB", "THATS ALL TDY", nextText(n), "73 CUAGN <SK>")).toString(), 1.2);
             }
             return tx(first(true, answers), 1.2);
@@ -583,7 +634,7 @@ final class Elmer {
             b.append(afterCall && (viaCq || start == CQ_ANSWER) ? " TNX FER CALL <BT> " : " <BT> ");
             if (!answers.isEmpty()) b.append(answers).append(" <BT> ");
             if (!demo) {
-                if (m.last == 0) b.append("I AM UR ELMER <BT> NO STRESS HI <BT> ");
+                if (m.last == 0 && m.wdone == 0) b.append("I AM UR ELMER <BT> NO STRESS HI <BT> ");
                 else if (!m.debrief.isEmpty()) { b.append(m.debrief).append(" <BT> "); m.debrief = ""; }
                 else if (!m.hard.isEmpty() && todo.contains(m.hard.get(0))) b.append("LAST TIME ").append(ELEMENT[m.hard.get(0)]).append(" NEEDED HELP <BT> NO PROB <BT> ");
                 b.append(planText(n)).append(" <BT> ");
@@ -839,9 +890,506 @@ final class Elmer {
                 for (int x : todo) if (helped.contains(x)) { if (k++ > 0) b.append(", "); b.append(label(x)); }
                 b.append(".");
             }
-            if (n < SKEDS) b.append(" Next: ").append(TITLE[n]).append(".");
+            b.append(nextLine(m));
             return b.toString();
         }
+    }
+
+    // ---- words, taught before the steps ----
+
+    /** What he teaches: an abbreviation, a Q code, a prosign, a number, or a phrase made of words already taught. */
+    static final int W_ABBR = 0, W_Q = 1, W_SIGN = 2, W_NUM = 3, W_PHRASE = 4;
+
+    /**
+     * One thing to learn. cw is what to send, with @C for the user's call, @H for his, and @N, @Q, @R and @A for the
+     * user's name, QTH, rig and antenna; means is his explanation in CW (for a phrase, how he brings it in); plain is the
+     * meaning in English, for the card on the screen.
+     */
+    static final class Card {
+        final int kind; final String cw, means, plain;
+        Card(int kind, String cw, String means, String plain) { this.kind = kind; this.cw = cw; this.means = means; this.plain = plain; }
+        /** How many times he has it sent back: a Q code or a prosign three times, the rest twice. */
+        int reps() { return kind == W_Q || kind == W_SIGN ? 3 : 2; }
+    }
+
+    /** A short lesson of words before a step: at most three new words, and the phrases of the step made from them. */
+    static final class Piece {
+        final int before; final String title; final Card[] cards;
+        Piece(int before, String title, Card... cards) { this.before = before; this.title = title; this.cards = cards; }
+        int words() { int k = 0; for (Card c : cards) if (c.kind != W_PHRASE) k++; return k; }
+    }
+
+    private static Card ab(String cw, String means, String plain) { return new Card(W_ABBR, cw, means, plain); }
+    private static Card qc(String cw, String means, String plain) { return new Card(W_Q, cw, means, plain); }
+    private static Card ps(String cw, String means, String plain) { return new Card(W_SIGN, cw, means, plain); }
+    private static Card nr(String cw, String means, String plain) { return new Card(W_NUM, cw, means, plain); }
+    private static Card ph(String cw, String means, String plain) { return new Card(W_PHRASE, cw, means, plain); }
+
+    /** The lessons of words, each before the step that first uses them. The steps that only join earlier ones have none. */
+    static final Piece[] PIECES = {
+        new Piece(ANSWER, "DE and K", ab("DE", "FROM", "from"), ab("K", "OVER TO U", "over to you"),
+            ph("@H DE @C K", "UR ANS TO A CQ", "your answer to a CQ: his call, DE, your call, K")),
+        new Piece(REPORT, "UR, RST, 599", ab("UR", "YOUR", "your"), ab("RST", "SIGNAL REPORT", "signal report"),
+            nr("599", "PERFECT SIGNAL <BT> OFTEN SENT 5NN", "the best report, often sent as 5NN"), ph("UR RST 599 599", "A REPORT 2 TIMES", "your report, twice")),
+        new Piece(GOODBYE, "TNX, FER, QSO", ab("TNX", "THANKS", "thanks"), ab("FER", "FOR", "for"),
+            qc("QSO", "A CONTACT LIKE THIS", "a contact"), ph("TNX FER QSO", "TOGETHER", "thanks for the contact")),
+        new Piece(GOODBYE, "73 and SK", nr("73", "BEST REGARDS", "best regards"), ps("<SK>", "END OF QSO", "end of contact, sent as one sign"),
+            ph("TNX FER QSO <BT> 73 <SK>", "UR GOODBYE", "your goodbye")),
+        new Piece(NAME_STEP, "HR and your name", ab("HR", "HERE", "here"), ph("NAME HR @N @N", "UR NAME 2 TIMES", "your name, twice")),
+        new Piece(QTH_STEP, "QTH", qc("QTH", "MY LOCATION", "location"), ph("QTH @Q @Q", "UR QTH 2 TIMES", "your QTH, twice")),
+        new Piece(ASK_STEP, "HW? and questions", ab("HW?", "HOW DO U COPY?", "how do you copy?"),
+            ph("UR NAME?", "A QUESTION", "your name?"), ph("UR QTH?", "ANOTHER QUESTION", "your QTH?")),
+        new Piece(STATION, "RIG and ANT", ab("RIG", "MY RADIO", "radio"), ab("ANT", "ANTENNA", "antenna"),
+            ph("RIG @R", "UR RIG", "your radio"), ph("ANT @A", "UR ANT", "your antenna")),
+        new Piece(WEATHER, "WX and TEMP", ab("WX", "WEATHER", "weather"), ab("TEMP", "TEMPERATURE", "temperature"),
+            ph("WX HR CLOUDY", "A WX REPORT", "the weather here: cloudy")),
+        new Piece(SURPRISE_STEP, "QRP, QSL, DX", qc("QRP", "LOW POWER UP TO 5 W", "low power, 5 W or less"),
+            qc("QSL", "I CONFIRM", "I confirm; also the card that confirms a QSO"), ab("DX", "A FAR STATION", "a distant station")),
+        new Piece(STORY_SKED, "FB, HI, BTW", ab("FB", "FINE BUSINESS <BT> GREAT", "great"), ab("HI", "A LAUGH", "a laugh"),
+            ab("BTW", "BY THE WAY", "by the way"), ph("HI HI <BT> FB", "A REACTION TO A STORY", "a laugh, and great")),
+        new Piece(CALL_CQ, "QRL? and CQ", qc("QRL?", "IS THIS FREQ BUSY?", "is this frequency in use?"), ab("CQ", "CALLING ANY STATION", "calling anyone"),
+            ph("CQ CQ CQ DE @C", "UR CQ", "your CQ"), ph("CQ CQ CQ DE @C @C K", "ALL OF IT", "your whole CQ")),
+        new Piece(CROWD, "QRM, QRS, PSE", qc("QRM", "INTERFERENCE", "interference from other stations"), qc("QRS", "SEND SLOWER", "send slower"),
+            ab("PSE", "PLEASE", "please"), ph("QRS PSE", "TOGETHER", "slower, please")),
+        new Piece(RELAY, "QSP, AGN, WA", qc("QSP", "PASS A MESSAGE", "relay a message (MSG: the message)"), ab("AGN", "AGAIN", "again"),
+            ab("WA", "WORD AFTER", "word after (WB: word before)")),
+        new Piece(STRANGER, "QRZ?, HPE, CUAGN", qc("QRZ?", "WHO IS CALLING ME?", "who is calling me?"), ab("HPE", "HOPE", "hope"),
+            ab("CUAGN", "SEE U AGAIN", "see you again"), ph("HPE CUAGN", "A NICE GOODBYE", "hope to see you again")),
+    };
+
+    static int clampPiece(int p) { return Math.max(1, Math.min(PIECES.length, p)); }
+    /** For the card after a step or a lesson: " Next: ..." with what comes next in the memory, or "" when all is done. */
+    static String nextLine(Memory m) {
+        int w = m.nextWords(), n = m.next();
+        if (w == 0 && m.cursor == 0 && m.finished(n)) return "";
+        return " Next: " + (w > 0 ? "Learn " + PIECES[w - 1].title : TITLE[n - 1]) + ".";
+    }
+    /** Steps are 1 to 18; a lesson of words p is WORDS + p. */
+    static final int WORDS = 100;
+    static boolean validItem(int it) { return it >= 1 && it <= SKEDS || it > WORDS && it <= WORDS + PIECES.length; }
+    /** Everything in order: each step after its lessons of words. */
+    static List<Integer> order() {
+        List<Integer> o = new ArrayList<>();
+        for (int n = 1; n <= SKEDS; n++) { for (int p : piecesBefore(n)) o.add(WORDS + p); o.add(n); }
+        return o;
+    }
+    /** The lessons of words before step n, numbered from 1. */
+    static List<Integer> piecesBefore(int n) { List<Integer> l = new ArrayList<>(); for (int i = 0; i < PIECES.length; i++) if (PIECES[i].before == n) l.add(i + 1); return l; }
+    /** A card by its number: lesson times ten plus its place in the lesson; null when there is none. */
+    static Card card(int id) { int p = id / 10, i = id % 10; return p < 1 || p > PIECES.length || i >= PIECES[p - 1].cards.length ? null : PIECES[p - 1].cards[i]; }
+    /** What the user sends for a card; null when their settings lack a part of it. */
+    static String resolve(String cw, Profile me, Elmer e) {
+        String rig = me.rig.isEmpty() ? "TCVR" : me.rig, ant = me.ant.isEmpty() ? "DIPOLE" : me.ant;
+        String[][] v = {{"@C", me.call}, {"@H", e.call}, {"@N", me.name}, {"@Q", me.qth}, {"@R", rig}, {"@A", ant}};
+        String s = cw;
+        for (String[] x : v) {
+            if (!s.contains(x[0])) continue;
+            if (x[1] == null || x[1].trim().isEmpty()) return null;
+            s = s.replace(x[0], x[1].trim().toUpperCase(Locale.ROOT));
+        }
+        return s;
+    }
+    /** Lesson p for its card on the screen: for each word or phrase, what you send and what it means. */
+    static List<String[]> pieceLines(int p, Profile me, Elmer e) {
+        List<String[]> l = new ArrayList<>();
+        for (Card c : PIECES[clampPiece(p) - 1].cards) {
+            String w = resolve(c.cw, me, e);
+            if (w != null) l.add(new String[]{w, c.plain + (c.kind == W_Q ? " (Q code)" : c.kind == W_SIGN ? " (prosign)" : "")});
+        }
+        return l;
+    }
+
+    /**
+     * A lesson of words with him on 7028, before a step, as a teacher gives one on the air: a word from earlier first
+     * (one that needed help before others, then the rest in turn), then each new word or Q code explained in CW and sent
+     * back two or three times, the phrase of the step built up from its parts, and at the end each new word asked for
+     * by its meaning. A near miss gets the letter that differed, a second miss the word spelled slowly, a third "WE TRY
+     * IT LATER" and one more go before the end. "?" asks him for help, AGN and QRS repeat his over; after a silence he
+     * asks again, after three he signs off kindly. Nothing is marked wrong and nothing fails. A Live like a sked.
+     */
+    static final class Practice implements Live {
+        static final int CALL = 0, RUN = 1, OVER = 2;
+        /** A new card; a word from an earlier lesson asked by its meaning; a word of today asked by its meaning; a card left for later. */
+        static final int NEW = 0, REVIEW = 1, RECALL = 2, RETRY = 3;
+
+        private static final class Task {
+            final int type, id; final Card c; final String cw; final List<String> want;
+            int got, misses; boolean helped, done;
+            Task(int type, int id, Card c, String cw) { this.type = type; this.id = id; this.c = c; this.cw = cw; want = tokens(cw); while (want.remove("BT")) { } }
+            int reps() { return type == NEW ? c.reps() : type == RETRY ? 2 : 1; }
+            boolean firstTime() { return misses == 0 && !helped; }
+        }
+
+        final Elmer e;
+        final Memory m;
+        final Profile me;
+        /** The lesson, numbered from 1. */
+        final int p;
+        final Piece piece;
+        private final Qso.Op o;
+        private final List<Task> tasks = new ArrayList<>();
+        private final List<Qso.Tx> plan = new ArrayList<>();
+        private int at, stage, silences, overs, praise;
+        private boolean closed, recorded, complete, slow, turned, gotName, reviewSaid, recallSaid;
+        private String lastText = "", meaning = "";
+
+        /** viaCq: the user answered his CQ, and their call comes next; otherwise he begins at once. */
+        Practice(Elmer e, Memory m, Profile me, int p, boolean viaCq, Qso.Scene scene) {
+            this.e = e; this.m = m; this.me = me; this.p = clampPiece(p); piece = PIECES[this.p - 1];
+            o = e.now(scene);
+            gotName = m.finished(NAME_STEP) || m.last >= NAME_STEP || this.p > piecesBefore(NAME_STEP).get(0) && m.wfinished(piecesBefore(NAME_STEP).get(0));
+            // From earlier lessons, two words asked by their meaning: one that needed help, or else an older one in turn,
+            // and one from the last lesson done before this one, in turn.
+            List<Integer> last = new ArrayList<>(), older = new ArrayList<>();
+            int lastP = 0;
+            for (int q = this.p - 1; q >= 1 && lastP == 0; q--) if (m.wfinished(q)) lastP = q;
+            for (int q = 1; q < this.p; q++) if (m.wfinished(q)) for (int i = 0; i < PIECES[q - 1].cards.length; i++) if (PIECES[q - 1].cards[i].kind != W_PHRASE) (q == lastP ? last : older).add(q * 10 + i);
+            int hard = -1;
+            for (int id : m.whard) { Card c = card(id); if (c != null && c.kind != W_PHRASE && id / 10 != this.p) { hard = id; break; } }
+            if (hard < 0 && !older.isEmpty()) hard = older.get(Math.floorMod(m.wturn, older.size()));
+            if (hard > 0) add(REVIEW, hard);
+            if (!last.isEmpty()) {
+                int k = last.get(Math.floorMod(m.wturn, last.size()));
+                if (k == hard) k = last.size() > 1 ? last.get(Math.floorMod(m.wturn + 1, last.size())) : -1;
+                if (k > 0) add(REVIEW, k);
+            }
+            turned = !last.isEmpty() || !older.isEmpty();
+            for (int i = 0; i < piece.cards.length; i++) add(NEW, this.p * 10 + i);
+            // At the end each new word comes back, asked by its meaning, the last one first.
+            for (int i = piece.cards.length - 1; i >= 0; i--) if (piece.cards[i].kind != W_PHRASE) add(RECALL, this.p * 10 + i);
+            stage = viaCq ? CALL : RUN;
+            if (!viaCq) plan.add(tx(opening(false), 1));
+        }
+
+        private void add(int type, int id) {
+            Card c = card(id);
+            String w = c == null ? null : resolve(c.cw, me, e);
+            if (w != null) tasks.add(new Task(type, id, c, w));
+        }
+
+        private Qso.Tx tx(String text, double pause) { return new Qso.Tx(0, text.replaceAll("\\s+", " ").trim(), slow ? 0.8 : 1, pause); }
+        private Qso.Tx slowTx(String text, double pause) { return new Qso.Tx(0, text.replaceAll("\\s+", " ").trim(), slow ? 0.75 : 0.85, pause); }
+        private String who() { return gotName ? me.name : "OM"; }
+        private Task current() { return at < tasks.size() ? tasks.get(at) : null; }
+
+        String title() { return piece.title; }
+        /** For the page: the cards of the lesson done so far, and how many there are. */
+        int gotCount() { int k = 0; for (Task t : tasks) if (t.type == NEW && t.done) k++; return k; }
+        int allCount() { int k = 0; for (Task t : tasks) if (t.type == NEW) k++; return k; }
+        boolean complete() { return complete; }
+        String meaning() { return meaning; }
+
+        private Qso.Tx out(Qso.Tx t) {
+            if (t == null) return null;
+            lastText = t.text;
+            // The words being taught stay as they are sent: "Q CODE QTH MEANS MY LOCATION", not "location MEANS".
+            Set<String> keep = new HashSet<>();
+            for (Task x : tasks) for (String w : x.cw.split(" ")) keep.add(w.replace("?", ""));
+            meaning = plain(t.text, keep);
+            if (closed) record();
+            return t;
+        }
+
+        // ---- what he says ----
+
+        /** His first over: who he is the first time, how many words today, and the first thing asked. */
+        private String opening(boolean afterCall) {
+            StringBuilder b = new StringBuilder(me.call + " DE " + e.call + " <BT> " + Qso.greeting(o.hour) + " " + who());
+            b.append(afterCall ? " TNX FER CALL <BT> " : " <BT> ");
+            boolean firstMeet = m.last == 0 && m.wdone == 0;
+            if (firstMeet) b.append("I AM UR ELMER <BT> NO STRESS HI <BT> ");
+            int k = piece.words();
+            b.append("TDY ").append(k).append(k == 1 ? " NEW WORD" : " NEW WORDS");
+            if (firstMeet) b.append(" <BT> I SEND ES U SEND BACK");
+            Task t = current();
+            return b.append(" <BT> ").append(t == null ? "" : ask(t)).toString();
+        }
+
+        /** How he asks for a task the first time. */
+        private String ask(Task t) {
+            switch (t.type) {
+                case REVIEW: { String s = (reviewSaid ? "" : "FIRST FROM LAST TIME <BT> ") + recall(t); reviewSaid = true; return s; }
+                case RECALL: { String s = (recallSaid ? "" : "NW I SEND THE MEANING <BT> U SEND THE WORD <BT> ") + recall(t); recallSaid = true; return s; }
+                case RETRY: return t.c.kind == W_PHRASE ? "ONCE MORE " + present(t) : "BACK TO " + t.cw + " <BT> " + present(t);
+                default: return present(t);
+            }
+        }
+
+        /** A new word explained, or a phrase brought in, and asked for. */
+        private String present(Task t) {
+            Card c = t.c;
+            switch (c.kind) {
+                case W_PHRASE: return (t.type == RETRY ? "" : "NW ") + c.means + " <BT> PSE SEND " + over(t.cw);
+                case W_Q: return "Q CODE " + t.cw + " MEANS " + c.means + " <BT> PSE SEND " + over(t.cw);
+                case W_SIGN: return "PROSIGN " + t.cw + " MEANS " + c.means + " <BT> PSE SEND " + over(t.cw);
+                default: return t.cw + " MEANS " + c.means + " <BT> PSE SEND " + over(t.cw);
+            }
+        }
+
+        /** Asked by its meaning: "Q CODE FER MY LOCATION? K". */
+        private static String recall(Task t) {
+            String mean = t.c.means.split(" <BT> ")[0];
+            String kind = t.c.kind == W_Q ? "Q CODE" : t.c.kind == W_SIGN ? "PROSIGN" : "WORD";
+            return kind + " FER " + mean + (mean.endsWith("?") ? "" : "?") + " K";
+        }
+
+        /** What to send, ended with K unless it ends with one. */
+        private static String over(String cw) { return cw.equals("K") || cw.endsWith(" K") ? cw : cw + " K"; }
+
+        /** The word slowly, letter by letter (a prosign as its two letters run together); a phrase word by word. */
+        private static String spelled(Task t) {
+            if (t.c.kind == W_SIGN) { String s = t.cw.replace("<", "").replace(">", ""); return t.cw + " IS " + s.charAt(0) + " ES " + s.substring(1) + " RUN TOGETHER"; }
+            if (t.cw.contains(" ")) { StringBuilder b = new StringBuilder(); for (String w : t.want) { if (b.length() > 0) b.append(" <BT> "); b.append(w.equals("SK") ? "<SK>" : w); } return b.toString(); }
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < t.cw.length(); i++) { if (b.length() > 0) b.append(' '); b.append(t.cw.charAt(i)); }
+            return b.toString();
+        }
+
+        private String nextPraise() { String[] w = {"FB", "GUD", "R FB"}; return w[praise++ % w.length]; }
+
+        // ---- quiet ----
+
+        public Qso.Tx silence(double seconds) {
+            if (closed) return null;
+            if (!plan.isEmpty()) {
+                if (seconds < plan.get(0).pause) return null;
+                Qso.Tx t = plan.remove(0);
+                return out(new Qso.Tx(t.who, t.text, t.speed, 0));
+            }
+            if (seconds < NUDGE_S) return null;
+            silences++;
+            if (silences >= SILENCES) return out(quit());
+            if (stage == CALL) return out(tx("SEND: " + e.call + " DE " + me.call + " K", 0));
+            Task t = current();
+            if (t == null) return out(quit());
+            if (t.type == REVIEW || t.type == RECALL) { t.helped = true; return out(tx("NO PROB <BT> IT IS " + t.cw + " <BT> PSE SEND " + over(t.cw), 0)); }
+            if (silences == 1) return out(tx(who() + "? <BT> PSE SEND " + over(t.cw), 0));
+            t.helped = true;
+            return out(slowTx("NO RUSH <BT> " + spelled(t) + " <BT> PSE SEND " + over(t.cw), 0));
+        }
+
+        /** After three silences: kindly, for another time. */
+        private Qso.Tx quit() { closed = true; stage = OVER; return tx("NO PROB " + who() + " <BT> WE CONTINUE NXT TIME <BT> 73 <SK>", 0); }
+
+        // ---- the user's over ----
+
+        public Qso.Tx hear(Heard h, double seconds, double offsetHz, double userWpm) {
+            if (closed) return null;
+            silences = 0; overs++;
+            if (stage == CALL) { stage = RUN; return out(tx(opening(true), 1.2)); }
+            Task t = current();
+            if (t == null) return out(close(""));
+            List<String> u = tokens(h.text);
+            if (matches(t.want, u)) return out(right(t));
+            if (u.isEmpty()) return out(tx("SRI ? <BT> PSE SEND " + over(t.cw), 1));
+            // ? asks for help; AGN, RPT and QRS repeat his over, unless they were a try at the word asked for (QRS for QRM).
+            if (u.size() == 1 && u.get(0).equals("?") || u.contains("HLP") || u.contains("HELP") || u.contains("HLP?")) return out(help(t));
+            if (asks(t, u, "QRS")) { slow = true; m.eff = Math.max(6, m.eff - 1); return out(new Qso.Tx(0, lastText, 0.75, 1)); }
+            if (asks(t, u, "AGN") || asks(t, u, "RPT")) return out(new Qso.Tx(0, lastText, slow ? 0.8 : 1, 1));
+            return out(miss(t, u));
+        }
+
+        /** Whether the over asks for this (QRS, AGN or RPT, with or without ?) and is not a near miss of a one-word answer. */
+        private static boolean asks(Task t, List<String> u, String w) {
+            if (!u.contains(w) && !u.contains(w + "?")) return false;
+            return !(t.want.size() == 1 && u.size() == 1 && Heard.plain(t.want.get(0).replace("?", ""), w) <= 1);
+        }
+
+        /** Right: praised, asked again until it was sent its number of times, then the next task. */
+        private Qso.Tx right(Task t) {
+            t.got++;
+            if (t.got < t.reps()) {
+                boolean shortOne = t.want.size() <= 2;
+                String again = t.got == 1 ? "AGN" + (shortOne ? " " + t.cw : "") + " K" : "1 MORE TIME K";
+                if (shortOne && t.got == 1 && t.cw.equals("K")) again = "AGN K";
+                return tx(nextPraise() + " <BT> " + again, 1.2);
+            }
+            t.done = true;
+            String head;
+            if (t.type == REVIEW || t.type == RECALL) head = t.firstTime() ? "R " + t.cw + " FB" : "R " + t.cw;
+            else if (t.c.cw.contains("@N") && !gotName) { gotName = true; head = "R FB " + me.name + " <BT> NICE TO MEET U"; }
+            else if (t.firstTime()) { String[] w = {"VY FB <BT> U HV IT", "PERFECT", "VY GUD"}; head = w[praise++ % w.length]; }
+            else head = "FB <BT> THATS IT";
+            return advance(head);
+        }
+
+        /** Moves on to the next task and asks it, or ends the lesson. */
+        private Qso.Tx advance(String head) {
+            Task was = current();
+            at++;
+            Task n = current();
+            if (n == null) return close(head);
+            String link = "";
+            if (was != null && was.type == REVIEW && n.type == NEW) link = "NW THE NEW WORDS <BT> ";
+            else if (n.type == NEW && n.c.kind != W_PHRASE && was != null && was.type == NEW) link = "NXT ";
+            return tx(head + " <BT> " + link + ask(n), 1.2);
+        }
+
+        /** Not the word asked for: the letter that differed, then spelled slowly, then for later. A word asked by its meaning is given at once. */
+        private Qso.Tx miss(Task t, List<String> u) {
+            t.misses++;
+            if (t.type == REVIEW || t.type == RECALL) {
+                if (t.misses == 1) { t.helped = true; return tx("NOT QUITE <BT> IT IS " + t.cw + " <BT> PSE SEND " + over(t.cw), 1.2); }
+                t.done = true;
+                return advance("NO PROB <BT> " + t.cw + " NXT TIME");
+            }
+            if (t.misses == 1) return slowTx(feedback(t, u) + " <BT> AGN " + over(t.cw), 1.2);
+            if (t.misses == 2) { t.helped = true; return slowTx("NO PROB <BT> SLOWLY <BT> " + spelled(t) + " <BT> PSE SEND " + over(t.cw), 1.2); }
+            t.helped = true; t.done = true;
+            if (t.type == RETRY) return advance("NO PROB <BT> NXT TIME AGN");
+            // One more go at the very end in place of its question by meaning, and next time it comes back first.
+            for (int i = tasks.size() - 1; i > at; i--) if (tasks.get(i).type == RECALL && tasks.get(i).id == t.id) tasks.remove(i);
+            tasks.add(new Task(RETRY, t.id, t.c, t.cw));
+            return advance("NO PROB <BT> WE TRY IT LATER");
+        }
+
+        /** What was near in the user's over: the letter that differed, a missing ? or K, words left out; "NOT QUITE" otherwise. */
+        private String feedback(Task t, List<String> u) {
+            List<String> got = new ArrayList<>();
+            for (String w : u) {
+                boolean frame = w.equals(e.call) || w.equals(me.call) || w.equals("DE") || w.equals("K") || w.equals("KN") || w.equals("AR");
+                if (!w.equals("BT") && (t.want.contains(w) || !frame)) got.add(w);
+            }
+            List<String> noQ = new ArrayList<>();
+            for (String w : t.want) noQ.add(w.replace("?", ""));
+            if (!noQ.equals(t.want) && lcs(noQ, got) == noQ.size()) return "ALMOST <BT> WID ? AT THE END";
+            if (t.want.size() == 1 && got.size() == 1) {
+                String a = t.want.get(0), b = got.get(0);
+                if (a.length() == b.length()) {
+                    int d = -1, k = 0;
+                    for (int i = 0; i < a.length(); i++) if (a.charAt(i) != b.charAt(i)) { d = i; k++; }
+                    if (k == 1 && Character.isLetterOrDigit(b.charAt(d))) return "ALMOST <BT> " + a.charAt(d) + " NOT " + b.charAt(d);
+                }
+                return Heard.plain(a, b) <= 1 ? "ALMOST" : "NOT QUITE";
+            }
+            int common = lcs(t.want, got), left = t.want.size() - common;
+            // His call not copied: the rest right, his call replaced by something else.
+            if (t.want.contains(e.call) && !got.contains(e.call) && left == 1 && got.size() >= common + 1) return "ALMOST <BT> MY CALL IS " + e.call + " " + e.call;
+            if (common > 0 && common == got.size() && left == 1 && t.want.get(t.want.size() - 1).equals("K") && lcs(t.want.subList(0, t.want.size() - 1), got) == common) return "ALMOST <BT> K AT THE END";
+            if (common > 0 && common == got.size() && left == 1) for (String w : t.want) if (!got.contains(w) && !w.equals("SK")) return "ALMOST <BT> " + w + " MISSING";
+            if (common > 0 && common == got.size() && left > 0) return left == 1 ? "ALMOST <BT> 1 WORD MISSING" : left + " WORDS MISSING";
+            return common > 0 && left <= 1 ? "ALMOST" : "NOT QUITE";
+        }
+
+        /** "?" from the user: the word slowly and asked again; a word asked by its meaning is given. */
+        private Qso.Tx help(Task t) {
+            t.helped = true;
+            if (t.type == REVIEW || t.type == RECALL) return tx("IT IS " + t.cw + " <BT> PSE SEND " + over(t.cw), 1);
+            String m1 = t.c.kind == W_PHRASE ? "" : t.cw + " MEANS " + t.c.means + " <BT> ";
+            return slowTx(m1 + spelled(t) + " <BT> PSE SEND " + over(t.cw), 1);
+        }
+
+        /** The end: what was learned, what comes next time, and 73. */
+        private Qso.Tx close(String head) {
+            complete = true; closed = true; stage = OVER;
+            int k = piece.words();
+            List<String> again = new ArrayList<>();
+            for (Task t : tasks) if (t.type != REVIEW && t.helped && t.c.kind != W_PHRASE && !again.contains(t.cw)) again.add(t.cw);
+            String praise = (k == 1 ? "1 NEW WORD" : k + " NEW WORDS") + " TDY" + (again.isEmpty() ? " <BT> ALL FB" : "");
+            boolean more = false;
+            for (int q : piecesBefore(piece.before)) if (q > p && !m.wfinished(q)) more = true;
+            String nx = "NXT TIME " + (again.isEmpty() ? "" : "I ASK " + and(again) + " AGN ES ") + (more ? "MORE WORDS" : k == 1 ? "WE USE IT IN A QSO" : "WE USE THEM IN A QSO");
+            return tx(seq(head, praise, nx, "73 CUAGN " + who() + " <SK>"), 1.2);
+        }
+
+        /** Notes the lesson in the memory, once: done when it reached its end; what needed help comes back first next time. */
+        void record() {
+            if (recorded) return;
+            recorded = true;
+            if (turned) m.wturn++;
+            for (Task t : tasks) {
+                if (t.c.kind == W_PHRASE || !t.done && t.type != NEW) continue;
+                Integer id = t.id;
+                if (t.helped) { if (!m.whard.contains(id)) m.whard.add(id); }
+                else if (t.type == REVIEW && t.done) m.whard.remove(id);
+            }
+            while (m.whard.size() > 8) m.whard.remove(0);
+            if (complete) m.wfinish(p);
+        }
+
+        /** A plain summary for the card after the lesson. */
+        String summary() {
+            String t = "Learn " + piece.title;
+            if (!complete) return overs == 0 && silences == 0 ? "" : t + " with " + e.call + " ended early. That is fine: he is on " + num(KHZ) + " any time.";
+            List<String> h = new ArrayList<>();
+            for (Task x : tasks) if (x.type != REVIEW && x.helped && x.c.kind != W_PHRASE && !h.contains(x.cw)) h.add(x.cw);
+            StringBuilder b = new StringBuilder(t + " with " + e.call + ": done");
+            if (h.isEmpty()) b.append(", every word right the first time.");
+            else { b.append("; "); for (int i = 0; i < h.size(); i++) b.append(i == 0 ? "" : i == h.size() - 1 ? " and " : ", ").append(h.get(i).replace("<", "").replace(">", "")); b.append(h.size() == 1 ? " needed help: he will ask it again next time." : " needed help: he will ask them again next time."); }
+            b.append(nextLine(m));
+            return b.toString();
+        }
+
+        public String call() { return e.call; }
+        public int stage() { return stage == CALL ? Partner.CALL : stage == OVER ? Partner.DONE : Partner.EXCHANGE; }
+        public boolean done() { return closed; }
+        public String suggest() { return ""; }
+        public String hint() { return ""; }
+        public Heard.Expect expect() {
+            Heard.Expect x = Heard.Expect.of(e.call, e.name, e.qth, me);
+            StringBuilder w = new StringBuilder();
+            for (Task t : tasks) w.append(' ').append(t.cw.replace("<", "").replace(">", "").replace("?", ""));
+            x.addNames(w.toString().trim());
+            return x;
+        }
+        public Partner.Contact result() {
+            Partner.Contact c = new Partner.Contact();
+            c.call = e.call; c.name = e.name; c.qth = e.qth; c.rstSent = ""; c.rstRcvd = ""; c.complete = complete; c.overs = 0;
+            return c;
+        }
+
+        /** What he waits for now, as the user would send it; null when nothing is awaited. For tests and dry runs. */
+        String line() {
+            if (closed) return null;
+            if (stage == CALL) return e.call + " DE " + me.call + " K";
+            Task t = current();
+            return t == null ? null : over(t.cw);
+        }
+    }
+
+    /** Words joined with ES: "QSO ES 73". */
+    private static String and(List<String> w) { StringBuilder b = new StringBuilder(); for (String x : w) { if (b.length() > 0) b.append(" ES "); b.append(x); } return b.toString(); }
+
+    /** An over as words for checking it: upper case, prosigns without brackets (VA is SK), a lone ? joined to the word before, and reports with N read as 9. */
+    static List<String> tokens(String raw) {
+        String s = raw == null ? "" : raw.toUpperCase(Locale.ROOT).replace('<', ' ').replace('>', ' ').replace("=", " BT ").replace("+", " AR ").replace("(", " KN ");
+        s = s.replaceAll("(\\S)\\s+\\?", "$1?");
+        List<String> w = new ArrayList<>();
+        for (String x : s.trim().split("\\s+")) {
+            if (x.isEmpty()) continue;
+            if (x.equals("VA")) x = "SK";
+            if (x.matches("[1-5][1-9N][1-9N]")) x = x.replace('N', '9');
+            w.add(x);
+        }
+        return w;
+    }
+
+    /** Whether the user's over holds what was asked: its words in order (a ? after a word that has none is fine), or a word spelled out letter by letter. */
+    static boolean matches(List<String> want, List<String> u) {
+        List<String> got = new ArrayList<>(u);
+        while (got.remove("BT")) { }
+        if (want.isEmpty()) return false;
+        if (lcs(want, got) == want.size()) return true;
+        if (want.size() == 1) {
+            String a = want.get(0);
+            for (int i = 0; i < got.size(); i++) {
+                StringBuilder b = new StringBuilder();
+                for (int j = i; j < got.size() && got.get(j).length() == 1; j++) { b.append(got.get(j)); if (b.toString().equals(a)) return true; }
+            }
+        }
+        return false;
+    }
+
+    /** The longest common subsequence of two word lists, where a word with a ? matches the same word asked without one. */
+    static int lcs(List<String> a, List<String> b) {
+        int[][] d = new int[a.size() + 1][b.size() + 1];
+        for (int i = 1; i <= a.size(); i++)
+            for (int j = 1; j <= b.size(); j++) {
+                String x = a.get(i - 1), y = b.get(j - 1);
+                boolean eq = y.equals(x) || !x.endsWith("?") && y.equals(x + "?");
+                d[i][j] = eq ? d[i - 1][j - 1] + 1 : Math.max(d[i - 1][j], d[i][j - 1]);
+            }
+        return d[a.size()][b.size()];
     }
 
     // ---- reading ----

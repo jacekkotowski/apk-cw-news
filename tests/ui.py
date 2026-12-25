@@ -19,7 +19,7 @@ log:()=>JSON.stringify([{id:'4',at:Date.now()-3600000,call:'SP9ZZZ',name:'OLA',q
 band:()=>JSON.stringify({story:{on:true,khz:7010,title:'Hail Mary Net',ep:2,eps:3,epTitle:'THE BLIP',line:window.sline,total:600,call:'RKY',now:'Rocky, Eridian engineer',sending:true,waiting:false},wx:{on:true,khz:7000,call:'QWX',real:true,place:'Berlin',obs:'1945',sending:true},on:true,dial:window.dialV||7020,rit:window.ritV||0,passLo:-200,passHi:200,low:7000,high:7040,news:7020,contest:'CQ WW CW',events:window.evx||{skn:false,net:true,netKhz:7036,checkIn:true},sky:'Thunderstorms in the distance: crackling static.',act:[{k:7012.3,l:.8,on:true},{k:7031.1,l:.3,on:false}],elm:window.elmx||{on:true,call:'SP9ELM',demo:0,with:'',mean:'',awake:true},plan:{st:[{k:7020,c:'NEWS',t:'your news bulletin',on:true,me:false},{k:7000,c:'QWX',t:'the weather station',on:true,me:false},{k:7010,c:'STORY',t:'the story station',on:true,me:false},{k:7023,c:'OH2OLD',t:'the old-timer',on:false,me:false},{k:7036,c:'IK1NET',t:'the QRS net',on:true,me:false},{k:7028,c:'SP9ELM',t:'your Elmer',on:true,me:true}],slow:{lo:7026,hi:7031}}}),
 panel:()=>JSON.stringify({s:0.3,n:1,t:[window.txK||7015,window.txD||0],w:[[7012.3,.8,1],[7031.1,.3,0]]}),wxFind:t=>{calls.push(['wxfind',t]);setTimeout(()=>{if(t==='Atlantis'){onWxFound({error:'No place called Atlantis was found.'});return;}st.wxplace='Berlin, Germany';st.wxstatus='Getting the weather for Berlin…';onWxFound({place:'Berlin, Germany',status:st.wxstatus});},50);},paddleOn:o=>calls.push(['padOn',o]),paddle:(l,d)=>calls.push(['pad',l,d]),paddleState:()=>JSON.stringify(window.pst),setRit:v=>{window.ritV=v;calls.push(['rit',v]);},tick:()=>calls.push(['tick']),bandCopy:()=>'DL1ABC: CQ CQ',setDial:v=>{window.dialV=v;calls.push(['dial',v]);},nextSignal:d=>{calls.push(['next',d]);return 7012.3;},stories:()=>JSON.stringify(slist),chooseStory:i=>{calls.push(['chooseStory',i]);st.story=i;return '';},pickStory:()=>{calls.push(['pick']);st.story='file:mine.txt';setTimeout(()=>window.onStoryPicked({id:'file:mine.txt',title:'My Book'}),10);},removeStory:i=>{calls.push(['rmStory',i]);slist.pop();st.story='';return '';},storyFrom:l=>{calls.push(['storyFrom',l]);window.sline=l;},abbrevs:()=>JSON.stringify([{a:'ES',m:'and',l:1},{a:'CQ',m:'calling any station',l:0}])};
 Object.assign(window.Android,{
-lesson:k=>{calls.push(['lesson',k]);return '';},sked:n=>{calls.push(['sked',n]);return '';},skedList:()=>JSON.stringify(__SKEDS__),
+lesson:k=>{calls.push(['lesson',k]);return '';},sked:n=>{calls.push(['sked',n]);return '';},learn:p=>{calls.push(['learn',p]);return '';},skedList:()=>JSON.stringify(window.SK||(window.SK=__SKEDS__)),skedGo:i=>{calls.push(['skedGo',i]);const d=window.SK||(window.SK=__SKEDS__);if(i>100){d.nextWords=i-100;}else{d.next=i;d.nextWords=0;}return '';},
 skedDemo:n=>{calls.push(['demo',n]);window.elmx={on:true,call:'SP9ELM',demo:n,with:'DL4ABC',mean:'Name here is Stan',awake:true};window.dialV=7028;return '';},pileup:k=>{calls.push(['pileup',k]);window.live={on:true,pile:['park','summit','dx'][k],worked:0,waiting:3,call:'',stage:0,done:false,sending:true,khz:7026,tx:7026,hint:'3 stations are calling. Send one call and a report.',suggest:'DL1ABC 5NN',lines:['DL1ABC: DL1ABC','F5XY: F5XY F5XY'],partial:''};return '';},
 callDx:()=>{calls.push(['calldx']);window.live={on:true,split:true,listenLo:7005.3,listenHi:7006.3,call:'FT5ZM',stage:0,done:false,sending:false,khz:7004.3,tx:7004.3,splitOn:false,hint:'FT5ZM works split, listening up 1 to 2 kHz.',suggest:'SP0CWN',lines:['FT5ZM: TU UP'],partial:''};return '';},
 copyAnswer:(id,a)=>{calls.push(['copy',id,JSON.parse(a)]);return JSON.stringify({score:81,rows:[{st:0,f:'call',you:'SP9XYZ',sent:'SP9XYZ',mark:'right'},{st:0,f:'name',you:'JAM',sent:'JAN',mark:'wrong'},{st:1,f:'call',you:'DL1ABD',sent:'DL1ABC',mark:'close'},{st:1,f:'rst',you:'',sent:'5NN',mark:'missed'}],avg:74,n:3,total:3});},copySkip:id=>calls.push(['copyskip',id]),
@@ -29,9 +29,17 @@ txHere:()=>{calls.push(['txhere']);window.live.tx=7005.62;window.live.splitOn=tr
 TITLE = ['Answer his CQ','A report','Saying goodbye','Your first QSO','Your name','Your QTH','Name and QTH','Ask him something','Rig and antenna','Weather','A longer QSO','A surprise question','A story','Call CQ','You lead','Copy in a crowd','Relay a message','A stranger']
 UNITS = [('First QSO', 1, 5), ('About you', 5, 8), ('Small talk', 8, 12), ('Your turn', 12, 16), ('On the band', 16, 19)]
 LINES = {1: ['SP9ELM DE SP0CWN K'], 4: ['SP9ELM DE SP0CWN K', 'UR RST 599 599 K', 'TNX FER QSO <BT> 73 <SK>'], 5: ['NAME HR JACEK JACEK K']}
-SKEDS = {'elmer': 'SP9ELM', 'name': 'STAN', 'next': 4, 'units': [{'t': t, 'steps': [{'n': n, 't': TITLE[n - 1], 'a': 'About step %d.' % n, 'done': n <= 3, 'star': n == 1,
-    'demo': n <= 15, 'lines': LINES.get(n, [] if n >= 17 else ['UR RST 599 599 K'])} for n in range(a, z)]} for t, a, z in UNITS]}
-FAKE = FAKE.replace('__SKEDS__', json.dumps(SKEDS))
+# Lessons of words before some steps: (number, title, before step, lines of [what you send, what it means]).
+WORDS = [(1, 'DE and K', 1, [['DE', 'from'], ['K', 'over to you'], ['SP9ELM DE SP0CWN K', 'your answer to a CQ']]),
+    (2, 'UR, RST, 599', 2, [['UR', 'your'], ['RST', 'signal report'], ['599', 'the best report'], ['UR RST 599 599', 'your report, twice']]),
+    (3, 'TNX, FER, QSO', 3, [['TNX', 'thanks'], ['FER', 'for'], ['QSO', 'a contact (Q code)'], ['TNX FER QSO', 'thanks for the contact']]),
+    (4, '73 and SK', 3, [['73', 'best regards'], ['<SK>', 'end of contact (prosign)'], ['TNX FER QSO <BT> 73 <SK>', 'your goodbye']]),
+    (5, 'HR and your name', 5, [['HR', 'here'], ['NAME HR JACEK JACEK', 'your name, twice']]),
+    (6, 'QTH', 6, [['QTH', 'location (Q code)'], ['QTH KRAKOW KRAKOW', 'your QTH, twice']])]
+SKEDS = {'elmer': 'SP9ELM', 'name': 'STAN', 'next': 4, 'nextWords': 0, 'units': [{'t': t, 'steps': [{'n': n, 't': TITLE[n - 1], 'a': 'About step %d.' % n, 'done': n <= 3, 'star': n == 1,
+    'demo': n <= 15, 'lines': LINES.get(n, [] if n >= 17 else ['UR RST 599 599 K']),
+    'words': [{'p': w[0], 't': w[1], 'done': w[0] <= 3, 'lines': w[3]} for w in WORDS if w[2] == n]} for n in range(a, z)]} for t, a, z in UNITS]}
+FAKE = FAKE.replace('__SKEDS__', '(' + json.dumps(SKEDS) + ')')
 page_url = pathlib.Path('app/assets/index.html').resolve().as_uri()
 with sync_playwright() as p:
     b = p.chromium.launch(); g = b.new_page(viewport={'width': 360, 'height': 740}); errs = []
@@ -77,6 +85,7 @@ with sync_playwright() as p:
     g.evaluate("window.dialV=7010"); g.wait_for_timeout(700)
     assert g.is_visible('#sline') and g.inner_text('#sline') == 'Story: Hail Mary Net, EP 2 \u00b7 Rocky, Eridian engineer \u25b8', g.inner_text('#sline')
     assert not g.is_visible('#spos')
+    assert g.is_visible('#stset') and g.inner_text('#stset') == 'Choose a story \u203a', 'the story station leads to its settings'
     g.click('#sline'); g.wait_for_timeout(100); assert g.is_visible('#spos')
     assert g.input_value('#sep') == '100' and 'over 251 of 600' in g.inner_text('#slab') and 'EP 2' in g.inner_text('#slab'), g.inner_text('#slab')
     g.select_option('#sep', '300'); assert calls()[-1] == ['storyFrom', 300], calls()[-1]
@@ -87,8 +96,15 @@ with sync_playwright() as p:
     g.evaluate("window.dialV=7010"); g.wait_for_timeout(700); assert g.is_visible('#sline') and not g.is_visible('#spos'), 'panel stays closed when tuning back'
     g.evaluate("window.dialV=7000"); g.wait_for_timeout(700)
     assert g.inner_text('#tuned') == "Weather station QWX: today's weather for Berlin, observed 19:45 UTC. A bulletin, then a minute of silence.", g.inner_text('#tuned')
+    assert g.inner_text('#stset') == 'Weather: Berlin \u203a', g.inner_text('#stset')
     g.screenshot(path='out_test/ui_wx.png')
+    # The chip opens Settings with the weather station's section first and open; the rest keep their order.
+    g.click('#stset'); g.wait_for_timeout(100)
+    order = g.evaluate("[...document.querySelectorAll('#settings > .set-sec')].map(d=>d.id)")
+    assert g.is_visible('#settings') and order[0] == 's-wx' and order[1:4] == ['s-station', 's-contacts', 's-morse'] and g.evaluate("document.getElementById('s-wx').open"), order
+    g.click('nav button[data-t=band]'); g.wait_for_timeout(100)
     g.evaluate("window.dialV=7020"); g.wait_for_timeout(700)
+    assert g.inner_text('#stset') == 'What the news sends \u203a', g.inner_text('#stset')
     g.click('#dnext'); assert calls()[-1] == ['next',1]
     assert g.is_visible('#cans') and not g.is_visible('#ccq'), 'one button: Answer when a CQ is in the filter'
     assert g.is_visible('#cnudge') and 'Demo call SP0CWN' in g.inner_text('#cnudge')
@@ -233,21 +249,34 @@ with sync_playwright() as p:
     # Skeds: five units of short steps; the unit with the next step is open; done ones ticked, a star without help.
     g.evaluate("window.live={on:false,canAnswer:false,canCall:true,tx:7026,summary:''};st.lessons=3"); g.evaluate('load()'); g.wait_for_timeout(700)
     assert g.is_visible('#clesson') and not g.is_visible('#clessons') and g.inner_text('#clesson') == 'Skeds', g.inner_text('#clesson')
-    g.click('#clesson'); assert g.is_visible('#clessons') and g.locator('#cunits details.unit').count() == 5 and g.locator('#cunits .lsn').count() == 18 and g.locator('#cdrills .lsn').count() == 3
+    g.click('#clesson'); assert g.is_visible('#clessons') and g.locator('#cunits details.unit').count() == 5 and g.locator('#cunits .lsn:not(.learn)').count() == 18 and g.locator('#cdrills .lsn').count() == 3
     assert 'SP9ELM (STAN) on 7028' in g.inner_text('#cskedabout')
     assert g.evaluate("[...document.querySelectorAll('#cunits details.unit')].map(d=>d.open)") == [True, False, False, False, False]
-    marks = g.locator('#cunits .lsn b').all_inner_texts(); assert marks[:4] == ['\u2605', '\u2713', '\u2713', '4'], marks
-    assert g.locator('#cunits .lsn').nth(3).locator('i').inner_text() == 'Next' and g.locator('#cunits i').count() == 1 + 18, 'one Next (and the dots)'
+    marks = g.locator('#cunits .lsn:not(.learn) b').all_inner_texts(); assert marks[:4] == ['\u2605', '\u2713', '\u2713', '4'], marks
+    assert g.locator('#cunits .lsn:not(.learn)').nth(3).locator('i').inner_text() == 'Next' and g.locator('#cunits i').count() == 1 + 18, 'one Next (and the dots)'
     assert g.locator('#cunits details.unit').nth(0).locator('summary .dots i.on').count() == 3
+    # Before a step with new words, its lessons of words: Learn and the words, what they mean underneath; done ones ticked.
+    lw = g.locator('#cunits details.unit').nth(0).locator('.lsn.learn')
+    assert lw.count() == 4 and lw.nth(0).locator('span').inner_text().split('\n')[0] == 'Learn DE and K' and lw.locator('b').all_inner_texts() == ['\u2713', '\u2713', '\u2713', '\u00b7\u2013']
+    assert lw.nth(2).locator('small').inner_text() == 'thanks \u00b7 for \u00b7 a contact', lw.nth(2).locator('small').inner_text()
+    order = g.evaluate("[...document.querySelectorAll('#cunits details.unit')[0].querySelectorAll('.lsn')].map(b=>b.classList.contains('learn')?'w':'s')")
+    assert order == ['w', 's', 'w', 's', 'w', 'w', 's', 's'], order
     g.screenshot(path='out_test/ui_sheet.png')
+    # A lesson's card: the words with their meanings and Start; nothing to hear first.
+    lw.nth(3).click(); g.wait_for_timeout(100)
+    assert g.is_visible('#cstep') and g.inner_text('#csteptitle') == 'Learn \u00b7 73 and SK' and not g.is_visible('#cstepdemo') and g.text_content('#cstepcap') == 'Words'
+    assert g.locator('#csteplines div').all_inner_texts() == ['73 \u2014 best regards', '<SK> \u2014 end of contact (prosign)', 'TNX FER QSO <BT> 73 <SK> \u2014 your goodbye'], g.locator('#csteplines div').all_inner_texts()
+    g.screenshot(path='out_test/ui_words_card.png')
+    g.click('#cstepgo'); g.wait_for_timeout(100); assert calls()[-1] == ['learn', 4] and not g.is_visible('#clessons')
+    g.click('#clesson')
     # A step's card: what you will send, Start, Hear it first.
-    g.locator('#cunits .lsn').nth(3).click(); g.wait_for_timeout(100)
+    g.locator('#cunits .lsn:not(.learn)').nth(3).click(); g.wait_for_timeout(100)
     assert g.is_visible('#cstep') and not g.is_visible('#cunits') and g.inner_text('#csteptitle') == 'Step 4 \u00b7 Your first QSO'
-    assert g.locator('#csteplines div').all_inner_texts() == ['SP9ELM DE SP0CWN K', 'UR RST 599 599 K', 'TNX FER QSO <BT> 73 <SK>'] and g.is_visible('#cstepdemo')
+    assert g.locator('#csteplines div').all_inner_texts() == ['SP9ELM DE SP0CWN K', 'UR RST 599 599 K', 'TNX FER QSO <BT> 73 <SK>'] and g.is_visible('#cstepdemo') and g.text_content('#cstepcap') == 'You will send'
     g.screenshot(path='out_test/ui_step.png')
     g.click('#cstepgo'); g.wait_for_timeout(100); assert calls()[-1] == ['sked', 4] and not g.is_visible('#clessons')
     # Hear it first: he works a visitor in that step's way at 7028; the main button waits, then it is your turn.
-    g.click('#clesson'); g.locator('#cunits details.unit').nth(1).locator('summary').click(); g.locator('#cunits .lsn').nth(4).click(); g.click('#cstepdemo'); g.wait_for_timeout(800)
+    g.click('#clesson'); g.locator('#cunits details.unit').nth(1).locator('summary').click(); g.locator('#cunits .lsn:not(.learn)').nth(4).click(); g.click('#cstepdemo'); g.wait_for_timeout(800)
     assert calls()[-1] == ['demo', 5] and not g.is_visible('#clessons')
     assert g.inner_text('#tuned').startswith('Listen: SP9ELM shows step 5, Your name, with DL4ABC.') and not g.is_visible('#cans') and not g.is_visible('#ccq') and not g.is_visible('#cnext'), g.inner_text('#tuned')
     assert g.is_visible('#dmean') and g.inner_text('#tmean') == ''
@@ -260,6 +289,17 @@ with sync_playwright() as p:
     g.wait_for_timeout(700); assert g.inner_text('#cnext') == 'Next step: Your first QSO', 'at 7028 the main button is the next step'
     g.click('#cnext'); g.wait_for_timeout(100); assert g.is_visible('#cstep') and g.inner_text('#csteptitle') == 'Step 4 \u00b7 Your first QSO'
     g.click('#cstepback'); assert g.is_visible('#cunits') and not g.is_visible('#cstep'); g.click('#clesson')
+    # At 7028: no pile-up on top of him, and Settings start with his section (Meaning, the slow corner).
+    g.evaluate("window.live={on:false,canAnswer:false,canCall:true,tx:7028,summary:''}"); g.wait_for_timeout(700)
+    assert not g.is_visible('#cpile') and not g.is_visible('#stset') and g.is_visible('#dmean'), 'at the Elmer: Meaning, no pile-up'
+    g.click('nav button[data-t=settings]'); g.wait_for_timeout(100)
+    assert g.evaluate("document.querySelector('#settings > .set-sec').id") == 's-elmer' and g.evaluate("document.getElementById('s-station').open"), 'first, but the open section stays'
+    g.evaluate("document.querySelectorAll('details.set-sec').forEach(d=>d.open=false)"); g.click('nav button[data-t=band]'); g.click('nav button[data-t=settings]'); g.wait_for_timeout(100)
+    assert g.evaluate("document.getElementById('s-elmer').open"), 'with none open, his section opens'
+    g.evaluate("document.querySelectorAll('details.set-sec').forEach(d=>d.open=d.id==='s-station')"); g.wait_for_timeout(100)
+    assert g.locator('#s-elmer .seg[data-k=meaning]').count() == 1 and g.locator('#s-elmer .seg[data-k=slowCorner]').count() == 1 and g.locator('#s-band .seg[data-k=slowCorner]').count() == 0
+    g.locator('#s-elmer').screenshot(path='out_test/ui_set_elmer.png')
+    g.click('nav button[data-t=band]'); g.wait_for_timeout(100)
     g.evaluate("window.dialV=7020"); g.wait_for_timeout(700)
     # During a step: Morse only. No hint, no suggestion; the header names the step, the dots how far it is.
     g.evaluate("window.live={on:true,sked:7,skedTitle:'Name and QTH',skedNow:'your QTH',skedGot:2,skedAll:3,meaning:'Thanks for the call · your report 579',call:'SP9ELM',stage:2,done:false,sending:false,khz:7028,tx:7028,hint:'Should not show',suggest:'SP9ELM DE SP0CWN',lines:['SP9ELM: SP0CWN DE SP9ELM TNX FER CALL'],partial:'',canAnswer:false,canCall:false}"); g.wait_for_timeout(700)
@@ -274,6 +314,33 @@ with sync_playwright() as p:
     # The crowd and the relay suggest headphones while binaural is off; a tap turns it on, and the line goes.
     g.evaluate("live.sked=16;window.live=live"); g.wait_for_timeout(700); assert g.is_visible('#cbin')
     g.locator('#cbox').screenshot(path='out_test/ui_sked.png')
+    # A lesson of words: Morse only like a step; the header names it, the dots count its words; what you type goes as it is.
+    g.evaluate("window.live={on:true,words:6,wordsTitle:'QTH',skedGot:1,skedAll:2,meaning:'Q CODE QTH MEANS MY location',call:'SP9ELM',stage:2,done:false,sending:false,khz:7028,tx:7028,hint:'',suggest:'',lines:['SP9ELM: Q CODE QTH MEANS MY LOCATION <BT> PSE SEND QTH K'],partial:'',canAnswer:false,canCall:false}"); g.wait_for_timeout(700)
+    assert g.inner_text('#ccall') == 'Learn \u00b7 QTH' and g.locator('#cdots i').count() == 2 and g.locator('#cdots i.on').count() == 1, g.inner_text('#ccall')
+    assert not g.is_visible('#chint') and not g.is_visible('#csug') and g.is_visible('#thelp') and not g.is_visible('#cbin')
+    g.evaluate("document.querySelector('#ctabs button[data-m=b]').click()"); g.wait_for_timeout(700)
+    shown = [x.inner_text() for x in g.locator('#ctype .chips.say [data-f]').all() if x.is_visible()]
+    assert not g.is_visible('#ctype .chips.tell') and not g.is_visible('#ctype .chips.ask') and shown == ['AGN?', 'QRS', '?'], shown
+    g.click('#ctype [data-f=q]'); assert g.input_value('#ctext') == '?'
+    g.evaluate("document.querySelector('#ctabs button[data-m=t]').click()"); g.wait_for_timeout(100)
+    g.fill('#ctext', 'QTH'); g.click('#csend'); assert calls()[-1] == ['send', 'QTH'], calls()[-1]
+    g.screenshot(path='out_test/ui_words_contact.png')
+    g.evaluate("window.dialV=7028;window.live={on:false,canAnswer:false,canCall:false,tx:7028,summary:'Learn QTH with SP9ELM: done, every word right the first time. Next: Your QTH.',skedAfter:0,wordsAfter:6,skedNext:6,skedNextWords:0,skedNextTitle:'Your QTH'}"); g.wait_for_timeout(700)
+    assert g.is_visible('#cagain') and 'Learn QTH' in g.inner_text('#csumt') and g.inner_text('#cnext') == 'Next step: Your QTH', g.inner_text('#cnext')
+    g.click('#cagain'); assert calls()[-1] == ['learn', 6], calls()[-1]
+    g.evaluate("window.live={on:false,canAnswer:false,canCall:false,tx:7028,summary:'Your first QSO with SP9ELM: done. Next: Your name.',skedAfter:4,wordsAfter:0,skedNext:5,skedNextWords:5,skedNextTitle:'Your name',skedNextWordsTitle:'HR and your name'}"); g.wait_for_timeout(700)
+    assert g.inner_text('#cnext') == 'Next: learn HR and your name', g.inner_text('#cnext')
+    g.click('#cnext'); g.wait_for_timeout(100); assert g.is_visible('#cstep') and g.inner_text('#csteptitle') == 'Learn \u00b7 HR and your name'
+    g.click('#cstepback'); g.click('#clesson')
+    # Your place: a card that is not your next offers Continue from here; then it says you continue from it.
+    g.click('#clesson'); g.wait_for_timeout(100); g.locator('#cunits .lsn:not(.learn)').nth(1).click(); g.wait_for_timeout(100)
+    assert g.inner_text('#csteptitle').startswith('Step 2') and g.is_visible('#cstepnext') and not g.is_visible('#cstepnow'), g.inner_text('#csteptitle')
+    g.click('#cstepnext'); g.wait_for_timeout(100)
+    assert calls()[-1] == ['skedGo', 2] and not g.is_visible('#cstepnext') and g.inner_text('#cstepnow') == 'Your place: you continue from here.', calls()[-1]
+    g.locator('#cstep').screenshot(path='out_test/ui_place.png')
+    g.click('#cstepback'); assert g.locator('#cunits .lsn:not(.learn)').nth(1).locator('.badge').count() == 1 or 'Next' in g.locator('#cunits .lsn:not(.learn)').nth(1).inner_text()
+    g.locator('#cunits .lsn.learn').nth(2).click(); g.wait_for_timeout(100); g.click('#cstepnext'); assert calls()[-1] == ['skedGo', 103], calls()[-1]
+    g.evaluate("SK.next=4;SK.nextWords=0;skedData=null"); g.click('#cstepback'); g.click('#clesson')
     # His CQ in the filter: the answer button answers him for the next sked.
     g.evaluate("window.live={on:false,canAnswer:true,elmerCq:true,canCall:false,tx:7028,summary:'Saying goodbye with SP9ELM: done, all without help. Next: Your first QSO.',skedAfter:3,skedNext:4,skedNextTitle:'Your first QSO'}"); g.wait_for_timeout(700)
     assert g.inner_text('#cans') == 'Answer SP9ELM \u00b7 sked' and 'Saying goodbye with SP9ELM: done' in g.inner_text('#csum')
@@ -294,6 +361,17 @@ with sync_playwright() as p:
     # The band plan on the waterfall: the fixed stations' calls, the Elmer in gold, the slow corner as a bar.
     assert g.locator('#plan span').count() == 6 and g.locator('#plan span.me').inner_text() == 'SP9ELM' and g.locator('#plan s').count() == 1
     g.locator('#fall').screenshot(path='out_test/ui_plan.png')
+    # Call CQ: the contact opens and waits for your own CQ; the buttons offer only CQ, which fills in his suggestion.
+    g.evaluate("window.dialV=7015;window.live={on:true,cqWait:true,call:'',stage:0,done:false,sending:false,khz:7015,tx:7015,hint:'Send your CQ when you are ready.',suggest:'CQ CQ CQ DE SP0CWN SP0CWN K',lines:[],partial:''}"); g.wait_for_timeout(700)
+    assert g.inner_text('#ccall') == 'Calling CQ \u00b7 send it when ready', g.inner_text('#ccall')
+    assert not g.is_visible('#tagn') and not g.is_visible('#tqrs') and not g.is_visible('#cmean') and g.inner_text('#csugt') == 'CQ CQ CQ DE SP0CWN SP0CWN K'
+    prev = g.evaluate("tabOn()"); g.evaluate("document.querySelector('#ctabs button[data-m=b]').click()"); g.wait_for_timeout(700)
+    shown = [x.inner_text() for x in g.locator('#ctype .chips.say [data-f]').all() if x.is_visible()]
+    assert not g.is_visible('#ctype .chips.tell') and not g.is_visible('#ctype .chips.ask') and shown == ['CQ'], shown
+    g.click('#ctype [data-f=call]'); assert g.input_value('#ctext') == 'CQ CQ CQ DE SP0CWN SP0CWN K', g.input_value('#ctext')
+    g.click('#csend'); assert calls()[-1] == ['send', 'CQ CQ CQ DE SP0CWN SP0CWN K'], calls()[-1]
+    g.locator('#cbox').screenshot(path='out_test/ui_cqwait.png')
+    g.evaluate("document.querySelector('#ctabs button[data-m=%s]').click()" % prev)
     # Pile-up: on a clear spot the Pile-up button offers three kinds; the card counts the contacts and shows the hint.
     g.evaluate("window.live={on:false,canAnswer:false,canCall:true,tx:7026,summary:''}"); g.wait_for_timeout(700)
     assert g.is_visible('#cpile') and not g.is_visible('#cpiles') and g.is_visible('#ccq')

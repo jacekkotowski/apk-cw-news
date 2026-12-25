@@ -46,7 +46,27 @@ The other station is patient. It asks again kindly, slows down when you ask, and
 2. Band tab: tune to 7010 kHz. The stations talk to each other, each at its own pitch. The story waits while you are tuned away and resumes where you stopped.
 3. Tap the *Story:* line to pick an episode, move along the story, or hear the last over again. How the files work, and a prompt for making new nets: docs/STORIES.md.
 
-## New in {{VERSION}}: the Elmer in short steps, and a calmer screen
+## New in {{VERSION}}: the Elmer teaches words, your place in the course, your own CQ
+
+- **Lessons of words before the steps.** Before a step that brings new words, your Elmer teaches them in a short lesson (15 lessons, one to three words each): DE and K; UR, RST, 599; TNX, FER, QSO; 73 and SK; HR; QTH; HW?; RIG and ANT; WX and TEMP; QRP, QSL, DX; FB, HI, BTW; QRL? and CQ; QRM, QRS, PSE; QSP, AGN, WA; QRZ?, HPE, CUAGN. In the Skeds list each lesson sits above its step, with its words in plain English.
+- **Like a real teacher, in Morse only.**
+  - He explains one word at a time ("Q CODE QTH MEANS MY LOCATION"), and you send it back: a Q code or a prosign three times, the rest twice, with a short FB or GUD in between.
+  - Then a phrase made of the words, with your own call, name or QTH in it ("QTH KRAKOW KRAKOW").
+  - At the end he sends the meaning and you send the word, the last one first.
+  - He starts with a word or two from last time, asked by its meaning, so they stay with you.
+  - A letter wrong: he tells you which ("ALMOST <BT> T NOT R"), or that the ? or the K is missing. Wrong again: "NO PROB <BT> SLOWLY", letter by letter. A third time: "WE TRY IT LATER", and it comes back at the end of the lesson and first in the next one.
+  - Send ? for help, AGN? to hear it again, QRS for slower. If you go quiet, he nudges you, then spells it, then says "WE CONTINUE NXT TIME". There is no fail.
+- **Your place in the course.** Every step and lesson card has **Continue from here**. It makes that one your next, back or forward. From there he goes on in order, through what you have done too, until he reaches what is new. Ticks and stars stay. Answering his CQ, and the button at 7028, follow your place.
+- **Call CQ: you send your own CQ.** Call CQ no longer keys a CQ for you. It opens the contact and waits: send your CQ with the paddle, the key or the keyboard (the CQ button fills it in), and a station answers after it. Pile-up works the same way: the callers come after your CQ POTA, CQ SOTA or CQ.
+- **The screen follows the station you hear.**
+  - At 7028 the Meaning line for your Elmer is always there.
+  - At the story, weather and news stations a button leads to their settings (Choose a story, Weather: your place, What the news sends).
+  - Opening Settings puts the section of the station you are tuned to first. A new section, *Your Elmer, 7028 kHz*, holds Meaning and the slow corner.
+  - Pile-up is not offered on top of a special station or in the slow corner.
+  - In a contact the buttons follow it: in a lesson only ?, AGN? and QRS; before your CQ only CQ; in a pile-up no Tell or Ask.
+- Not tried on a phone yet. The screens were tested in a browser at phone size (360 points wide) with a scripted page test. The lessons and your own CQ were tested on a PC with scripted learners.
+
+## Earlier, in 2.25.0: the Elmer in short steps, and a calmer screen
 
 - **Skeds in short steps.** The twelve skeds are now 18 short steps in five units. Most steps add one thing and take one or two of your overs; the last step of a unit joins the unit into a whole QSO.
   1. **First QSO**: answer his CQ, a report, saying goodbye, your first QSO.

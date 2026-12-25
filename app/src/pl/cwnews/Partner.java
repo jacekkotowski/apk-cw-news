@@ -43,6 +43,8 @@ final class Partner implements Live {
     private double wpm;
     private int stage = CALL;
     private Qso.Tx pendingFirst;
+    /** The user calls CQ themselves: until an over of theirs holds CQ, nobody answers. */
+    private boolean waitCq;
     private boolean gotCall, gotReport, gotName, gotQth, greeted, confirmAsked, confirmed, signedOff, errorAnswered, repeatWorked;
     private String reportFromUser = "", reportToUser = "", lastText;
     private final int[] asked = new int[4];
@@ -116,7 +118,11 @@ final class Partner implements Live {
     Qso.Op regular() { return regular; }
 
     /** The partner's first over, once; null when there is none. */
-    Qso.Tx first() { Qso.Tx t = pendingFirst; pendingFirst = null; if (t != null) lastText = t.text; return t; }
+    Qso.Tx first() { if (waitCq) return null; Qso.Tx t = pendingFirst; pendingFirst = null; if (t != null) lastText = t.text; return t; }
+    /** For Call CQ: the answer waits for the user's own CQ, sent with the key, the paddle or the keyboard. */
+    void waitForCq() { waitCq = true; }
+    /** Whether the user has still to send their CQ. */
+    boolean waitingCq() { return waitCq; }
     public boolean done() { return stage == DONE; }
     public int stage() { return stage; }
     public String call() { return self.call; }
@@ -154,6 +160,14 @@ final class Partner implements Live {
     public Qso.Tx hear(Heard h, double seconds, double offsetHz, double userWpm) {
         if (stage == DONE) return null;
         if (Math.abs(offsetHz) > hearsHz()) return null;
+        if (waitCq) {
+            // Only a CQ brings the answer; anything else before it (a QRL?, a test) goes unanswered.
+            if (!h.tokens.contains("CQ") && !(" " + h.text.toUpperCase(java.util.Locale.ROOT) + " ").contains(" CQ ")) return null;
+            waitCq = false;
+            Qso.Tx t = pendingFirst; pendingFirst = null;
+            if (t != null) lastText = t.text;
+            return t;
+        }
         overs++; silencePrompts = 0;
         if (userWpm > 0) wpm = Math.min(wpm, userWpm);
         wpm = Math.max(5, wpm);
@@ -318,7 +332,7 @@ final class Partner implements Live {
 
     /** Called with the seconds of silence since the user's last over, or since the partner stopped. Null means keep waiting. */
     public Qso.Tx silence(double seconds) {
-        if (stage == DONE || stage == CALL && !answeringFlow && !greeted) return null;
+        if (stage == DONE || waitCq || stage == CALL && !answeringFlow && !greeted) return null;
         double wait = manners == Profile.PATIENT ? 25 : manners == Profile.NORMAL ? 15 : 12;
         if (seconds < wait * (silencePrompts + 1)) return null;
         silencePrompts++;
@@ -337,6 +351,7 @@ final class Partner implements Live {
     public String suggest() {
         String t = self.call, y = me.call;
         if (stage == DONE) return "";
+        if (waitCq) return "CQ CQ CQ DE " + y + " " + y + " K";
         if (stage == CALL && !answeringFlow) return t + " DE " + y + " " + y + " K";
         List<String> seg = new ArrayList<>();
         if (greeted) seg.add(asks.contains("CONFIRM") ? "C" : "R");
@@ -372,6 +387,7 @@ final class Partner implements Live {
     public String hint() {
         String t = self.call;
         if (stage == DONE) return "The contact is over. Thank you for the contact.";
+        if (waitCq) return "Send your CQ when you are ready: CQ, DE, your call twice, K. A station will answer it.";
         if (stage == CALL && !answeringFlow) return "Answer " + t + ". Send their call, then yours, then K.";
         if (stage == CALL) return "Send your call, then a report such as UR RST 579, then your name and QTH.";
         if (!gotReport) return "Give " + t + " a report, for example UR RST 579 579.";
