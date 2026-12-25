@@ -52,9 +52,8 @@ details{background:var(--panel);border-radius:8px;margin:8px 0;padding:0 12px}su
 .round{width:40px;height:40px;border-radius:50%;background:var(--panel);border:1px solid var(--line);color:var(--text);font-size:15px;padding:0;flex:none}
 .wfplay{position:absolute;left:50%;top:50%;transform:translate(-50%,-62%);border:1px solid var(--gold);border-radius:24px;background:rgba(8,20,26,.88);color:var(--gold);font:inherit;font-weight:600;font-size:16px;padding:10px 20px;white-space:nowrap}
 .fq{position:absolute;left:6px;top:4px;font-size:13px;color:var(--dim);background:rgba(8,20,26,.8);padding:1px 7px;border-radius:5px;pointer-events:none;display:none}.fq em{font-style:normal;color:var(--gold);font-weight:600;font-variant-numeric:tabular-nums}
-.rexp{position:absolute;right:5px;top:4px;height:28px;padding:0 10px;border-radius:14px;border:1px solid var(--line);background:rgba(8,20,26,.85);color:var(--text);font:inherit;font-size:13px;display:none}
-#band.incontact .rexp{display:block}
-#band.compact .fall{height:64px}#band.compact .plan,#band.compact .scale,#band.compact .panel,#band.compact .chiprow,#band.compact #bstat{display:none}#band.compact .fq{display:block}
+/* In a contact the waterfall and the Filter row stay as they are; the knob and the station line make way, and the dial shows in the corner. */
+#band.incontact .panel,#band.incontact #bstat{display:none}#band.incontact .fq{display:block}
 .topline{display:flex;align-items:center;gap:8px;min-height:30px;margin:-6px 0 4px}.topline>:first-child{flex:1;min-width:0}
 .evline{font-size:13px;color:var(--gold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hq{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--dim);font:inherit;font-size:15px;padding:0;flex:none}
@@ -108,13 +107,17 @@ details.unit>summary .ut{flex:1}details.unit>summary:after{content:'\25B8';color
 .pd:before{content:'';position:absolute;top:14px;bottom:14px;width:34px;border-radius:17px;background:repeating-linear-gradient(180deg,rgba(255,255,255,.10) 0 3px,transparent 3px 8px)}
 .pd b{font-size:40px;line-height:1;color:var(--gold);position:relative}.pd small{color:var(--dim);font-size:12px;letter-spacing:.08em;text-transform:uppercase;position:relative}
 .pd.on{background:linear-gradient(180deg,#f2b84b,#c98f2c);box-shadow:inset 0 3px 0 rgba(0,0,0,.25)}.pd.on b,.pd.on small{color:#10222c}
-/* The band plan over the waterfall: each fixed station's call, read upwards, with a short tick at the top edge; the slow corner as a thin bar. */
+/* The band plan over the waterfall: each fixed station's call, read upwards, with a short tick at the top edge. Along the top
+   edge the plan itself: segments as thin bars (DX, the slow corner), calling frequencies as ticks; names only where there is room. */
 .plan{position:absolute;left:0;right:0;top:0;bottom:17px;pointer-events:none;overflow:hidden}
 .plan span{position:absolute;bottom:3px;transform:translateX(-50%) rotate(180deg);writing-mode:vertical-rl;font:600 9.5px/1 ui-monospace,Menlo,monospace;letter-spacing:.14em;color:rgba(200,218,226,.5);text-shadow:0 0 2px #08141a,0 0 5px #08141a,0 0 9px #08141a;white-space:nowrap}
 .plan span.on{color:rgba(232,242,246,.85)}.plan span.me{color:rgba(242,184,75,.8)}.plan span.me.on{color:var(--gold)}
 .plan em{position:absolute;top:0;width:1px;height:6px;margin-left:-.5px;background:rgba(200,218,226,.45)}
 .plan s{position:absolute;top:0;height:2px;background:linear-gradient(90deg,transparent,rgba(127,212,160,.55) 18%,rgba(127,212,160,.55) 82%,transparent)}
 .plan s small{position:absolute;top:4px;left:50%;transform:translateX(-50%);font:600 8px/1 ui-monospace,Menlo,monospace;letter-spacing:.16em;color:rgba(127,212,160,.6);white-space:nowrap;text-shadow:0 0 3px #08141a}
+.plan s[data-g=dx]{background:linear-gradient(90deg,rgba(130,175,235,.5),rgba(130,175,235,.5) 85%,transparent)}.plan s[data-g=dx] small{color:rgba(160,195,240,.7)}
+.plan u{position:absolute;top:0;width:1px;height:9px;margin-left:-.5px;background:rgba(200,218,226,.5)}
+.plan u small{position:absolute;top:12px;left:50%;transform:translateX(-50%);font:600 8px/1 ui-monospace,Menlo,monospace;letter-spacing:.16em;color:rgba(200,218,226,.6);white-space:nowrap;text-shadow:0 0 3px #08141a}
 .nudge{color:var(--gold);font-size:14px;margin:8px 0;cursor:pointer}
 details.sec>summary{display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer}details.sec>summary::-webkit-details-marker{display:none}
 details.sec>summary .t{flex:1;min-width:0}details.sec>summary .t small{display:block;color:var(--dim);font-weight:400;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -155,7 +158,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
   <div id="bandbody">
   <div class="topline"><span class="evline" id="contest"></span><button class="hq" data-help="band" aria-label="How to use the Band tab">?</button></div>
   <div class="fall" id="fall"><canvas id="wf" aria-label="Waterfall of the band. Tap to tune, pinch to zoom, drag to move along the band."></canvas><b id="pass"></b><i id="needle"></i><div class="plan" id="plan" aria-hidden="true"></div><div class="scale" id="scale"><span></span><span></span><span></span><span></span><span></span></div>
-    <div class="fq" id="fq"><em id="fqk"></em> kHz &middot; <span id="fqs">S0</span></div><button class="rexp" id="rexp" aria-expanded="false">Tune</button><button class="wfplay" id="wfplay">&#9654;&ensp;Play the band</button></div>
+    <div class="fq" id="fq"><em id="fqk"></em> kHz &middot; <span id="fqs">S0</span></div><button class="wfplay" id="wfplay">&#9654;&ensp;Play the band</button></div>
   <div class="panel">
     <button class="arrow" id="dprev" aria-label="Previous signal">&#9664;<small>signal</small></button>
     <div class="knob" id="knob" aria-label="Tuning knob. Turn it to tune; one turn is 1 kHz."><i id="kmark"></i><b id="khz"></b><small>kHz</small><small id="sval" style="margin-top:28px;color:var(--gold)">S0</small></div>
@@ -299,8 +302,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
     <div class="row"><button class="btn" id="sadd">Add a .txt file</button><button class="btn" id="srm" style="display:none">Remove</button></div>
     <div class="msg bad" id="sterr"></div>
   </details>
-  <details class="sec set-sec" id="s-wx"><summary><span class="t">Weather station, 7000 kHz<small id="sum-wx"></small></span><button class="q" data-h="h-wx" aria-label="About Weather station, 7000 kHz">?</button></summary>
-    <div class="msg help" id="h-wx" hidden>Tune to 7000 kHz for an old-time weather broadcast: a bulletin at 18 WPM, then a minute of silence. QWX is a made-up call; no real station has a Q call. With real weather on, the app asks open-meteo.com for today's weather once an hour and sends only the place, rounded to about 10 km. Find sends the town name once.</div>
+  <details class="sec set-sec" id="s-wx"><summary><span class="t">Weather station, 7017 kHz<small id="sum-wx"></small></span><button class="q" data-h="h-wx" aria-label="About Weather station, 7017 kHz">?</button></summary>
+    <div class="msg help" id="h-wx" hidden>Tune to 7017 kHz for an old-time weather broadcast: a bulletin at 18 WPM, then a minute of silence. QWX is a made-up call; no real station has a Q call. With real weather on, the app asks open-meteo.com for today's weather once an hour and sends only the place, rounded to about 10 km. Find sends the town name once.</div>
     <div class="set"><label>Weather</label><div class="seg" data-k="wxreal"><button data-v="0">Made up</button><button data-v="1">Real, from the internet</button></div></div>
     <div class="set" id="wxset"><label for="wxq">Place: a town, or a position such as 52.2, 21.0</label><div class="txrow"><input type="text" id="wxq" autocomplete="off" maxlength="60" aria-label="Weather station place"><button class="btn" id="wxfind">Find</button></div></div>
     <div class="msg" id="wxst"></div>
@@ -352,14 +355,14 @@ const HELP={
  now:['The Listen tab',[
   ['News in Morse','Open Feeds, choose a feed from the catalogue (or add one by its address), then Play. Each headline is sent in Morse, and the words light up under it as they are sent. \u22ef has Refresh now and Replay all cached. Settings, News chooses what is sent: the headline or the summary too, ham abbreviations, how old the stories may be.']]],
  band:['The Band tab',[
-  ['Finding stations','Play, then turn the knob, tap the waterfall, or use the arrows beside the knob to jump to the next signal. Pinch the waterfall to zoom in and drag it to move along the band; tap its scale for the whole band and back. The names on the waterfall are the stations that are always there. The text window shows what the tuned station sends, to check what you copied.'],
+  ['Finding stations','Play, then turn the knob, tap the waterfall, or use the arrows beside the knob to jump to the next signal. Pinch the waterfall to zoom in and drag it to move along the band; tap its scale for the whole band and back. The names on the waterfall are the stations that are always there. Along its top edge is the band plan: DX low in the band, parks at 7024 (WWFF), the slow corner, QRP at 7030 and summits around 7032 (SOTA); the stations gather where it says. The text window shows what the tuned station sends, to check what you copied.'],
   ['Your Elmer and the skeds','An experienced operator, your Elmer, lives on 7028 kHz. He calls CQ slowly every few minutes (not at night) and now and then works another slow station. Answer his CQ, or tap Skeds: short QSOs in Morse only, in five units. Each step adds one new thing and takes one or two of your overs; the last step of a unit puts them together. A step shows what you will send, and Hear it first lets you listen while he works a visitor the same way. Stuck? Tap ? Help (it sends ?) and he sends you what to send; if you say nothing, he helps too. There is no fail. A step done without any help gets a star.'],
   ['Learning words with him','Before a step that brings new words he teaches them in a short lesson: he explains one word in Morse (Q CODE QTH MEANS MY LOCATION), you send it back two or three times, then a phrase made of the words, and at the end he sends the meaning and you send the word. A letter wrong, he tells you which; wrong again, he spells it slowly; a third time, he leaves it for the end of the lesson and asks it again next time. Send ? for help, AGN? to hear it again, QRS for slower.'],
   ['Your place in the course','On any step or lesson card, Continue from here makes it your next one, back or forward. He goes on in order from there, through what you have done too, and your ticks stay. Again on the card after a lesson repeats it.'],
-  ['A contact','First set your callsign, name and QTH in Settings, Your station. Tap Answer the CQ when a station calls, or Call CQ on a clear spot and send your CQ yourself (the CQ button fills it in): a station answers after it. During a contact the radio shrinks to a strip; Tune opens it. Build your over with the buttons and tap Send. AGN? asks for a repeat, QRS for slower sending, and Meaning shows the other station\'s last over in plain English. The last button of that row chooses how you send: Buttons, Typing, Paddle or Key. You send where your dial is; Net puts it back on the station. End asks once more, then logs the contact.'],
+  ['A contact','First set your callsign, name and QTH in Settings, Your station. Tap Answer the CQ when a station calls, or Call CQ on a clear spot and send your CQ yourself (the CQ button fills it in): a station answers after it. During a contact the waterfall and Filter stay as they are; the knob makes way, the dial shows in the corner of the waterfall, and a tap on the waterfall tunes. Narrow helps with a weak station. Build your over with the buttons and tap Send. AGN? sends a request for a repeat at once, QRS one for slower sending, and Meaning shows the other station\'s last over in plain English. The last button of that row chooses how you send: Buttons, Typing, Paddle or Key. You send where your dial is; Net puts it back on the station. End asks once more, then logs the contact.'],
   ['Pile-ups and split','On a clear spot tap Pile-up and choose Park, Summit or Rare DX: you send your CQ (or QRZ?) and stations call you, several at once. Send one call with a report (or part of a call, such as SP?), then TU QRZ? for the next. Now and then a rare station appears low in the band and works split: it listens up 1 to 2 kHz. Tap Call the DX, tune up to find the station it is working, tap TX here, and send your call after its TU.'],
   ['Copy practice','Listen to a contact between two other stations to its end; a Copy check then appears. Write down each station\'s call, name, QTH and report as far as you copied them, and tap Check.'],
-  ['Stories and the weather station','Choose a story in Settings, Story station, and tune to 7010 kHz; it carries on where you stopped. Tap the Story line for its episodes. The weather station is on 7000 kHz: a bulletin, then a minute of silence.'],
+  ['Stories and the weather station','Choose a story in Settings, Story station, and tune to 7010 kHz; it carries on where you stopped. Tap the Story line for its episodes. The weather station is on 7017 kHz: a bulletin, then a minute of silence.'],
   ['Paddle and key','With Paddle, two paddles appear in a contact, dits on the left; end your over with K or KN. With My key, the phone listens to your key\'s buzzer: tap Set up my key first.'],
   ['Binaural','For headphones. Each station sits where its pitch puts it, lower to the left and higher to the right; storms, the radar and sweeps come from their own directions. Best with Filter: Very wide.']]],
  log:['The Log tab',[
@@ -464,12 +467,22 @@ function paintDial(){
 let plan=null,planSig='';
 function planPaint(){const box=$('plan');if(!box)return;const sig=plan?JSON.stringify(plan):'';
  if(sig!==planSig){planSig=sig;box.innerHTML='';
-  if(plan){if(plan.slow){const r=el('s');r.dataset.lo=plan.slow.lo;r.dataset.hi=plan.slow.hi;r.append(el('small','','SLOW CW'));box.append(r);}
+  if(plan){for(const g of plan.seg||[]){const r=el(g.hi>g.lo?'s':'u');r.dataset.g=g.g;r.dataset.p=g.p;if(g.hi>g.lo){r.dataset.lo=g.lo;r.dataset.hi=g.hi;}else r.dataset.k=g.lo;r.append(el('small','',g.c));box.append(r);}
+   if(plan.slow){const r=el('s');r.dataset.lo=plan.slow.lo;r.dataset.hi=plan.slow.hi;r.dataset.p=4;r.append(el('small','','SLOW CW'));box.append(r);}
    for(const x of plan.st||[]){const t=el('em');t.dataset.k=x.k;const c=el('span',(x.on?'on':'')+(x.me?' me':''),x.c);c.dataset.k=x.k;c.title=x.t;box.append(t,c);}}}
  const v=view(),w=v[1]-v[0],pos=k=>100*(k-v[0])/w;
  box.querySelectorAll('[data-k]').forEach(e=>{const q=pos(+e.dataset.k);e.style.display=q<-1||q>101?'none':'';e.style.left='clamp(6px,'+q.toFixed(2)+'%,calc(100% - 6px))';});
- box.querySelectorAll('s').forEach(e=>{const a=pos(+e.dataset.lo),b=pos(+e.dataset.hi);e.style.left=a.toFixed(2)+'%';e.style.width=Math.max(0,b-a).toFixed(2)+'%';
-  e.firstChild.style.display=b-a<9?'none':'';});}
+ box.querySelectorAll('s').forEach(e=>{const a=pos(+e.dataset.lo),b=pos(+e.dataset.hi);e.style.left=a.toFixed(2)+'%';e.style.width=Math.max(0,b-a).toFixed(2)+'%';});
+ // The plan's names only where there is room: the most important first, and each one is left out if it would touch one
+ // already shown on its line (bars on the first, ticks on the second) or is much wider than what is seen of its bar.
+ const W=box.clientWidth||1,px=k=>pos(k)/100*W,used=[[],[]];
+ [...box.querySelectorAll('[data-p]')].sort((x,y)=>y.dataset.p-x.dataset.p).forEach(e=>{
+  const lab=e.firstChild,bar=e.tagName==='S',half=(lab.textContent.length*6.2+6)/2;
+  let a0=0,b0=W,c;
+  if(bar){a0=Math.max(0,px(+e.dataset.lo));b0=Math.min(W,px(+e.dataset.hi));c=(px(+e.dataset.lo)+px(+e.dataset.hi))/2;}else c=px(+e.dataset.k);
+  const a=c-half,b=c+half,line=bar?0:1;
+  const ok=e.style.display!=='none'&&a>=a0-8&&b<=b0+8&&!used[line].some(r=>a<r[1]+6&&b>r[0]-6);
+  lab.style.display=ok?'':'none';if(ok)used[line].push([a,b]);});}
 function setDial(v){v=Math.max(LOW,Math.min(HIGH,Math.round(v*100)/100));if(v===dialV)return;dialV=v;A.setDial(v);paintDial();}
 function setRit(v){rit=Math.max(-500,Math.min(500,Math.round(v/10)*10));if(typeof A.setRit==='function')A.setRit(rit);paintDial();}
 function bandPaint(b){
@@ -640,7 +653,7 @@ $('cans').onclick=()=>{$('cerr').textContent=live&&live.canCheckIn&&typeof A.che
 // The drills under the skeds: a station sends, you send it back.
 const LESSONS=[['Words','The station sends a word; you send it back.'],['Numbers and reports','Reports, power, temperatures, times: send them back.'],
  ['Expressions','TNX FER CALL, HPE CUAGN, VY 73 and more: send them back.']];
-let wasOn=false,lessonOn=-1,radioOpen=false,modeOpen=false,endAt=0,demoFor=0,skedData=null,sheetStep=0,sheetWords=0,elmNow={on:false},chatSig='';
+let wasOn=false,lessonOn=-1,modeOpen=false,endAt=0,demoFor=0,skedData=null,sheetStep=0,sheetWords=0,elmNow={on:false},chatSig='';
 // Skeds with the Elmer on 7028: short steps in five units, each a QSO in Morse that adds one thing. The unit with the
 // next step is open; a step opens a card with what you will send, Start and Hear it first. None is locked.
 function skedLoad(){try{skedData=typeof A.skedList==='function'?JSON.parse(A.skedList()):null;}catch(e){skedData=null;}return skedData;}
@@ -711,9 +724,7 @@ $('cnudge').onclick=$('cnudge').onkeydown=e=>{if(e.type==='keydown'&&e.key!=='En
 $('cnet').onclick=()=>{A.net();bandTick();};
 // End asks once more: a stray tap in the middle of a QSO does not end it.
 $('cend').onclick=()=>{if(Date.now()-endAt>3000){endAt=Date.now();$('cend').textContent='Tap again';return;}endAt=0;$('cend').textContent='End';A.endContact();contactTick();};
-// In a contact the radio is a strip over the waterfall; Tune opens the whole front panel.
-['rexp','wfplay'].forEach(id=>{$(id).onpointerdown=e=>e.stopPropagation();});
-$('rexp').onclick=e=>{e.stopPropagation();radioOpen=!radioOpen;contactTick();};
+$('wfplay').onpointerdown=e=>e.stopPropagation();
 $('wfplay').onclick=e=>{e.stopPropagation();A.command('toggle');};
 // The tabs over a contact: send with the buttons (ready-made pieces), by typing, with the paddle or with your key.
 // Buttons and Typing both send typed text; Typing leaves out the pieces and opens the keyboard.
@@ -739,10 +750,9 @@ function contactTick(){
  if(typeof A.liveState!=='function')return;
  try{live=JSON.parse(A.liveState());}catch(e){return;}
  const on=!!live.on;
- if(on)demoFor=0;else{radioOpen=false;modeOpen=false;}
+ if(on)demoFor=0;else modeOpen=false;
  if(on!==wasOn){wasOn=on;const m=document.querySelector('main');if(on)m.scrollTop=0;else if(live.summary)setTimeout(()=>$('cstart').querySelector('.act').scrollIntoView({block:'nearest'}),0);}
- const bd=$('band');bd.classList.toggle('incontact',on);bd.classList.toggle('compact',on&&!radioOpen);
- $('rexp').textContent=radioOpen?'Hide':'Tune';$('rexp').setAttribute('aria-expanded',radioOpen?'true':'false');
+ $('band').classList.toggle('incontact',on);
  $('clive').style.display=$('chead').style.display=on?'':'none';$('cstart').style.display=on?'none':'';
  // One main button: Answer when a station calls CQ in the filter (at the net: check in; near the split DX: call it),
  // the next step at the Elmer's frequency, otherwise Call CQ. The rest are quiet chips.
@@ -790,9 +800,11 @@ function contactTick(){
  const typed=(S.sendwith||0)===0;$('csug').querySelector('.row').style.display=typed?'':'none';$('csugt').style.margin=typed?'':'0';$('cbuild').style.display=typed?'':'none';
  document.querySelector('#ctype [data-f=call]').textContent=live.cqWait?'CQ':'Call';
  const chips=typed&&typeMode()==='b',cx=live.words?'w':live.cqWait?'cq':live.pile?'p':'';
- // The buttons follow the contact: in a lesson of words only ?, AGN? and QRS; before your CQ only CQ; in a pile-up no Tell or Ask.
- $('ctype').querySelectorAll('.chips').forEach(c=>c.style.display=chips&&!(cx&&(c.classList.contains('tell')||c.classList.contains('ask')))?'':'none');
- $('ctype').querySelectorAll('.chips.say [data-f]').forEach(x=>{const f=x.dataset.f;x.style.display=cx==='w'?(f==='q'||f==='agn'||f==='qrs'?'':'none'):cx==='cq'?(f==='call'?'':'none'):f==='q'?'none':'';});$('ctext').placeholder=chips?'Tap the buttons above, or type':'Type what to send';
+ // The buttons follow the contact: before your CQ only CQ; in a pile-up no Tell or Ask; in a lesson of words none.
+ // AGN?, QRS and ? are sent at once from the row above, so Say keeps only the pieces of an over.
+ const pieces=chips&&cx!=='w';
+ $('ctype').querySelectorAll('.chips').forEach(c=>c.style.display=pieces&&!(cx&&(c.classList.contains('tell')||c.classList.contains('ask')))?'':'none');
+ $('ctype').querySelectorAll('.chips.say [data-f]').forEach(x=>{const f=x.dataset.f;x.style.display=cx==='cq'?(f==='call'?'':'none'):f==='agn'||f==='qrs'||f==='q'?'none':'';});$('ctext').placeholder=pieces?'Tap the buttons above, or type':'Type what to send';
  const st=S.showtext||0,lines=(live.lines||[]).filter(x=>st!==1||x.startsWith('YOU:'));
  chatPaint(lines,st===2&&live.partial?live.call+': '+live.partial:'',S.meaning===1?live.meaning||'':'');
  // Net puts the dial on the station; in a split contact it is the way back to the DX after tuning up.

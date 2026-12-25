@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The old-time weather station at 7000 kHz: the text of its bulletin, from today's real weather (Open-Meteo) or from
+ * The old-time weather station at 7017 kHz: the text of its bulletin, from today's real weather (Open-Meteo) or from
  * weather made up for the season and the hour. No Android imports, so it is tested on a PC.
  *
  * The bulletin has the shape of the old coast-station and ship weather: VVV to tune on, a CQ, the observation (pressure

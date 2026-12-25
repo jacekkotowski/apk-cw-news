@@ -377,7 +377,7 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
 
     /** Tells the band the month and UTC hour, so greetings and weather on it fit the time of day. */
     /**
-     * The weather station at 7000 kHz: today's report (or made-up weather) on the band, and the hourly fetch when it
+     * The weather station at 7017 kHz: today's report (or made-up weather) on the band, and the hourly fetch when it
      * is due, on its own thread. The report reaches the band with its next bulletin.
      */
     private void applyWx() {

@@ -16,7 +16,7 @@ micState:()=>JSON.stringify(window.mst),notWhatISent:t=>calls.push(['wrong',t]),
 liveState:()=>JSON.stringify(window.live||{on:false,canAnswer:true,canCall:true,tx:7015,summary:''}),answer:()=>{calls.push(['answer']);window.live={on:true,call:'DL1ABC',stage:1,done:false,sending:false,khz:7015.12,tx:7015,hint:'Give DL1ABC a report.',suggest:'DL1ABC DE SP0CWN <BT> R <BT> UR RST 579 579 <BT> DL1ABC DE SP0CWN <KN>',lines:['DL1ABC: CQ CQ DE DL1ABC K','YOU: DL1ABC DE SP0CWN K'],partial:'R GM',canAnswer:false,canCall:false};return '';},
 callCq:()=>{calls.push(['cq']);return 'Another station is on this frequency. Tune to a clear one.';},sendText:t=>{calls.push(['send',t]);return '';},net:()=>calls.push(['net']),endContact:()=>{calls.push(['end']);window.live={on:false,canAnswer:true,canCall:true,tx:7015,summary:'Contact with DL1ABC. Thank you for the contact.'};},setText:(k,v)=>{calls.push(['text',k,v]);if(k==='mycall'&&!/^[A-Z0-9]{1,3}[0-9][A-Z0-9]{0,3}[A-Z]$/.test(v.toUpperCase()))return 'That is not a callsign. A call looks like SP9ABC.';st[k]=v.toUpperCase();return '';},
 log:()=>JSON.stringify([{id:'4',at:Date.now()-3600000,call:'SP9ZZZ',name:'OLA',qth:'ZAKOPANE',sent:'559',rcvd:'579',khz:7030.1,complete:true,overs:5,power:5,site:'',ref:'',qsl:{via:'via bureau',arrives:Date.now()+5*86400000,design:2}},{id:'3',at:1700000500000,call:'OK1ABC/P',name:'PETR',qth:'SNEZKA',sent:'599',rcvd:'559',khz:7032.5,complete:true,overs:4,power:5,site:'SOTA',ref:'OK/KR-001',qsl:{via:'via bureau',arrives:1700400000000,design:0}},{id:'2',at:1700000000000,call:'DL1XYZ',name:'HANS',qth:'BERLIN',sent:'579',rcvd:'599',khz:7012.3,complete:true,overs:6,power:100,site:'',ref:'',qsl:{via:'direct',arrives:1700000600000,design:1}},{id:'1',at:1699990000000,call:'OH2BH',name:'',qth:'',sent:'',rcvd:'',khz:7031,complete:false,overs:2,qsl:{via:'',arrives:0,design:3}}]),awards:()=>JSON.stringify([{id:'countries',title:'Countries',what:'Different countries worked, by call prefix.',n:5,goal:10,step:1,steps:4,done:false},{id:'regulars',title:'Worked all regulars',what:'Each of the 20 regulars worked at least once.',n:20,goal:20,step:3,steps:3,done:true}]),regulars:()=>JSON.stringify([{call:'G3OLD',name:'TOM',qth:'YORK',khz:7023.0,when:'evenings, 6 days a week',role:'the old-timer',worked:2},{call:'IK1NET',name:'LUCA',qth:'NAPLES',khz:7036.0,when:'evenings, 5 days a week',role:'QRS net control',worked:0}]),exportAdif:()=>{calls.push(['adif']);return '';},checkIn:()=>{calls.push(['checkin']);window.live={on:true,net:true,call:'IK1NET',stage:1,done:false,sending:true,khz:7036,tx:7036,hint:'You are checked in.',suggest:'',lines:['IK1NET: QST QST QST DE IK1NET'],partial:'SP0CWN R GE'};return '';},logSummary:()=>JSON.stringify({contacts:2,countries:2}),
-band:()=>JSON.stringify({story:{on:true,khz:7010,title:'Hail Mary Net',ep:2,eps:3,epTitle:'THE BLIP',line:window.sline,total:600,call:'RKY',now:'Rocky, Eridian engineer',sending:true,waiting:false},wx:{on:true,khz:7000,call:'QWX',real:true,place:'Berlin',obs:'1945',sending:true},on:true,dial:window.dialV||7020,rit:window.ritV||0,passLo:-200,passHi:200,low:7000,high:7040,news:7020,contest:'CQ WW CW',events:window.evx||{skn:false,net:true,netKhz:7036,checkIn:true},sky:'Thunderstorms in the distance: crackling static.',act:[{k:7012.3,l:.8,on:true},{k:7031.1,l:.3,on:false}],elm:window.elmx||{on:true,call:'SP9ELM',demo:0,with:'',mean:'',awake:true},plan:{st:[{k:7020,c:'NEWS',t:'your news bulletin',on:true,me:false},{k:7000,c:'QWX',t:'the weather station',on:true,me:false},{k:7010,c:'STORY',t:'the story station',on:true,me:false},{k:7023,c:'OH2OLD',t:'the old-timer',on:false,me:false},{k:7036,c:'IK1NET',t:'the QRS net',on:true,me:false},{k:7028,c:'SP9ELM',t:'your Elmer',on:true,me:true}],slow:{lo:7026,hi:7031}}}),
+band:()=>JSON.stringify({story:{on:true,khz:7010,title:'Hail Mary Net',ep:2,eps:3,epTitle:'THE BLIP',line:window.sline,total:600,call:'RKY',now:'Rocky, Eridian engineer',sending:true,waiting:false},wx:{on:true,khz:7017,call:'QWX',real:true,place:'Berlin',obs:'1945',sending:true},on:true,dial:window.dialV||7020,rit:window.ritV||0,passLo:-200,passHi:200,low:7000,high:7040,news:7020,contest:'CQ WW CW',events:window.evx||{skn:false,net:true,netKhz:7036,checkIn:true},sky:'Thunderstorms in the distance: crackling static.',act:[{k:7012.3,l:.8,on:true},{k:7031.1,l:.3,on:false}],elm:window.elmx||{on:true,call:'SP9ELM',demo:0,with:'',mean:'',awake:true},plan:{st:[{k:7020,c:'NEWS',t:'your news bulletin',on:true,me:false},{k:7017,c:'QWX',t:'the weather station',on:true,me:false},{k:7010,c:'STORY',t:'the story station',on:true,me:false},{k:7023,c:'OH2OLD',t:'the old-timer',on:false,me:false},{k:7036,c:'IK1NET',t:'the QRS net',on:true,me:false},{k:7028,c:'SP9ELM',t:'your Elmer',on:true,me:true}],slow:{lo:7026,hi:7031},seg:[{lo:7000,hi:7010,c:'DX',p:3,g:'dx'},{lo:7024,hi:7024,c:'WWFF',p:1,g:'park'},{lo:7030,hi:7030,c:'QRP',p:5,g:'qrp'},{lo:7032,hi:7032,c:'SOTA',p:2,g:'sota'}]}}),
 panel:()=>JSON.stringify({s:0.3,n:1,t:[window.txK||7015,window.txD||0],w:[[7012.3,.8,1],[7031.1,.3,0]]}),wxFind:t=>{calls.push(['wxfind',t]);setTimeout(()=>{if(t==='Atlantis'){onWxFound({error:'No place called Atlantis was found.'});return;}st.wxplace='Berlin, Germany';st.wxstatus='Getting the weather for Berlin…';onWxFound({place:'Berlin, Germany',status:st.wxstatus});},50);},paddleOn:o=>calls.push(['padOn',o]),paddle:(l,d)=>calls.push(['pad',l,d]),paddleState:()=>JSON.stringify(window.pst),setRit:v=>{window.ritV=v;calls.push(['rit',v]);},tick:()=>calls.push(['tick']),bandCopy:()=>'DL1ABC: CQ CQ',setDial:v=>{window.dialV=v;calls.push(['dial',v]);},nextSignal:d=>{calls.push(['next',d]);return 7012.3;},stories:()=>JSON.stringify(slist),chooseStory:i=>{calls.push(['chooseStory',i]);st.story=i;return '';},pickStory:()=>{calls.push(['pick']);st.story='file:mine.txt';setTimeout(()=>window.onStoryPicked({id:'file:mine.txt',title:'My Book'}),10);},removeStory:i=>{calls.push(['rmStory',i]);slist.pop();st.story='';return '';},storyFrom:l=>{calls.push(['storyFrom',l]);window.sline=l;},abbrevs:()=>JSON.stringify([{a:'ES',m:'and',l:1},{a:'CQ',m:'calling any station',l:0}])};
 Object.assign(window.Android,{
 lesson:k=>{calls.push(['lesson',k]);return '';},sked:n=>{calls.push(['sked',n]);return '';},learn:p=>{calls.push(['learn',p]);return '';},skedList:()=>JSON.stringify(window.SK||(window.SK=__SKEDS__)),skedGo:i=>{calls.push(['skedGo',i]);const d=window.SK||(window.SK=__SKEDS__);if(i>100){d.nextWords=i-100;}else{d.next=i;d.nextWords=0;}return '';},
@@ -94,7 +94,7 @@ with sync_playwright() as p:
     g.evaluate("window.dialV=7020"); g.wait_for_timeout(700)
     assert not g.is_visible('#sline') and not g.is_visible('#spos'), 'panel hides after tuning away'
     g.evaluate("window.dialV=7010"); g.wait_for_timeout(700); assert g.is_visible('#sline') and not g.is_visible('#spos'), 'panel stays closed when tuning back'
-    g.evaluate("window.dialV=7000"); g.wait_for_timeout(700)
+    g.evaluate("window.dialV=7017"); g.wait_for_timeout(700)
     assert g.inner_text('#tuned') == "Weather station QWX: today's weather for Berlin, observed 19:45 UTC. A bulletin, then a minute of silence.", g.inner_text('#tuned')
     assert g.inner_text('#stset') == 'Weather: Berlin \u203a', g.inner_text('#stset')
     g.screenshot(path='out_test/ui_wx.png')
@@ -108,13 +108,16 @@ with sync_playwright() as p:
     g.click('#dnext'); assert calls()[-1] == ['next',1]
     assert g.is_visible('#cans') and not g.is_visible('#ccq'), 'one button: Answer when a CQ is in the filter'
     assert g.is_visible('#cnudge') and 'Demo call SP0CWN' in g.inner_text('#cnudge')
+    fall_h = g.evaluate("document.getElementById('fall').offsetHeight")
     g.click('#cans'); g.wait_for_timeout(100); assert calls()[-1] == ['answer']
     g.wait_for_timeout(700); assert g.is_visible('#clive') and 'DL1ABC' in g.inner_text('#ccall')
     assert g.locator('#ctrans .th').count() == 1 and 'CQ CQ DE DL1ABC K' in g.inner_text('#ctrans .th') and g.inner_text('#ctrans .th small') == 'DL1ABC'
     assert g.inner_text('#ctrans .me') == 'DL1ABC DE SP0CWN K' and 'R GM' not in g.inner_text('#ctrans') and 'YOU:' not in g.inner_text('#ctrans')
-    assert 'compact' in g.get_attribute('#band', 'class') and not g.is_visible('#knob') and g.is_visible('#fq') and '7 020.00' in g.inner_text('#fq'), 'in a contact the radio is a strip'
-    g.click('#rexp'); g.wait_for_timeout(100); assert g.is_visible('#knob') and g.inner_text('#rexp') == 'Hide'
-    g.click('#rexp'); g.wait_for_timeout(100); assert not g.is_visible('#knob') and abs(g.evaluate('dialV') - 7020) < 0.01, 'Tune does not tune'
+    # In a contact the waterfall and the Filter row stay as they are; only the knob and the station line make way.
+    assert 'incontact' in g.get_attribute('#band', 'class') and not g.is_visible('#knob') and not g.is_visible('#dprev') and not g.is_visible('#bstat'), 'the knob makes way in a contact'
+    assert g.evaluate("document.getElementById('fall').offsetHeight") == fall_h and g.is_visible('#plan') and g.is_visible('#scale'), 'the waterfall does not change in a contact'
+    assert g.is_visible('#fq') and '7 020.00' in g.inner_text('#fq') and g.is_visible('#bfilt') and g.is_visible('#bbin') and g.is_visible('#bplay'), 'the dial in the corner, Filter in reach'
+    g.click('#bfilt'); assert calls()[-1] == ['set','filter',3]; g.click('#bfilt'); g.click('#bfilt'); assert calls()[-1] == ['set','filter',0]
     assert not g.is_visible('#ctabs') and g.inner_text('#cmode').startswith('Buttons') and not g.is_visible('#thelp')
     g.click('#tagn'); assert calls()[-1] == ['send', 'AGN?']
     g.click('#tqrs'); assert calls()[-1] == ['send', 'QRS']
@@ -132,6 +135,8 @@ with sync_playwright() as p:
     g.click('#cmode'); g.click('#ctabs button[data-m=k]'); g.wait_for_timeout(700); assert ['set','sendwith',1] in calls()[-4:] and g.is_visible('#keybox') and not g.is_visible('#pad')
     g.click('#cmode'); g.click('#ctabs button[data-m=t]'); g.wait_for_timeout(700); assert ['set','sendwith',0] in calls()[-4:] and g.locator('#ctabs button.on').inner_text() == 'Typing'
     g.click('#cmode'); g.click('#ctabs button[data-m=b]'); g.wait_for_timeout(700); assert g.is_visible('#clive .chips.tell') and not g.is_visible('#keybox')
+    shown = [x.inner_text() for x in g.locator('#ctype .chips.say [data-f]').all() if x.is_visible()]
+    assert shown == ['Call', 'R', '73'], shown  # AGN? and QRS are in the row above, sent at once
     assert 'UR RST 579 579' in g.inner_text('#csugt'); g.click('#cuse'); assert 'UR RST 579 579' in g.input_value('#ctext')
     g.click('#clive [data-f=call]'); assert g.input_value('#ctext') == 'DL1ABC DE SP0CWN SP0CWN K'
     for f in ['rst','name','qth']: g.click('#clive [data-f=%s]' % f)
@@ -147,7 +152,7 @@ with sync_playwright() as p:
     g.click('#cnet'); assert calls()[-1] == ['net']
     g.click('#cend'); g.wait_for_timeout(100); assert g.inner_text('#cend') == 'Tap again' and calls()[-1] != ['end'] and g.is_visible('#clive'), 'one tap does not end it'
     g.click('#cend'); g.wait_for_timeout(700); assert calls()[-1] == ['end'] and not g.is_visible('#clive') and 'Thank you' in g.inner_text('#csum') and not g.is_visible('#csumrow')
-    assert 'compact' not in g.get_attribute('#band', 'class') and g.is_visible('#knob')
+    assert 'incontact' not in g.get_attribute('#band', 'class') and g.is_visible('#knob')
     g.evaluate("window.live={on:false,canAnswer:false,canCall:false,tx:7015,summary:''}"); g.wait_for_timeout(700); assert g.is_disabled('#cans') and g.is_disabled('#ccq')
     g.evaluate("window.live={on:false,canAnswer:false,canCall:true,tx:7015,summary:''}"); g.wait_for_timeout(700)
     assert g.is_visible('#ccq') and not g.is_visible('#cans')
@@ -319,9 +324,9 @@ with sync_playwright() as p:
     assert g.inner_text('#ccall') == 'Learn \u00b7 QTH' and g.locator('#cdots i').count() == 2 and g.locator('#cdots i.on').count() == 1, g.inner_text('#ccall')
     assert not g.is_visible('#chint') and not g.is_visible('#csug') and g.is_visible('#thelp') and not g.is_visible('#cbin')
     g.evaluate("document.querySelector('#ctabs button[data-m=b]').click()"); g.wait_for_timeout(700)
-    shown = [x.inner_text() for x in g.locator('#ctype .chips.say [data-f]').all() if x.is_visible()]
-    assert not g.is_visible('#ctype .chips.tell') and not g.is_visible('#ctype .chips.ask') and shown == ['AGN?', 'QRS', '?'], shown
-    g.click('#ctype [data-f=q]'); assert g.input_value('#ctext') == '?'
+    # AGN?, QRS and ? Help are in the row above, so a lesson of words has no pieces to tap: you type the word.
+    assert not g.is_visible('#ctype .chips.tell') and not g.is_visible('#ctype .chips.ask') and not g.is_visible('#ctype .chips.say')
+    assert g.get_attribute('#ctext', 'placeholder') == 'Type what to send' and g.is_visible('#tagn') and g.is_visible('#tqrs') and g.is_visible('#thelp')
     g.evaluate("document.querySelector('#ctabs button[data-m=t]').click()"); g.wait_for_timeout(100)
     g.fill('#ctext', 'QTH'); g.click('#csend'); assert calls()[-1] == ['send', 'QTH'], calls()[-1]
     g.screenshot(path='out_test/ui_words_contact.png')
@@ -359,7 +364,13 @@ with sync_playwright() as p:
     assert g.is_visible('#chint') and 'Send back' in g.inner_text('#chint') and not g.is_visible('#csug') and g.is_visible('#thelp')
     g.evaluate("window.live={on:false,canAnswer:false,canCall:true,tx:7026,summary:''}"); g.wait_for_timeout(700)
     # The band plan on the waterfall: the fixed stations' calls, the Elmer in gold, the slow corner as a bar.
-    assert g.locator('#plan span').count() == 6 and g.locator('#plan span.me').inner_text() == 'SP9ELM' and g.locator('#plan s').count() == 1
+    assert g.locator('#plan span').count() == 6 and g.locator('#plan span.me').inner_text() == 'SP9ELM' and g.locator('#plan s').count() == 2 and g.locator('#plan u').count() == 3
+    # The band plan's names only where there is room: QRP (the plan's own) always, and no two shown names touch.
+    def plan_names():
+        return g.evaluate("[...document.querySelectorAll('#plan s small,#plan u small')].filter(e=>e.offsetParent&&getComputedStyle(e).display!=='none').map(e=>{const r=e.getBoundingClientRect();return [e.textContent,r.left,r.right,e.parentElement.tagName]})")
+    def apart(boxes):
+        return all(a[3] != b[3] or a[1] >= b[2] or b[1] >= a[2] for i, a in enumerate(boxes) for b in boxes[:i])
+    shown = plan_names(); assert 'QRP' in [x[0] for x in shown] and 'SLOW CW' in [x[0] for x in shown] and apart(shown), shown
     g.locator('#fall').screenshot(path='out_test/ui_plan.png')
     # Call CQ: the contact opens and waits for your own CQ; the buttons offer only CQ, which fills in his suggestion.
     g.evaluate("window.dialV=7015;window.live={on:true,cqWait:true,call:'',stage:0,done:false,sending:false,khz:7015,tx:7015,hint:'Send your CQ when you are ready.',suggest:'CQ CQ CQ DE SP0CWN SP0CWN K',lines:[],partial:''}"); g.wait_for_timeout(700)

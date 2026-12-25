@@ -43,7 +43,8 @@ final class Qso {
         }
     }
     /** Parts of the band where kinds of stations gather: anywhere, the fast and DX end, the QRP corner, the slow end. */
-    static final int ANYWHERE = 0, FAST_END = 1, QRP_CORNER = 2, SLOW_END = 3;
+    /** Where in the band a contact gathers (Band.zoneRange): anywhere, the DX end, around 7030, the slow end, near 7024, near 7032, the contest part. */
+    static final int ANYWHERE = 0, FAST_END = 1, QRP_CORNER = 2, SLOW_END = 3, PARK = 4, SUMMIT = 5, CONTEST = 6;
 
     final int kind;
     /** Where on the band this contact belongs (one of the constants above). */
@@ -737,7 +738,8 @@ final class Qso {
         /** The part of the band an operator would pick for a CQ. */
         int home(Op a) {
             if (a.style == NOVICE || a.speed < 0.8) return SLOW_END;
-            if (a.site != null || (a.qrp && r.chance(0.7))) return QRP_CORNER;
+            if (a.site != null) return a.site.equals("SOTA") ? SUMMIT : a.site.equals("POTA") ? PARK : QRP_CORNER;
+            if (a.qrp && r.chance(0.7)) return QRP_CORNER;
             if (a.style == TERSE) return FAST_END;
             return ANYWHERE;
         }
@@ -888,7 +890,7 @@ final class Qso {
             // Contest stations fill the band on the big weekends, turn up on other weekends and are rare in the week.
             double u = r.uniform(), test = scene.contest ? 1 : !scene.here ? 0.4 : scene.weekend ? 0.3 : 0.08;
             String what = u < test ? "TEST" : u < test + (1 - test) * 0.65 ? "POTA" : "SOTA";
-            zone = what.equals("TEST") ? FAST_END : QRP_CORNER;
+            zone = what.equals("TEST") ? CONTEST : what.equals("SOTA") ? SUMMIT : PARK;
             Op a;
             if (what.equals("TEST")) a = op(TERSE);
             else {

@@ -41,10 +41,11 @@ final class Regulars {
             if (i == OLD_TIMER) { khz[i] = OLD_TIMER_KHZ; pattern[i] = EVENING; days[i] = 0x7F & ~(1 << r.nextInt(7)); continue; }
             if (i == NET_CONTROL) { khz[i] = Net.KHZ; pattern[i] = EVENING; days[i] = 0x7F & ~(1 << r.nextInt(7)) | (1 << Net.DOW); continue; }
             int zone = o.style == Qso.NOVICE || o.speed < 0.8 ? Qso.SLOW_END : o.qrp && r.chance(0.7) ? Qso.QRP_CORNER : o.style == Qso.TERSE ? Qso.FAST_END : Qso.ANYWHERE;
-            double[] z = Band.zoneRange(zone);
+            double[] z = Band.zoneRange(zone), any = Band.zoneRange(Qso.ANYWHERE);
             double f;
             int tries = 0;
-            do { f = Math.round((z[0] + (z[1] - z[0]) * r.uniform()) * 10) / 10.0; } while (tries++ < 40 && !freeHome(f, i));
+            // A corner that is full of homes already sends the regular elsewhere in the band.
+            do { double[] in = tries < 20 ? z : any; f = Math.round((in[0] + (in[1] - in[0]) * r.uniform()) * 10) / 10.0; } while (tries++ < 80 && !freeHome(f, i));
             khz[i] = f;
             double u = r.uniform();
             pattern[i] = u < 0.2 ? MORNING : u < 0.3 ? LUNCH : u < 0.75 ? EVENING : u < 0.85 ? NIGHT : WEEKEND;
@@ -55,7 +56,7 @@ final class Regulars {
     }
 
     private boolean freeHome(double f, int upTo) {
-        if (Math.abs(f - Band.NEWS) < 0.6 || Math.abs(f - Band.STORY) < 0.6 || Math.abs(f - Band.WX) < 0.6 || Math.abs(f - Net.KHZ) < 0.6 || Math.abs(f - OLD_TIMER_KHZ) < 0.6) return false;
+        if (Math.abs(f - Band.NEWS) < 0.6 || Math.abs(f - Band.STORY) < 0.6 || Math.abs(f - Band.WX) < 0.6 || Math.abs(f - Net.KHZ) < 0.6 || Math.abs(f - OLD_TIMER_KHZ) < 0.6 || Math.abs(f - Elmer.KHZ) < 0.6) return false;
         for (int k = 0; k < upTo; k++) if (Math.abs(khz[k] - f) < 0.5) return false;
         return true;
     }

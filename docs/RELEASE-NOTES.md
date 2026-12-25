@@ -38,15 +38,27 @@ The other station is patient. It asks again kindly, slows down when you ask, and
 3. Key the suggested text. The line *You sent* shows what the phone read; if it is wrong, type what you meant and tap *That's not what I sent*.
 
 **The weather station**
-1. Band tab: tune to 7000 kHz (the Signal buttons stop there). A bulletin, then a minute of quiet.
-2. For real weather: Settings > *Weather station, 7000 kHz* > **Real**, type your town, tap **Find**.
+1. Band tab: tune to 7017 kHz (the Signal buttons stop there). A bulletin, then a minute of quiet.
+2. For real weather: Settings > *Weather station, 7017 kHz* > **Real**, type your town, tap **Find**.
 
 **Stories**
 1. Settings > *Story station, 7010 kHz*: choose one of the five nets, or **Add a .txt file** of your own.
 2. Band tab: tune to 7010 kHz. The stations talk to each other, each at its own pitch. The story waits while you are tuned away and resumes where you stopped.
 3. Tap the *Story:* line to pick an episode, move along the story, or hear the last over again. How the files work, and a prompt for making new nets: docs/STORIES.md.
 
-## New in {{VERSION}}: the Elmer teaches words, your place in the course, your own CQ
+## New in {{VERSION}}: a steady radio in a contact, a readable partner, the band plan
+
+- **In a contact the radio stays as it is.** The waterfall keeps its size, and Filter, Binaural and Play stay under it, so you can switch to Narrow for a weak station. Only the knob and the station line make way; the dial and the S-meter show in the corner of the waterfall, and a tap on the waterfall tunes. The Say row no longer repeats AGN? and QRS, which are in the row above and go at once.
+- **The station that answers your CQ can be copied.** It used to get a random path, sometimes 30 dB down and fading. Now it comes in at S8 to S9 (a far one a little weaker) and fades only gently. The same goes for the patient partners of the lessons and the stranger at the end of the course. The hiss rising when you move from a strong station to an empty frequency is the receiver's AGC, as on a real rig; with a readable partner the AGC pulls it down again while the partner sends.
+- **The woodpecker is quieter and comes less often.** About 5 dB quieter, never louder than 4 dB under a full-strength station. With Sometimes a session of a few minutes every hour and a half or so, with Often every 20 minutes.
+- **The band plan, as on the real band in IARU Region 1.**
+  - The plan itself (in force since October 2020) gives 7000 to 7040 kHz to CW and names one centre of activity: QRP at 7030.
+  - The rest is custom, and the stations now follow it: long-distance and fast operators low in the band, contest stations below 7025 (Region 1 has had no contest segment since 2011; each contest sets its own), parks near 7024 (the WWFF frequency), summits around 7032 (SOTA in Europe), beginners high in the segment. FISTS and your Elmer stay on 7028.
+  - A thin ribbon along the top of the waterfall shows it: DX, WWFF, the slow corner, QRP, SOTA. A name shows only where there is room; zoom in for the rest.
+  - The weather station moved from 7000 kHz to 7017 kHz. Nobody keys on the band edge itself, and the bottom of the band is where the DX is. The news (7020) and the story (7010) stay; real 40 m has no CW news or weather stations in Region 1, so they sit where no real group gathers.
+- Not tried on a phone yet. The screens were tested in a browser at phone size with the scripted page test; the band, the partner's level and the woodpecker were measured on a PC.
+
+## Earlier, in 2.26.0: the Elmer teaches words, your place in the course, your own CQ
 
 - **Lessons of words before the steps.** Before a step that brings new words, your Elmer teaches them in a short lesson (15 lessons, one to three words each): DE and K; UR, RST, 599; TNX, FER, QSO; 73 and SK; HR; QTH; HW?; RIG and ANT; WX and TEMP; QRP, QSL, DX; FB, HI, BTW; QRL? and CQ; QRM, QRS, PSE; QSP, AGN, WA; QRZ?, HPE, CUAGN. In the Skeds list each lesson sits above its step, with its words in plain English.
 - **Like a real teacher, in Morse only.**

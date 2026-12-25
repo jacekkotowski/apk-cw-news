@@ -12,10 +12,10 @@ final class Radar {
     /** Pulses per second: mostly the classic 10, sometimes faster, rarely a 50 Hz buzz. */
     private static final double[] PRF = {10, 10, 10, 10, 12.5, 16.7, 20, 50};
     /** Mean minutes between sessions, and the length of a session in minutes. */
-    private static final double[] EVERY_MIN = {0, 40, 6};
-    private static final double LEN_MIN = 3, LEN_SPREAD_MIN = 9, HOP_MIN_S = 60, HOP_SPREAD_S = 180;
-    /** Strength through the normal filter, in dB against a full-strength (S9) station: median and spread. */
-    private static final double LEVEL_DB = -6, LEVEL_SIGMA_DB = 4;
+    private static final double[] EVERY_MIN = {0, 90, 20};
+    private static final double LEN_MIN = 2, LEN_SPREAD_MIN = 6, HOP_MIN_S = 60, HOP_SPREAD_S = 180;
+    /** Strength through the normal filter, in dB against a full-strength (S9) station: median, spread and the loudest it gets. */
+    private static final double LEVEL_DB = -11, LEVEL_SIGMA_DB = 3, LEVEL_MAX_DB = -4;
     /** Impulses in a pulse and how long the pulse lasts. */
     private static final int IMPULSES = 6;
     private static final double PULSE_S = 0.0015, EDGE_KHZ = 0.5;
@@ -53,7 +53,7 @@ final class Radar {
     }
     private double wide() { return wr.uniform(); }
 
-    /** Off, Sometimes (a session every 40 minutes or so) or Often (every 6). */
+    /** Off, Sometimes (a session of a few minutes every hour and a half or so) or Often (every 20 minutes). */
     void setMode(int m) {
         int n = Math.max(OFF, Math.min(OFTEN, m));
         if (n == mode) return;
@@ -75,7 +75,7 @@ final class Radar {
         left = (LEN_MIN + LEN_SPREAD_MIN * r.uniform()) * 60;
         prf = PRF[r.nextInt(PRF.length)];
         period = rate / prf;
-        level = Math.pow(10, Math.min(6, LEVEL_DB + LEVEL_SIGMA_DB * r.gauss()) / 20);
+        level = Math.pow(10, Math.min(LEVEL_MAX_DB, LEVEL_DB + LEVEL_SIGMA_DB * r.gauss()) / 20);
         fadeW = 2 * Math.PI / (20 + 40 * r.uniform());
         hopNow();
     }

@@ -670,7 +670,7 @@ public class T {
             }
             if (!any) silent++;
             if (q.kind == Qso.RAGCHEW && any && !all) oneSided++;
-            if (q.kind == Qso.QUICK && q.tx.get(0).text.contains("POTA")) { parks++; if (q.zone == Qso.QRP_CORNER) corner++; }
+            if (q.kind == Qso.QUICK && q.tx.get(0).text.contains("POTA")) { parks++; if (q.zone == Qso.PARK) corner++; }
             if (q.kind == Qso.CQ && q.style[0] == Qso.NOVICE) { novices++; if (q.zone == Qso.SLOW_END) slowCq++; }
             if (q.kind != Qso.RAGCHEW && q.kind != Qso.SKED) continue;
             for (Qso.Tx t : q.tx) {
@@ -686,19 +686,24 @@ public class T {
         check("some contacts are heard from one side only: " + oneSided, oneSided > 10);
         check("hardly any contact is wholly out of reach: " + silent, silent < 60);
         check("reports were checked: " + reports, reports > 2000);
-        check("park stations gather in the QRP corner: " + corner + " of " + parks, parks > 50 && corner == parks);
+        check("park stations gather near 7024, the WWFF frequency: " + corner + " of " + parks, parks > 50 && corner == parks);
         check("a beginner calls CQ at the slow end: " + slowCq + " of " + novices, novices > 20 && slowCq == novices);
         int tests = 0, quick = 0, fast = 0;
         for (int n = 0; n < 800; n++) {
             Qso q = Qso.generate(r, new Qso.Scene(10, 14, eu, euLon, true, true), null);
-            if (q.kind == Qso.QUICK) { quick++; if (q.tx.get(0).text.contains("TEST")) { tests++; if (q.zone == Qso.FAST_END) fast++; } }
+            if (q.kind == Qso.QUICK) { quick++; if (q.tx.get(0).text.contains("TEST")) { tests++; if (q.zone == Qso.CONTEST) fast++; } }
         }
-        check("a contest weekend is mostly contest stations at the fast end: " + tests + " of 800", tests > 480 && tests == quick && fast == tests);
+        check("a contest weekend is mostly contest stations in the lower part of the band: " + tests + " of 800", tests > 480 && tests == quick && fast == tests);
         int weekday = 0;
         for (int n = 0; n < 800; n++) { Qso q = Qso.generate(r, new Qso.Scene(10, 14, eu, euLon, false, false), null); if (q.kind == Qso.QUICK && q.tx.get(0).text.contains("TEST")) weekday++; }
         check("few contest stations in the week: " + weekday, weekday < 40);
-        for (int z = 0; z < 4; z++) { double[] zr = Band.zoneRange(z); check("zone " + z + " is inside the band", zr[0] >= Band.LOW && zr[1] <= Band.HIGH && zr[1] - zr[0] > 5); }
-        check("the QRP corner is around 7030", Band.zoneRange(Qso.QRP_CORNER)[0] < 7030 && Band.zoneRange(Qso.QRP_CORNER)[1] > 7030);
+        // The IARU Region 1 plan: CW from 7000 to 7040 kHz, QRP at 7030; the customs around it.
+        for (int z = 0; z <= Qso.CONTEST; z++) { double[] zr = Band.zoneRange(z); check("zone " + z + " is inside the CW segment, off its edge", zr[0] >= Band.LOW + 0.3 && zr[1] <= Band.HIGH - 0.3 && zr[1] - zr[0] >= 1.5); }
+        java.util.function.BiPredicate<Integer, Double> around = (z, f) -> Band.zoneRange(z)[0] < f && Band.zoneRange(z)[1] > f;
+        check("QRP gathers around 7030, parks around 7024, summits around 7032", around.test(Qso.QRP_CORNER, 7030.0) && around.test(Qso.PARK, 7024.0) && around.test(Qso.SUMMIT, 7032.0));
+        check("long-distance stations low in the band, contests in its lower part, beginners high", Band.zoneRange(Qso.FAST_END)[1] <= 7010 && Band.zoneRange(Qso.CONTEST)[1] <= 7025 && Band.zoneRange(Qso.SLOW_END)[0] >= 7034);
+        String pj = new Band(R, 1, 5, null).planJson();
+        check("the plan ribbon: QRP at 7030, WWFF at 7024, SOTA at 7032, DX low", pj.contains("{\"lo\":7030.00,\"hi\":7030.00,\"c\":\"QRP\"") && pj.contains("\"c\":\"WWFF\"") && pj.contains("\"c\":\"SOTA\"") && pj.contains("{\"lo\":7000.00,\"hi\":7010.00,\"c\":\"DX\""));
 
         // A band with a place and a date: quieter at night than in the evening, and it knows the contest.
         int[] busyAt = new int[2];
@@ -1294,7 +1299,8 @@ public class T {
         }
         return h;
     }
-    static void bandUnchanged() { eq("band with the story off unchanged", bandHash(null), -3495697929261530587L); }
+    // 2.27.0: the band follows the IARU Region 1 plan and its customs (Band.zoneRange), and the weather station moved to 7017.
+    static void bandUnchanged() { eq("band with the story off unchanged", bandHash(null), 4086908838217147272L); }
 
     // ---- the story station ----
     static final double[] SB = new double[960];
@@ -2156,36 +2162,38 @@ public class T {
         check("a storm on the band is a thunderstorm on the station", stormSays);
         eq("made up observation time is the hour", WxStation.madeUp(1, 1, 8, 50, 7.9, false).hhmm, "0700");
 
-        // On the band: at 7000.0, its own random source, real or made up, a minute between bulletins.
+        // On the band: at 7017.0, clear of the band edge and of the places where real activity gathers, its own random
+        // source, real or made up, a minute between bulletins.
+        check("the weather station is inside the CW segment, off its edge and off the calling frequencies", Band.WX > Band.LOW + 5 && Band.WX < Band.HIGH - 5 && Math.abs(Band.WX - 7024) > 2 && Math.abs(Band.WX - Band.NEWS) > 2);
         Band b = new Band(R, 41, 5, null);
         b.setActivity(0); b.setSpeed(25, 25);
         b.setClock(5, 10);
         eq("off by default", b.wxJson(), "{\"on\":false}");
         b.setWx(true);
-        check("next() reaches it", Math.abs(b.next(7001, -1) - Band.WX) < 1e-9);
-        check("no CQ room there", !b.clearAt(7000.1));
+        check("next() reaches it", Math.abs(b.next(Band.WX + 0.3, -1) - Band.WX) < 1e-9);
+        check("no CQ room there", !b.clearAt(Band.WX + 0.1));
         String made = b.wxBulletin();
         check("made-up weather at first", made.startsWith("VVV VVV VVV DE QWX") && b.wxJson().contains("\"real\":false"));
         b.setWxData(o, "Berlin", 52.5);
-        run(b, 7000, 3, Rx.NORMAL, 1);
+        run(b, Band.WX, 3, Rx.NORMAL, 1);
         check("it starts within three seconds", b.wxJson().contains("\"sending\":true"));
-        run(b, 7000, 6, Rx.NORMAL, 1);
-        check("copied from the start", b.copy(7000).contains("QWX: VVV VVV"));
-        check("the follow stays on it", Double.isNaN(b.follow(7000, 8, 30)));
-        check("in the waterfall", b.waterfallJson().contains("7000.0"));
+        run(b, Band.WX, 6, Rx.NORMAL, 1);
+        check("copied from the start", b.copy(Band.WX).contains("QWX: VVV VVV"));
+        check("the follow stays on it", Double.isNaN(b.follow(Band.WX, 8, 30)));
+        check("in the waterfall", b.waterfallJson().contains("7017.0"));
         // The rest of the bulletin, then the pause: by then the real weather is in the next one.
         double end = -1, quiet = 0, gap = 0;
         for (int i = 0; i < 100 * 400; i++) {
-            run(b, 7000, 0.01, Rx.NORMAL, 1);
+            run(b, Band.WX, 0.01, Rx.NORMAL, 1);
             boolean on = b.wxJson().contains("\"sending\":true");
             if (!on) quiet += 0.01; else { if (quiet > 1) { gap = quiet; break; } quiet = 0; }
         }
         check("a minute between bulletins: " + gap, gap > 59.5 && gap < 62);
         check("the next one is real", b.wxBulletin().contains("WX BERLIN OBS 1945Z") && b.wxJson().contains("\"real\":true") && b.wxJson().contains("\"place\":\"Berlin\""));
-        check("the whole first (made-up) bulletin was copied", b.copy(7000).contains(made.substring(made.indexOf("FCST")).replace("<AR>", "").trim()));
+        check("the whole first (made-up) bulletin was copied", b.copy(Band.WX).contains(made.substring(made.indexOf("FCST")).replace("<AR>", "").trim()));
         b.setWx(false);
         eq("off again", b.wxJson(), "{\"on\":false}");
-        check("off: 7000 is free", Math.abs(b.next(7001, -1) - Band.WX) > 1e-6 || b.clearAt(7000.1));
+        check("off: its frequency is free", Math.abs(b.next(Band.WX + 0.3, -1) - Band.WX) > 1e-6 || b.clearAt(Band.WX + 0.1));
     }
 
     // ---- F4: the regulars, the QRS net, straight key night ----
@@ -2406,15 +2414,18 @@ public class T {
         run(b, 7020, 60, Rx.NORMAL, 1);
         check("copy: the news is not a contact", b.copyJson().equals("null"));
         String got = "null"; double f = 7000.5;
+        java.util.List<Double> tuned = new java.util.ArrayList<>();
         for (int tries = 0; tries < 12 && got.equals("null"); tries++) {
-            f = b.next(f, 1);
+            f = b.next(f, 1); tuned.add(f);
             for (int i = 0; i < 90 && got.equals("null") && b.clearAt(f) == false; i++) { run(b, f, 5, Rx.NORMAL, 1); got = b.copyJson(); }
         }
         check("copy: after a contact heard to its end: " + got, !got.equals("null") && got.contains("\"ask\":[["));
         CopyCheck bc = b.copyCheck();
         String[][] all = new String[2][4];
         for (int k = 0; k < 2; k++) for (int i = 0; i < 4; i++) all[k][i] = bc.sent[k][i];
-        check("copy: everything right is 100", bc.score(bc.grade(all)) == 100 && Math.abs(bc.khz - f) < 0.6);
+        // The check is for a contact the listener was tuned to (it may end after they have tuned on, in a pause).
+        boolean onIt = false; for (double x : tuned) onIt |= Math.abs(bc.khz - x) < 0.6;
+        check("copy: everything right is 100, for a contact that was tuned to", bc.score(bc.grade(all)) == 100 && onIt);
         bc.done = true;
         check("copy: checked, not offered again", b.copyJson().equals("null"));
     }
@@ -3701,6 +3712,43 @@ public class T {
         check("place: all done, set back to step 5", Elmer.nextLine(all).equals(" Next: Your name.") && all.next() == 5);
     }
 
+    /** The station that answers your CQ (or a lesson's partner) can be copied: S8 to S9 whatever its path, fading gently. */
+    static void readablePartner() {
+        double lo = Rx.lo(Rx.NARROW, 600), hi = Rx.hi(Rx.NARROW, 600), nz = Math.pow(10, -24 / 20.0);
+        double[] lr = new double[960];
+        Rx quiet = new Rx(R, 3); quiet.tune(lo, hi, 600, false);
+        double sn = 0; int cn = 0;
+        for (int blk = 0; blk < 300; blk++) {
+            java.util.Arrays.fill(lr, 0); quiet.process(lr, 480, nz, nz, Rx.AGC_OFF);
+            if (blk >= 50) for (int i = 0; i < 480; i++) { sn += lr[2 * i] * lr[2 * i]; cn++; }
+        }
+        double noise = Math.sqrt(sn / cn);
+        double[] peak = new double[2];
+        double[] losses = {0, 38};
+        for (int k = 0; k < 2; k++) {
+            peak[k] = 1e9;
+            for (long seed = 1; seed <= 3; seed++) {
+                Band b = new Band(R, seed, 5, null); b.setActivity(0);
+                Partner p = Partner.answering(new Dsp.Rng(seed), b.scene(), me(0), 0, Partner.STANDARD);
+                p.op().lossDb = losses[k]; p.op().qsbDb = 14;
+                b.answerMe(7015.0, p, 0);
+                Rx rx = new Rx(R, 3); rx.tune(lo, hi, 600, false);
+                double top = 0;
+                for (int blk = 0; blk < 1200; blk++) {
+                    java.util.Arrays.fill(lr, 0);
+                    b.render(lr, 480, 7015.0, 600, lo, hi, 1);
+                    rx.process(lr, 480, 0, 0, Rx.AGC_OFF);
+                    double s2 = 0; for (int i = 0; i < 480; i++) s2 += lr[2 * i] * lr[2 * i];
+                    top = Math.max(top, Math.sqrt(s2 / 480));
+                }
+                peak[k] = Math.min(peak[k], top);
+            }
+        }
+        double snr = 20 * Math.log10(peak[1] / noise), far = 20 * Math.log10(peak[1] / peak[0]);
+        check(String.format(java.util.Locale.ROOT, "a far, fading station that answers you is still well above the noise in the narrow filter: %.1f dB", snr), snr >= 7);
+        check(String.format(java.util.Locale.ROOT, "a far station that answers you is a little weaker than a near one: %.1f dB", far), far < -1 && far > -6);
+    }
+
     static void ownCq() {
         Profile me = me(0);
         // ---- Call CQ: you send it; the station answers only after it ----
@@ -4036,7 +4084,7 @@ public class T {
         if (a.length == 1 && a[0].equals("soak")) { soak(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("spatial")) { spatial(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("skeds")) { skeds(); System.out.println(ok + " passed, " + bad + " failed"); return; }
-        if (a.length == 1 && a[0].equals("practice")) { practice(); place(); ownCq(); System.out.println(ok + " passed, " + bad + " failed"); return; }
+        if (a.length == 1 && a[0].equals("practice")) { practice(); place(); ownCq(); readablePartner(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("practiceTalk")) { talk.setLength(0); practice(); System.out.println(talk); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("skedtalk")) { skedTalk(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("lesson")) { lessons(); System.out.println(ok + " passed, " + bad + " failed"); return; }
@@ -4045,7 +4093,7 @@ public class T {
         if (a.length == 1 && a[0].equals("f7")) { sounder(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("f6")) { copyPractice(); hand(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("f5")) { pileup(); dx(); crowdOnBand(); System.out.println(ok + " passed, " + bad + " failed"); return; }
-        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); wx(); regulars(); net(); logbook(); pileup(); dx(); crowdOnBand(); copyPractice(); hand(); sounder(); paddleSpacing(); glass(); offFrequency(); ionosphere(); lessons(); spatial(); skeds(); practice(); place(); ownCq(); soak(); if (a.length == 0) { audio(); receiver(); noise(); }
+        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); wx(); regulars(); net(); logbook(); pileup(); dx(); crowdOnBand(); copyPractice(); hand(); sounder(); paddleSpacing(); glass(); offFrequency(); ionosphere(); lessons(); spatial(); skeds(); practice(); place(); ownCq(); readablePartner(); soak(); if (a.length == 0) { audio(); receiver(); noise(); }
         if (a.length == 1 && a[0].equals("targets")) learnerTargets();
         if (a.length > 1) { FeedParser.Feed f = FeedParser.parse(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(a[1])), "https://x.example/"); System.out.println("real feed: " + f.title + ", " + f.items.size() + " items, first: " + TextNorm.story(f.title, f.items.get(0).title, f.items.get(0).summary, 1, true)); }
         System.out.println(ok + " passed, " + bad + " failed");

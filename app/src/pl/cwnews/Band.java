@@ -17,8 +17,8 @@ final class Band {
     static final double LOW = 7000, HIGH = 7040, NEWS = 7020;
     /** The story station: a net from a Script, keyed only while the listener is tuned to it. */
     static final double STORY = 7010;
-    /** The old-time weather station (WxStation), at the bottom edge of the dial. Off unless the service turns it on. */
-    static final double WX = 7000.0;
+    /** The old-time weather station (WxStation), off the band edge and off the calling frequencies. Off unless the service turns it on. */
+    static final double WX = 7017.0;
     /** Silence between two weather bulletins. */
     static final double WX_PAUSE_S = 60;
     private static final int STORY_CHUNK = 20;
@@ -27,6 +27,8 @@ final class Band {
     private static final int LOG_CHARS = 700;
     /** Below this strength (about 40 dB under a full signal) a station cannot be copied. */
     private static final double UNHEARD = PEAK * 0.01;
+    /** How strong a station that answers the user is: the path loss it is given, 1 to 7 dB (S8 to S9), and its deepest fading. */
+    static final double ANSWER_LOSS_DB = 1, ANSWER_LOSS_PER_DB = 0.15, ANSWER_QSB_DB = 3;
 
     interface Headlines { String next(); }
 
@@ -234,23 +236,49 @@ final class Band {
         return Math.max(2, Math.min(slots.size() + (contest != null ? 2 : 0), (int) Math.round(slots.size() * f)));
     }
 
-    /** The part of the band, in kHz, where that kind of contact gathers. */
+    /**
+     * The part of the band, in kHz, where that kind of contact gathers. The IARU Region 1 band plan (in force since
+     * October 2020) gives 7000 to 7040 kHz to CW and names one centre of activity, QRP at 7030; the rest is custom:
+     * long-distance stations low in the band, contest stations in the lower part (Region 1 has had no contest segment
+     * since 2011, each contest sets its own), parks near 7024 (the WWFF frequency), summits around 7032 (SOTA in
+     * Europe), slow and beginning operators high in the segment. Nobody keys on the band edge itself.
+     */
     static double[] zoneRange(int zone) {
-        return zone == Qso.FAST_END ? new double[]{LOW + 0.3, 7012} : zone == Qso.QRP_CORNER ? new double[]{7027, 7034} : zone == Qso.SLOW_END ? new double[]{7033, HIGH - 0.3} : new double[]{LOW + 0.3, HIGH - 0.3};
+        switch (zone) {
+            case Qso.FAST_END: return new double[]{LOW + 0.5, 7009.5};
+            case Qso.CONTEST: return new double[]{LOW + 0.5, 7025};
+            case Qso.PARK: return new double[]{7023.5, 7025.5};
+            case Qso.QRP_CORNER: return new double[]{7029.2, 7031};
+            case Qso.SUMMIT: return new double[]{7031.5, 7034};
+            case Qso.SLOW_END: return new double[]{7034.5, HIGH - 0.3};
+            default: return new double[]{LOW + 0.5, HIGH - 0.3};
+        }
     }
+
+    /**
+     * The band plan as a ribbon over the waterfall: {lo, hi, label, priority (which label stays when they crowd),
+     * kind}. A point (lo == hi) is a calling frequency. QRP is the band plan's own; the others are customs.
+     */
+    static final Object[][] PLAN = {
+        {LOW, 7010.0, "DX", 3, "dx"},
+        {7024.0, 7024.0, "WWFF", 1, "park"},
+        {7030.0, 7030.0, "QRP", 5, "qrp"},
+        {7032.0, 7032.0, "SOTA", 2, "sota"},
+    };
 
     private double freeFrequency(int zone) {
         for (int tries = 0; tries < 30; tries++) {
             // Most stations go where their kind gathers; some do not care, and a full corner spills over.
             double[] z = zoneRange(tries < 12 && rng.chance(0.85) ? zone : Qso.ANYWHERE);
             double f = z[0] + (z[1] - z[0]) * rng.uniform();
-            boolean ok = Math.abs(f - NEWS) > 0.4 && (st == null || Math.abs(f - STORY) > 0.4) && (netSt == null || Math.abs(f - Net.KHZ) > 0.5) && !inCrowd(f) && !nearElmer(f);
+            boolean ok = Math.abs(f - NEWS) > 0.4 && (st == null || Math.abs(f - STORY) > 0.4) && (wx == null || Math.abs(f - WX) > 0.4) && (netSt == null || Math.abs(f - Net.KHZ) > 0.5) && !inCrowd(f) && !nearElmer(f);
             for (Station s : slots) if (s.qso != null && Math.abs(s.khz - f) < MIN_GAP_KHZ) ok = false;
             if (ok) return f;
         }
-        double f = LOW + 0.3 + (HIGH - LOW - 0.6) * rng.uniform();
-        // No extra draw for this, so the band's random sequence is the same with and without a story.
+        double f = LOW + 0.5 + (HIGH - LOW - 0.8) * rng.uniform();
+        // No extra draw for this, so the band's random sequence is the same with and without a story or the weather.
         if (st != null && Math.abs(f - STORY) <= 0.4) f = f < STORY ? STORY - 0.41 : STORY + 0.41;
+        if (wx != null && Math.abs(f - WX) <= 0.4) f = f < WX ? WX - 0.41 : WX + 0.41;
         return f;
     }
 
@@ -1229,7 +1257,8 @@ final class Band {
 
     /**
      * The band plan for the waterfall: the stations that keep to one frequency, as {"k": kHz, "c": label, "t": what,
-     * "on": whether on the air now, "me": the Elmer}, and the slow corner as {"lo","hi"} (or null).
+     * "on": whether on the air now, "me": the Elmer}, the slow corner as {"lo","hi"} (or null), and the plan's
+     * segments and calling frequencies (PLAN) as {"lo","hi","c","p","g"}.
      */
     synchronized String planJson() {
         StringBuilder b = new StringBuilder("{\"st\":[");
@@ -1241,7 +1270,12 @@ final class Band {
         if (regs != null) n = planItem(b, n, Net.KHZ, regs.ops[Regulars.NET_CONTROL].call, netSt != null ? "the QRS net, on now" : "the QRS net, Wednesdays", netSt != null, false);
         if (elmer != null) n = planItem(b, n, Elmer.KHZ, elmer.call, "your Elmer", elmSt != null && (elmSt.key != null || elmSt.live != null), true);
         if (crowd instanceof Dx) n = planItem(b, n, crowd.baseKhz(), ((Dx) crowd).dxCall, "a rare station, split", true, false);
-        b.append("],\"slow\":").append(slowCorner ? "{\"lo\":" + num(SLOW_LO) + ",\"hi\":" + num(SLOW_HI) + "}" : "null").append('}');
+        b.append("],\"slow\":").append(slowCorner ? "{\"lo\":" + num(SLOW_LO) + ",\"hi\":" + num(SLOW_HI) + "}" : "null").append(",\"seg\":[");
+        for (int i = 0; i < PLAN.length; i++) {
+            Object[] g = PLAN[i];
+            b.append(i > 0 ? "," : "").append("{\"lo\":").append(num((Double) g[0])).append(",\"hi\":").append(num((Double) g[1])).append(",\"c\":").append(quote((String) g[2])).append(",\"p\":").append(g[3]).append(",\"g\":").append(quote((String) g[4])).append('}');
+        }
+        b.append("]}");
         return b.toString();
     }
 
@@ -1603,6 +1637,9 @@ final class Band {
         if (s == null) for (Station x : slots) { s = x; break; }
         if (s == null) return false;
         Qso q = Qso.live(p.op());
+        // A station that answers you is one you can copy: S8 to S9, a far one a little weaker, and fading only gently.
+        q.lossDb[0] = ANSWER_LOSS_DB + Math.min(40, Math.max(0, q.lossDb[0])) * ANSWER_LOSS_PER_DB;
+        q.qsbDb[0] = Math.min(ANSWER_QSB_DB, q.qsbDb[0]);
         Qso.Tx first = p.first();
         if (first != null) q.tx.add(first);
         s.qso = q; s.khz = txKhz; s.live = p;
