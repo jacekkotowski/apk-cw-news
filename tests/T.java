@@ -1302,6 +1302,89 @@ public class T {
     // 2.27.0: the band follows the IARU Region 1 plan and its customs (Band.zoneRange), and the weather station moved to 7017.
     static void bandUnchanged() { eq("band with the story off unchanged", bandHash(null), 4086908838217147272L); }
 
+    // 2.28.0: seven bands. 40 m stays as it was (the hashes above); the others are tested here.
+    static void bands() {
+        // The plan and the edges.
+        Hf b20 = Hf.of(Hf.M20), b2 = Hf.of(Hf.M2);
+        check("20 m edges", b20.lo == 14000 && b20.hi == 14101 && b20.cwHi == 14070);
+        check("bands by kHz", Hf.at(3540) == Hf.of(Hf.M80) && Hf.at(7020) == Hf.of(Hf.M40) && Hf.at(14030) == b20 && Hf.at(50090) == Hf.of(Hf.M6) && Hf.at(144050) == b2 && Hf.at(10120) == null);
+        eq("ADIF band names", Hf.of(Hf.M80).adif + Hf.of(Hf.M15).adif + b2.adif, "80m15m2m");
+        java.util.Map<String, Object[]> m = new java.util.HashMap<>();
+        for (Object[] g : b20.plan) m.put((String) g[2], g);
+        check("20 m plan: QRS 14055, FISTS 14058, QRP 14060, SOTA 14062", (Double) m.get("QRS")[0] == 14055 && (Double) m.get("FISTS")[0] == 14058 && (Double) m.get("QRP")[0] == 14060 && (Double) m.get("SOTA")[0] == 14062);
+        check("20 m plan: ragchew 14030-14052, contest only on contest days", (Double) m.get("RAGCHEW")[0] == 14030 && (Double) m.get("RAGCHEW")[1] == 14052 && (Integer) m.get("CONTEST")[5] == Hf.CONTEST_ONLY);
+        check("noise falls from 80 m to 2 m, 1 on 40 m", Hf.of(Hf.M80).noiseGain() > 1 && Hf.of(Hf.M40).noiseGain() == 1 && b20.noiseGain() > Hf.of(Hf.M10).noiseGain() && Hf.of(Hf.M10).noiseGain() > b2.noiseGain());
+        check("static fades with frequency, none on 2 m", Hf.of(Hf.M80).staticK > 1 && Hf.of(Hf.M10).staticK < 0.3 && b2.staticK == 0);
+        check("a flare fades 80 m more than 10 m", Band.skyFactor(false, true, 0, 1, 0, Hf.of(Hf.M80).flareDb) < Band.skyFactor(false, true, 0, 1, 0, Hf.of(Hf.M10).flareDb));
+        // Propagation from central Europe in December.
+        Prop.Cond c = new Prop.Cond();
+        check("20 m to North America: open at 14 UTC, closed at 02", Prop.path(b20, 50, 15, 40, -75, 11, 14, c).db + 20 < Prop.path(b20, 50, 15, 40, -75, 11, 2, c).db);
+        check("80 m over 1000 km: better at night", Prop.path(Hf.of(Hf.M80), 50, 15, 45, 2, 11, 22, c).db + 6 < Prop.path(Hf.of(Hf.M80), 50, 15, 45, 2, 11, 12, c).db);
+        check("2 m: 150 km by line of sight, not 900 km", Prop.path(b2, 50, 15, 51, 16.5, 11, 12, c).db + 20 < Prop.path(b2, 50, 15, 45, 7, 11, 12, c).db);
+        Prop.Cond es = new Prop.Cond(); es.es = 0.8; es.esLat = 46; es.esLon = 9;
+        Prop.Path pe = Prop.path(Hf.of(Hf.M6), 50, 15, 42, 3, 5, 12, es);
+        check("6 m: sporadic E opens 1200 km", pe.via == Prop.VIA_ES && pe.db + 20 < Prop.path(Hf.of(Hf.M6), 50, 15, 42, 3, 5, 12, c).db);
+        // Sporadic E is a summer thing.
+        int june = 0, nov = 0;
+        for (int d = 1; d <= 30; d++) { boolean j = false, n = false; for (double h = 8; h < 21; h += 0.5) { j |= Openings.at(2026, 5, d, h, 50, 15, 0).es > 0.3; n |= Openings.at(2026, 10, d, h, 50, 15, 0).es > 0.3; } june += j ? 1 : 0; nov += n ? 1 : 0; }
+        check("sporadic E on many June days, few November days: " + june + " " + nov, june >= 10 && nov <= 4);
+        check("meteors: more at dawn, more in the Geminids", Openings.meteors(11, 3, 6) > Openings.meteors(11, 3, 18) && Openings.meteors(11, 14, 6) > 2 * Openings.meteors(11, 3, 6));
+        // The NCDXF beacons: 4U1UN on 14100 at the top of the hour, one turn later on each higher band.
+        check("NCDXF turns", Band.NCDXF[Band.ncdxfAt(0, 0)].equals("4U1UN") && Band.NCDXF[Band.ncdxfAt(10, 0)].equals("VE8AT") && Band.NCDXF[Band.ncdxfAt(20, 2)].equals("4U1UN") && Band.ncdxfAt(179, 0) == 17);
+        // Switching: the 40 m specials stay on 40 m, and come back with it.
+        Band b = new Band(8000, 12345, 11, null);
+        b.setPlace(50, 15); b.setClock(11, 25, 5, 13.0); b.setYear(2026); b.setActivity(2); b.setWeather(Sky.STATIC);
+        double[] lr = new double[800];
+        for (int i = 0; i < 200; i++) b.render(lr, 400, 7020, 600, 300, 900, 1);
+        check("40 m plan has the news", b.planJson().contains("NEWS"));
+        check("to 20 m", b.setHf(Hf.M20) && b.hf() == b20);
+        for (int i = 0; i < 20 * 60; i++) b.render(lr, 400, 14030, 600, 300, 900, 1);
+        String pj = b.planJson(), wf = b.waterfallJson();
+        check("20 m: no news, no story, no Elmer", !pj.contains("NEWS") && !pj.contains("STORY") && !wf.contains("[70"));
+        check("20 m: stations heard by day", heardOn(wf, 14000, 14070) >= 3);
+        check("20 m: the NCDXF beacon and FT8 on the waterfall", wf.contains("[14100.00") && wf.contains("[14074."));
+        double nx = b.next(14030, 1);
+        check("next signal on 20 m stays on the band", !Double.isNaN(nx) && nx >= 14000 && nx <= 14101);
+        check("band words", b.bandsJson().contains("\"name\":\"20 m\",\"w\":\"DX\"") && b.bandsJson().split("\\{").length == 8);
+        // Night: 10 m is closed, its stations go quiet.
+        b.setClock(11, 25, 5, 21.0); b.setHf(Hf.M10);
+        for (int i = 0; i < 20 * 60; i++) b.render(lr, 400, 28030, 600, 300, 900, 1);
+        check("10 m closed at night: " + b.waterfallJson(), heardOn(b.waterfallJson(), 28000, 28070) <= 1 && b.sky().contains("closed"));
+        b.setHf(Hf.M40);
+        for (int i = 0; i < 200; i++) b.render(lr, 400, 7020, 600, 300, 900, 1);
+        check("back on 40 m: the news is there again", b.planJson().contains("NEWS") && b.hf().home());
+        // 2 m on a Geminids morning: the meteor-scatter station comes in bursts, mostly silent.
+        Band v = new Band(8000, 777, 11, null);
+        v.setPlace(50, 15); v.setClock(11, 14, 1, 5.0); v.setYear(2026); v.setActivity(2); v.setWeather(Sky.STATIC);
+        v.setHf(Hf.M2);
+        int on = 0, looks = 0;
+        for (int i = 0; i < 20 * 240; i++) {
+            v.render(lr, 400, 144100, 600, 300, 900, 1);
+            if (i % 5 == 0) for (double[] e : wfEntries(v.waterfallJson())) if (e[0] > 144098 && e[0] < 144102) { looks++; if (e[1] > 0.05) on++; }
+        }
+        check("meteor pings: heard now and then, mostly silent: " + on + " of " + looks, looks > 0 && on > 0 && on < looks / 3);
+        check("Geminids in the sky line", v.sky().contains("Geminids"));
+        // The aurora: 6 m signals from the north turn hoarse.
+        Band au = new Band(8000, 4242, 11, null);
+        au.setPlace(50, 15); au.setClock(11, 25, 5, 19.0); au.setYear(2026); au.setActivity(2); au.setWeather(Sky.AURORA);
+        au.setHf(Hf.M6);
+        for (int i = 0; i < 20 * 120; i++) au.render(lr, 400, 50050, 600, 300, 900, 1);
+        check("aurora on 6 m: " + au.sky(), au.sky().startsWith("Aurora") && au.bandsJson().contains("\"w\":\"aurora\"") && heardOn(au.waterfallJson(), 50030, 50100) >= 1);
+        // The log names the band.
+        Logbook.Rec r = new Logbook.Rec(); r.call = "DL1ABC"; r.khz = 14031.5; r.at = 1797100000000L; r.complete = true;
+        java.util.List<Logbook.Rec> l = new java.util.ArrayList<>(); l.add(r);
+        check("ADIF band from the frequency", Logbook.adif(l, "SP0CWN", "2.28.0", 1797100000000L).contains("<BAND:3>20m"));
+    }
+    static java.util.List<double[]> wfEntries(String json) {
+        java.util.List<double[]> l = new java.util.ArrayList<>();
+        for (String e : json.split("\\],\\[")) {
+            String[] f = e.replace("[", "").replace("]", "").split(",");
+            if (f.length >= 2 && !f[0].isEmpty()) try { l.add(new double[]{Double.parseDouble(f[0]), Double.parseDouble(f[1])}); } catch (NumberFormatException x) { }
+        }
+        return l;
+    }
+    static int heardOn(String json, double lo, double hi) { int n = 0; for (double[] e : wfEntries(json)) if (e[0] >= lo && e[0] <= hi && e[1] > 0.05) n++; return n; }
+
     // ---- the story station ----
     static final double[] SB = new double[960];
     /** Renders seconds of band at a dial, through a filter width, in blocks of 10 ms. */
@@ -4089,11 +4172,12 @@ public class T {
         if (a.length == 1 && a[0].equals("skedtalk")) { skedTalk(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("lesson")) { lessons(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("iono")) { ionosphere(); System.out.println(ok + " passed, " + bad + " failed"); return; }
+        if (a.length == 1 && a[0].equals("hf")) { contactsUnchanged(); bandUnchanged(); bands(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("fix")) { paddleSpacing(); glass(); offFrequency(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("f7")) { sounder(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("f6")) { copyPractice(); hand(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("f5")) { pileup(); dx(); crowdOnBand(); System.out.println(ok + " passed, " + bad + " failed"); return; }
-        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); wx(); regulars(); net(); logbook(); pileup(); dx(); crowdOnBand(); copyPractice(); hand(); sounder(); paddleSpacing(); glass(); offFrequency(); ionosphere(); lessons(); spatial(); skeds(); practice(); place(); ownCq(); readablePartner(); soak(); if (a.length == 0) { audio(); receiver(); noise(); }
+        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); bands(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); wx(); regulars(); net(); logbook(); pileup(); dx(); crowdOnBand(); copyPractice(); hand(); sounder(); paddleSpacing(); glass(); offFrequency(); ionosphere(); lessons(); spatial(); skeds(); practice(); place(); ownCq(); readablePartner(); soak(); if (a.length == 0) { audio(); receiver(); noise(); }
         if (a.length == 1 && a[0].equals("targets")) learnerTargets();
         if (a.length > 1) { FeedParser.Feed f = FeedParser.parse(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(a[1])), "https://x.example/"); System.out.println("real feed: " + f.title + ", " + f.items.size() + " items, first: " + TextNorm.story(f.title, f.items.get(0).title, f.items.get(0).summary, 1, true)); }
         System.out.println(ok + " passed, " + bad + " failed");

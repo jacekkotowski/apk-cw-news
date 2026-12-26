@@ -36,15 +36,24 @@ final class Qso {
         double qrn; boolean aurora;
         /** Straight key night: everyone keys with a straight key or a bug, and calls CQ SKN. */
         boolean skn;
+        /** The band (null: 40 m) and, on the others, the conditions there now. */
+        Hf band; Prop.Cond cond;
+        /**
+         * When maxKm is above 0: operators come from this far away from the listener, in km, whatever the propagation,
+         * and if az is set, from that direction (degrees from north, within 35); with no place there, from the nearest.
+         */
+        double minKm, maxKm, az = Double.NaN;
         Scene(int month, int hourUtc) { this(month, hourUtc, false, 0, 0, false, false); }
         Scene(int month, int hourUtc, double lat, double lon, boolean weekend, boolean contest) { this(month, hourUtc, true, lat, lon, weekend, contest); }
         private Scene(int month, int hourUtc, boolean here, double lat, double lon, boolean weekend, boolean contest) {
             this.month = month; this.hourUtc = hourUtc; this.here = here; this.lat = lat; this.lon = lon; this.weekend = weekend; this.contest = contest;
         }
     }
-    /** Parts of the band where kinds of stations gather: anywhere, the fast and DX end, the QRP corner, the slow end. */
-    /** Where in the band a contact gathers (Band.zoneRange): anywhere, the DX end, around 7030, the slow end, near 7024, near 7032, the contest part. */
-    static final int ANYWHERE = 0, FAST_END = 1, QRP_CORNER = 2, SLOW_END = 3, PARK = 4, SUMMIT = 5, CONTEST = 6;
+    /**
+     * Where in the band a contact gathers (Hf.zone): anywhere, the DX end, the QRP centre, the slow end, the WWFF
+     * frequency, the SOTA one, the contest part, and the ragchew part (on 40 m that is anywhere).
+     */
+    static final int ANYWHERE = 0, FAST_END = 1, QRP_CORNER = 2, SLOW_END = 3, PARK = 4, SUMMIT = 5, CONTEST = 6, CHAT = 7;
 
     final int kind;
     /** Where on the band this contact belongs (one of the constants above). */
@@ -351,7 +360,13 @@ final class Qso {
         }
 
         /** Path loss between two operators right now, or 0 when the scene has no place. */
-        double path(Op a, Op b) { return scene.here ? Prop.pathLossDb(a.lat, a.lon, b.lat, b.lon, month, hourUtc) : 0; }
+        double path(Op a, Op b) { return scene.here ? pathDb(a.lat, a.lon, b.lat, b.lon) : 0; }
+        /** Path loss between two places on the scene's band now (40 m: Prop.pathLossDb, as always). */
+        double pathDb(double lat1, double lon1, double lat2, double lon2) {
+            Hf b = scene.band;
+            if (b == null || b.home() || scene.cond == null) return Prop.pathLossDb(lat1, lon1, lat2, lon2, month, hourUtc);
+            return Prop.path(b, lat1, lon1, lat2, lon2, month, hourUtc, scene.cond).db;
+        }
         /** How many dB down one operator's signal is at the other's station. */
         double between(Op heard, Op me) { return Math.min(60, heard.baseDb + path(heard, me)); }
 
@@ -370,9 +385,15 @@ final class Qso {
                 for (int k = 0; k < w[i].length; k++) {
                     // Cities of one country share its place unless they carry their own, so work those out once.
                     if (k > 0 && c.lat[k] == c.lat[0] && c.lon[k] == c.lon[0] && c.utc[k] == c.utc[0]) { w[i][k] = w[i][0]; }
-                    else {
-                        double loss = Prop.pathLossDb(fromLat, fromLon, c.lat[k], c.lon[k], month, hourUtc);
-                        w[i][k] = c.hams / w[i].length * Prop.awake(hourUtc + c.utc[k], scene.weekend) * Math.max(0.004, Math.pow(10, -loss / 12));
+                    else if (scene.maxKm > 0) {
+                        double km = Prop.distanceKm(fromLat, fromLon, c.lat[k], c.lon[k]);
+                        double off = Double.isNaN(scene.az) ? 0 : Math.abs(((Prop.bearing(fromLat, fromLon, c.lat[k], c.lon[k]) - scene.az) % 360 + 540) % 360 - 180);
+                        double out = Math.max(0, Math.max(scene.minKm - km, km - scene.maxKm));
+                        w[i][k] = c.hams / w[i].length * (off <= 35 ? 1 : 1e-3 * Math.exp(-off / 30)) * (out == 0 ? 1 : 1e-4 * Math.exp(-out / 500));
+                    } else {
+                        double loss = pathDb(fromLat, fromLon, c.lat[k], c.lon[k]);
+                        // On 6 and 2 m a station out of reach is hardly ever on: stations come from where the band is open.
+                        w[i][k] = c.hams / w[i].length * Prop.awake(hourUtc + c.utc[k], scene.weekend) * Math.max(scene.band != null && scene.band.vhf() ? 0.0002 : 0.004, Math.pow(10, -loss / 12));
                     }
                     total += w[i][k];
                 }
@@ -397,6 +418,8 @@ final class Qso {
             o.name = o.yl ? c.yl[r.nextInt(c.yl.length)] : c.om[r.nextInt(c.om.length)];
             int city = where[1];
             o.city = c.city[city]; o.lat = c.lat[city]; o.lon = c.lon[city];
+            // Off 40 m a few hundred km matter (ground wave, skip zone, line of sight): spread the stations around their country's place.
+            if (scene.band != null && !scene.band.home()) { o.lat += 1.5 * r.gauss(); o.lon += 2.2 * r.gauss(); }
             o.ci = ci; o.utcOff = c.utc[city];
             o.hour = ((hourUtc + c.utc[city]) % 24 + 24) % 24;
 
@@ -438,7 +461,7 @@ final class Qso {
             double u = r.uniform();
             o.baseDb = Math.min(32, 2 + 28 * u * u + (o.qrp ? 5 : 0));
             // What the listener hears: the station's own strength less the path to the listener.
-            o.lossDb = Math.min(60, o.baseDb + (scene.here ? Prop.pathLossDb(scene.lat, scene.lon, o.lat, o.lon, month, hourUtc) : 0));
+            o.lossDb = Math.min(60, o.baseDb + (scene.here ? pathDb(scene.lat, scene.lon, o.lat, o.lon) : 0));
             o.qsbDb = 2 + 12 * r.uniform();
             room(o.id);
             spd[o.id] = o.speed;
@@ -488,7 +511,7 @@ final class Qso {
             o.hour = ((hourUtc + o.utcOff) % 24 + 24) % 24;
             weather(o);
             sknKey(o);
-            o.lossDb = Math.min(60, o.baseDb + (scene.here ? Prop.pathLossDb(scene.lat, scene.lon, o.lat, o.lon, month, hourUtc) : 0));
+            o.lossDb = Math.min(60, o.baseDb + (scene.here ? pathDb(scene.lat, scene.lon, o.lat, o.lon) : 0));
             room(o.id);
             spd[o.id] = o.speed;
             ops.add(o);
@@ -741,7 +764,7 @@ final class Qso {
             if (a.site != null) return a.site.equals("SOTA") ? SUMMIT : a.site.equals("POTA") ? PARK : QRP_CORNER;
             if (a.qrp && r.chance(0.7)) return QRP_CORNER;
             if (a.style == TERSE) return FAST_END;
-            return ANYWHERE;
+            return a.style == CHATTY ? CHAT : ANYWHERE;
         }
 
         void loneCq() {

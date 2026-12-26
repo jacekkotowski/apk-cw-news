@@ -46,6 +46,17 @@ final class Band {
         /** Echoes on a long path, in samples and as gains: a short multipath echo, and the round-the-world one. */
         double echoDelay, echoGain, echoSwing, rtwDelay, rtwGain;
         Fist fist;
+        /**
+         * On the bands other than 40 m: the strength the path gives now, which strength glides to (-1: none), how the
+         * signal comes (Prop.VIA_*), and a power step below the station's full power (a beacon's 10, 1 and 0.1 W).
+         */
+        double target = -1, step = 1;
+        int via;
+        /** The aurora's hoarse note: its spread in Hz (0: a clean tone), its filter and level, the noise that roughens it and that noise's source. */
+        double hoarse, ha, hk, rough;
+        long noise = 0x2545F4914F6CDD1DL;
+        /** Meteor scatter (pingWait from 0 up): the ping heard now, 0 to 1, how fast it dies away, and seconds to the next. */
+        double ping, pingTau = 0.3, pingWait = -1;
     }
 
     private static final class Station {
@@ -80,6 +91,10 @@ final class Band {
         final List<Integer> heardWho = new ArrayList<>();
         final List<String> heardText = new ArrayList<>();
         boolean txHeard;
+        /** A beacon: its dashes are no one tuning up, and its transmissions loop (or, for the beacon project, wait for the next turn). */
+        boolean beacon;
+        /** For a looping beacon: seconds between its messages; for the meteor station, seconds until it goes off. */
+        double gap, left;
     }
 
     private final int rate;
@@ -171,6 +186,23 @@ final class Band {
     private final long seed;
     static final double RTW_S = 0.1375, ECHO_MIN_KM = 4000, RTW_MIN_KM = 9000;
 
+    // The band on the dial (40 m unless set), the year for the solar flux, the conditions on the other bands and
+    // seconds until they are worked out again, and the band picker's words with the minute they are for.
+    private Hf hf = Hf.ALL[Hf.M40];
+    private int year = 2026;
+    private Prop.Cond cond = new Prop.Cond();
+    private double condWait;
+    private String bandsCache = "[]";
+    private int bandsMinute = -1;
+    // On the other bands: beacons (the International Beacon Project's on 20, 15 and 10 m, others on 10 and 6 m), a
+    // station heard only on meteor pings (6 and 2 m), FT8 (20, 15 and 10 m), with their own random source.
+    private final List<Station> beacons = new ArrayList<>();
+    private Station ncdxf, msSt;
+    private int ncdxfSlot = -1;
+    private double msWait = 20;
+    private Dsp.Rng hfRng;
+    private Ft8 ft8;
+
     Band(int rate, long seed, int month, Headlines headlines) {
         this.rate = rate; this.rng = new Dsp.Rng(seed); this.month = month; this.headlines = headlines; this.seed = seed;
         regRng = new Dsp.Rng(seed * 0x2545F4914F6CDD1DL + 0x1234567L);
@@ -204,9 +236,20 @@ final class Band {
     /** Band weather: a Sky mode, Sky.AUTO to follow season, time and chance. */
     synchronized void setWeather(int mode) { weather = Math.max(Sky.AUTO, Math.min(Sky.FLARE, mode)); }
     /** The three noise numbers for the receiver, written into out: ticks per second, seconds between crashes, crash gain. */
-    synchronized void weather(double[] out) { out[0] = sky.ticksPerSecond(); out[1] = sky.crashEverySeconds(); out[2] = sky.crashGain(); }
-    /** One line about the weather for the Band tab, or an empty string. */
-    synchronized String sky() { return sky.label(); }
+    synchronized void weather(double[] out) {
+        // Static is worst on 80 m and fades out towards 2 m (staticK is 1 on 40 m, which leaves the numbers as they were).
+        double k = hf.staticK;
+        out[0] = sky.ticksPerSecond() * k; out[1] = k > 0 ? sky.crashEverySeconds() / k : 1e9; out[2] = sky.crashGain() * Math.sqrt(k);
+    }
+    /** One line about the weather (or, on the other bands, an opening) for the Band tab, or an empty string. */
+    synchronized String sky() {
+        String l = hfLabel();
+        if (!l.isEmpty()) return l;
+        // The flare and the aurora show on every band; thunderstorms hardly reach 10 m and not at all 6 and 2 m.
+        return hf.staticK >= 0.3 || sky.flare() > 0.3 || sky.aurora() > 0.3 ? sky.label() : "";
+    }
+    /** The band's noise against 40 m as a gain, for the receiver. */
+    synchronized double noiseGain() { return hf.noiseGain(); }
 
     /** The latest real K index, or NaN for none. */
     synchronized void setKp(double kp) { sky.setKp(kp); }
@@ -224,16 +267,20 @@ final class Band {
     }
     /** Puts the listener somewhere on Earth: from then on, who is heard and how strongly follows propagation. */
     synchronized void setPlace(double lat, double lon) { placed = true; this.lat = lat; this.lon = lon; }
-    /** The contest that fills the band today, or null. */
-    synchronized String contest() { return contest; }
+    /** The contest that fills the band today, or null. The HF contests leave 6 and 2 m alone. */
+    synchronized String contest() { return hf.vhf() ? null : contest; }
+    /** The year, for the solar flux on the other bands. */
+    synchronized void setYear(int year) { this.year = year; }
     private double hourUtcNow() { return (hourUtc + sinceClock / (double) rate / 3600) % 24; }
     private int hourNow() { return (int) ((hourUtc + sinceClock / (double) rate / 3600) % 24); }
 
     /** How many of the slots are in use at this time of day: evenings and weekends are busier. */
     private int active() {
         if (!placed) return slots.size();
-        double f = Prop.activity(hourNow() + lon / 15, weekend, contest != null);
-        return Math.max(2, Math.min(slots.size() + (contest != null ? 2 : 0), (int) Math.round(slots.size() * f)));
+        double f = Prop.activity(hourNow() + lon / 15, weekend, contest() != null);
+        // When 6 or 2 m opens, everyone who can comes on: more stations than on an ordinary day.
+        if (!hf.home()) f *= hf.vhf() && !hfWord.isEmpty() && !hfWord.equals("local") ? 1.3 : hf.busy(hourNow() + lon / 15);
+        return Math.max(2, Math.min(slots.size() + (contest() != null ? 2 : 0), (int) Math.round(slots.size() * f)));
     }
 
     /**
@@ -243,38 +290,19 @@ final class Band {
      * since 2011, each contest sets its own), parks near 7024 (the WWFF frequency), summits around 7032 (SOTA in
      * Europe), slow and beginning operators high in the segment. Nobody keys on the band edge itself.
      */
-    static double[] zoneRange(int zone) {
-        switch (zone) {
-            case Qso.FAST_END: return new double[]{LOW + 0.5, 7009.5};
-            case Qso.CONTEST: return new double[]{LOW + 0.5, 7025};
-            case Qso.PARK: return new double[]{7023.5, 7025.5};
-            case Qso.QRP_CORNER: return new double[]{7029.2, 7031};
-            case Qso.SUMMIT: return new double[]{7031.5, 7034};
-            case Qso.SLOW_END: return new double[]{7034.5, HIGH - 0.3};
-            default: return new double[]{LOW + 0.5, HIGH - 0.3};
-        }
-    }
-
-    /**
-     * The band plan as a ribbon over the waterfall: {lo, hi, label, priority (which label stays when they crowd),
-     * kind}. A point (lo == hi) is a calling frequency. QRP is the band plan's own; the others are customs.
-     */
-    static final Object[][] PLAN = {
-        {LOW, 7010.0, "DX", 3, "dx"},
-        {7024.0, 7024.0, "WWFF", 1, "park"},
-        {7030.0, 7030.0, "QRP", 5, "qrp"},
-        {7032.0, 7032.0, "SOTA", 2, "sota"},
-    };
+    static double[] zoneRange(int zone) { return Hf.ALL[Hf.M40].zone(zone); }
 
     private double freeFrequency(int zone) {
         for (int tries = 0; tries < 30; tries++) {
             // Most stations go where their kind gathers; some do not care, and a full corner spills over.
-            double[] z = zoneRange(tries < 12 && rng.chance(0.85) ? zone : Qso.ANYWHERE);
+            double[] z = hf.zone(tries < 12 && rng.chance(0.85) ? zone : Qso.ANYWHERE);
             double f = z[0] + (z[1] - z[0]) * rng.uniform();
-            boolean ok = Math.abs(f - NEWS) > 0.4 && (st == null || Math.abs(f - STORY) > 0.4) && (wx == null || Math.abs(f - WX) > 0.4) && (netSt == null || Math.abs(f - Net.KHZ) > 0.5) && !inCrowd(f) && !nearElmer(f);
+            boolean ok = hf.home() ? Math.abs(f - NEWS) > 0.4 && (st == null || Math.abs(f - STORY) > 0.4) && (wx == null || Math.abs(f - WX) > 0.4) && (netSt == null || Math.abs(f - Net.KHZ) > 0.5) && !inCrowd(f) && !nearElmer(f)
+                : !inCrowd(f) && !nearBeacon(f);
             for (Station s : slots) if (s.qso != null && Math.abs(s.khz - f) < MIN_GAP_KHZ) ok = false;
             if (ok) return f;
         }
+        if (!hf.home()) { double[] z = hf.zone(Qso.ANYWHERE); return z[0] + (z[1] - z[0]) * rng.uniform(); }
         double f = LOW + 0.5 + (HIGH - LOW - 0.8) * rng.uniform();
         // No extra draw for this, so the band's random sequence is the same with and without a story or the weather.
         if (st != null && Math.abs(f - STORY) <= 0.4) f = f < STORY ? STORY - 0.41 : STORY + 0.41;
@@ -284,14 +312,15 @@ final class Band {
 
     private void spawn(Station s) {
         String h = headlines == null ? null : headlines.next();
-        Qso.Scene scene = placed ? new Qso.Scene(month, hourNow(), lat, lon, weekend, contest != null) : new Qso.Scene(month, hourNow());
+        Qso.Scene scene = placed ? new Qso.Scene(month, hourNow(), lat, lon, weekend, contest() != null) : new Qso.Scene(month, hourNow());
         scene.qrn = sky.noise(); scene.aurora = sky.aurora() > 0.3;
         scene.skn = skn();
-        int reg = pickRegular();
+        if (!hf.home()) { scene.band = hf; scene.cond = cond; }
+        int reg = hf.home() ? pickRegular() : -1;
         Qso q = s.qso = Qso.generate(rng, scene, h == null ? null : Qso.shortHeadline(h), reg < 0 ? null : regs.ops[reg]);
         s.khz = reg >= 0 && homeFree(regs.khz[reg], s) ? regs.khz[reg] : freeFrequency(q.zone);
         s.fixedWpm = 0; s.fixedEff = 0;
-        if (slowCorner) slow(s);
+        if (slowCorner && hf.home()) slow(s);
         s.next = 0; s.who = 0; s.key = null; s.log.setLength(0);
         s.heardWho.clear(); s.heardText.clear();
         // The generator decides how strong each operator is, so the reports they exchange match what is heard.
@@ -318,6 +347,7 @@ final class Band {
             o.northern = Prop.highLatitude(lat, lon, q.lat[i], q.lon[i]);
             double[] mid = Prop.midpoint(lat, lon, q.lat[i], q.lon[i]);
             o.day = Prop.sunElevation(mid[0], mid[1], month, hourUtcNow()) > 0;
+            if (!hf.home()) via(o, Prop.path(hf, lat, lon, q.lat[i], q.lon[i], month, hourUtcNow(), cond));
         }
         o.g0 = o.g1 = gain(o);
         o.fist = Fist.of(q.key[i], q.style[i] == Qso.NOVICE, rng);
@@ -362,17 +392,21 @@ final class Band {
     /** The operator's strength right now, with fading. */
     private double gain(Op o) {
         double down = o.depthDb * (0.55 * (0.5 - 0.5 * Math.cos(o.p1)) + 0.25 * (0.5 - 0.5 * Math.cos(o.p2)) + 0.2 * o.wander);
-        return o.strength * Math.pow(10, -down / 20) * (1 - o.flutter * (0.5 + 0.5 * Math.sin(o.pf))) * skyFactor(o.northern, o.day, sky.aurora(), sky.flare(), o.auroraPhase);
+        double g = o.strength * Math.pow(10, -down / 20) * (1 - o.flutter * (0.5 + 0.5 * Math.sin(o.pf))) * skyFactor(o.northern, o.day, sky.aurora(), sky.flare(), o.auroraPhase, hf.flareDb);
+        return o.pingWait >= 0 ? g * o.ping : g;
     }
 
     /**
      * What the weather does to one operator's signal. An aurora makes a path through the auroral zone flutter and
      * lose 12 dB; a solar flare takes 30 dB off every path through daylight.
      */
-    static double skyFactor(boolean northern, boolean day, double aurora, double flare, double phase) {
+    static double skyFactor(boolean northern, boolean day, double aurora, double flare, double phase) { return skyFactor(northern, day, aurora, flare, phase, 30); }
+
+    /** As above, with the depth of the flare's fade-out on the band in dB (30 on 40 m; more on 80 m, little on 10 m). */
+    static double skyFactor(boolean northern, boolean day, double aurora, double flare, double phase, double flareDb) {
         double f = 1;
         if (northern) f *= (1 - 0.5 * aurora * (0.5 + 0.5 * Math.sin(phase))) * Math.pow(10, -12 * aurora / 20);
-        if (day) f *= Math.pow(10, -30 * flare / 20);
+        if (day) f *= Math.pow(10, -flareDb * flare / 20);
         return f;
     }
 
@@ -386,7 +420,7 @@ final class Band {
         if (t.carrier > 0) {
             s.key = Keying.carrier(t.carrier, rate);
             s.words = new String[0];
-            s.log.append("\n(someone tuning up) ");
+            s.log.append(s.beacon ? "- " : "\n(someone tuning up) ");
         } else {
             Timing tm = s.fixedWpm > 0 ? new Timing(s.fixedWpm, s.fixedEff > 0 ? Math.min(s.fixedWpm, s.fixedEff * t.speed) : s.fixedWpm) : new Timing(wpm * t.speed, eff * t.speed);
             s.key = Keying.build(t.text, tm, rate, o.fist, s.own != null ? s.own : rng);
@@ -405,7 +439,14 @@ final class Band {
 
     private void advanceWords(Station s) {
         if (s.words.length != s.key.wordStart.length) return;
-        while (s.wordIdx + 1 < s.key.wordStart.length && s.run >= s.key.wordStart[s.wordIdx + 1]) { s.log.append(s.words[++s.wordIdx]).append(' '); if (s.live != null) s.partial.append(s.words[s.wordIdx]).append(' '); }
+        while (s.wordIdx + 1 < s.key.wordStart.length && s.run >= s.key.wordStart[s.wordIdx + 1]) {
+            String w = s.words[++s.wordIdx];
+            // A station heard only on meteor pings: the words that came between pings are gaps.
+            Op o = s.op[s.who];
+            if (o.pingWait >= 0 && o.ping < 0.15) w = s.log.length() > 3 && s.log.substring(s.log.length() - 4).equals("... ") ? null : "...";
+            if (w != null) s.log.append(w).append(' ');
+            if (s.live != null) s.partial.append(s.words[s.wordIdx]).append(' ');
+        }
     }
 
     private void endTx(Station s) {
@@ -413,6 +454,7 @@ final class Band {
         if (s == wx) { wxEnd(s); return; }
         if (s == netSt) { netEnd(s); return; }
         if (s == elmSt) { elmEnd(s); return; }
+        if (s.beacon) { beaconEnd(s); return; }
         if (qrmSt.contains(s)) { s.key = null; s.next++; s.partial.setLength(0); if (s.next < s.qso.tx.size()) s.wait = Math.max(1, (int) (s.qso.tx.get(s.next).pause * rate)); else qrmNew(s); return; }
         if (s.own == crowdRng && crowdSt.contains(s)) { crowdEnd(s); return; }
         s.key = null;
@@ -464,7 +506,8 @@ final class Band {
         java.util.Arrays.fill(clicks, 0, frames, 0);
         double dt = frames / (double) rate, chirpKeep = Math.exp(-1 / (CHIRP_S * rate));
         int active = active(), index = 0;
-        boolean keyedHere = false, contactHere = false;
+        boolean keyedHere = false, contactHere = false, home = hf.home();
+        if (!home) { propagate(dt); storyTuned = wxTuned = netTuned = elmTuned = false; }
         for (Station s : slots) {
             index++;
             if (s.qso == null) {
@@ -481,7 +524,7 @@ final class Band {
                 if (inPass && cur.strength >= UNHEARD && s.onFrames > on0) keyedHere = true;
             }
         }
-        if (st != null) {
+        if (home && st != null) {
             // The story keys only while its sender is in the filter (the same test as inPass above). Tuned away in the
             // middle of an over, it stops at the end of the word and sends that over again once you are back.
             Op so = st.op[st.qso.tx.get(st.next).who];
@@ -499,7 +542,7 @@ final class Band {
                 clicks[i] = Sounder.MIX * ckLast * storySnd.step(k);
             }
         }
-        if (wx != null) {
+        if (home && wx != null) {
             Op wo = wx.op[0];
             boolean in = Rx.gain(loHz, hiHz, toneHz + sign * (wx.khz + wo.offsetKhz - dialKhz) * 1000) > 0.25;
             wxTuned = in;
@@ -507,8 +550,8 @@ final class Band {
             renderStation(wx, lr, frames, dialKhz, toneHz, loHz, hiHz, sign, slow, dt, chirpKeep);
             if (in) { contactHere = true; if (wx.onFrames > on0) keyedHere = true; }
         }
-        if (regs != null && blocks % 100 == 0) maybeStartNet();
-        if (netSt != null) {
+        if (home && regs != null && blocks % 100 == 0) maybeStartNet();
+        if (home && netSt != null) {
             Station n = netSt;
             if (n.key == null && n.next >= n.qso.tx.size()) {
                 if (n.live == null) n.idle += frames;   // with the user in the net, renderStation counts the quiet
@@ -521,7 +564,7 @@ final class Band {
             renderStation(n, lr, frames, dialKhz, toneHz, loHz, hiHz, sign, slow, dt, chirpKeep);
             if (in) { contactHere = true; if (n.onFrames > on0) keyedHere = true; }
         }
-        if (elmSt != null) {
+        if (home && elmSt != null) {
             Station n = elmSt;
             if (n.key == null) elmQuiet += dt; else elmQuiet = 0;
             if (n.live == null && n.key == null && n.next >= n.qso.tx.size()) { elmGap -= dt; if (elmGap <= 0 && elmerAwake()) elmCycle(); }
@@ -535,9 +578,10 @@ final class Band {
             if (in) { contactHere = true; if (n.onFrames > on0) keyedHere = true; }
             for (Station q : qrmSt) renderStation(q, lr, frames, dialKhz, toneHz, loHz, hiHz, sign, slow, dt, chirpKeep);
         }
+        if (!home && renderHf(lr, frames, dialKhz, toneHz, loHz, hiHz, sign, slow, dt, chirpKeep)) keyedHere = true;
         lastDial = dialKhz;
-        if (radar != null) { radar.render(lr, frames, dialKhz); sonde.render(lr, frames, dialKhz, toneHz, sign); }
-        if (dxOn && crowd == null) { if (dxWait < 0) dxWait = 120 + 240 * crowdRng.uniform(); dxWait -= dt; if (dxWait <= 0) startDx(); }
+        if (radar != null && !hf.vhf()) { radar.render(lr, frames, dialKhz); sonde.render(lr, frames, dialKhz, toneHz, sign); }
+        if (dxOn && crowd == null && hf.dx()) { if (dxWait < 0) dxWait = 120 + 240 * crowdRng.uniform(); dxWait -= dt; if (dxWait <= 0) startDx(); }
         if (crowd != null) {
             for (Crowd.Burst b : crowd.advance(dt)) {
                 Station c = crowdStation(b.who);
@@ -559,6 +603,341 @@ final class Band {
         quietFrames = keyedHere ? 0 : quietFrames + frames;
         busyHere = contactHere;
     }
+
+    // ---- the other bands ----
+
+    /**
+     * Puts the receiver on another band (an Hf id). Only 40 m has the news, the story, the weather station, the Elmer,
+     * the net and the regulars, and they wait there. The other bands bring their own beacons, meteor pings and FT8.
+     * False while a contact with the user is on.
+     */
+    synchronized boolean setHf(int id) {
+        Hf b = Hf.of(id);
+        if (b == hf) return true;
+        if (liveStation() != null) return false;
+        if (hfRng == null) hfRng = new Dsp.Rng(seed * 0x5851F42D4C957F2DL + 0x14057B7EF767814FL);
+        hf = b;
+        if (crowd != null) endCrowd();
+        for (Station s : slots) { s.qso = null; s.key = null; s.wait = (int) ((0.3 + 3 * hfRng.uniform()) * rate); }
+        beacons.clear(); ncdxf = null; msSt = null; ncdxfSlot = -1; msWait = 10 + 60 * hfRng.uniform();
+        ft8 = b.ft8Khz == b.ft8Khz ? new Ft8() : null;
+        condWait = 0;
+        hfWord = "";
+        if (!b.home()) { propagate(0); buildBeacons(); }
+        if (radar != null) { radar.setRange(b.cwLo, b.cwHi); sonde.setRange(b.lo, b.hi); }
+        quietFrames = 0;
+        return true;
+    }
+
+    /** The band on the dial. */
+    synchronized Hf hf() { return hf; }
+
+    /** How an operator's signal comes on this band: by sporadic E, ducting, the aurora (hoarse) or the usual way. */
+    private void via(Op o, Prop.Path p) {
+        o.via = p.via;
+        o.hoarse = p.via == Prop.VIA_AURORA ? (hf.id == Hf.M2 ? 260 : 90) : 0;
+        if (o.hoarse > 0) { o.ha = 1 - Math.exp(-2 * Math.PI * o.hoarse / rate); o.hk = Math.sqrt(12 * (2 - o.ha) / o.ha); }
+        if (hf.vhf()) o.northern = false;
+    }
+
+    // The word for the band on the dial now (bandWord), from the last time the conditions were worked out.
+    private String hfWord = "";
+
+    /** On the other bands: the openings and every station's strength again, every 10 seconds. */
+    private void propagate(double dt) {
+        condWait -= dt;
+        if (condWait > 0) return;
+        condWait = 10;
+        double h = hourUtcNow();
+        cond = placed ? Openings.at(year, month, day, h, lat, lon, sky.aurora()) : new Prop.Cond();
+        if (!placed) return;
+        hfWord = bandWord(hf, cond, h);
+        for (Station s : slots) if (s.live == null) retune(s, h);
+        for (Station s : beacons) retune(s, h);
+        if (ft8 != null) ft8.retune(h);
+    }
+
+    /** The strength each operator of a station should have now, from its path and its own power. */
+    private void retune(Station s, double h) {
+        if (s.qso == null) return;
+        for (int i = 0; i < s.op.length && i < s.qso.lat.length; i++) {
+            Op o = s.op[i];
+            if (o.pingWait >= 0) continue;
+            Prop.Path p = placed ? Prop.path(hf, lat, lon, s.qso.lat[i], s.qso.lon[i], month, h, cond) : new Prop.Path();
+            o.target = strengthFor(s.qso.baseDb[i] + p.db) * o.step;
+            via(o, p);
+        }
+    }
+
+    /** A full-strength signal less a loss in dB, as the generator's stations are made (beyond 40 dB nothing is heard). */
+    private static double strengthFor(double lossDb) {
+        double loss = Math.min(60, lossDb);
+        return PEAK * Math.pow(10, -(loss < 40 ? 0.8 * loss : loss) / 20);
+    }
+
+    /** The other bands' own stations: beacons, the meteor station and FT8. True if one of them keyed in the filter. */
+    private boolean renderHf(double[] lr, int frames, double dialKhz, double toneHz, double loHz, double hiHz, int sign, boolean slow, double dt, double chirpKeep) {
+        if (hf.beaconKhz == hf.beaconKhz) ncdxfTick();
+        if (hf.vhf()) msTick(dt);
+        boolean keyed = false;
+        for (int i = -2; i < beacons.size(); i++) {
+            Station x = i == -2 ? ncdxf : i == -1 ? msSt : beacons.get(i);
+            if (x == null || x.qso == null) continue;
+            int on0 = x.onFrames;
+            renderStation(x, lr, frames, dialKhz, toneHz, loHz, hiHz, sign, slow, dt, chirpKeep);
+            if (x.onFrames > on0 && inPass(x, dialKhz) && heard(x)) keyed = true;
+        }
+        if (ft8 != null) ft8.render(lr, frames, dialKhz, toneHz, loHz, hiHz, sign);
+        return keyed;
+    }
+
+    /** The International Beacon Project: 18 beacons take turns, 10 s each, on 14100, 18110, 21150, 24930 and 28200 kHz. */
+    static final String[] NCDXF = {"4U1UN", "VE8AT", "W6WX", "KH6RS", "ZL6B", "VK6RBP", "JA2IGY", "RR9O", "VR2B", "4S7B", "ZS6DN", "5Z4B", "4X6TU", "OH2B", "CS3B", "LU4AA", "OA4B", "YV5B"};
+    private static final double[][] NCDXF_AT = {{40.75, -73.97}, {68.36, -133.72}, {37.16, -121.9}, {20.75, -156.43}, {-41.06, 175.59}, {-32.11, 116.05},
+        {34.46, 136.78}, {54.98, 82.9}, {22.27, 114.15}, {6.9, 79.86}, {-25.9, 28.27}, {-1.0, 37.0}, {32.06, 34.81}, {60.32, 24.83}, {32.8, -17.0},
+        {-34.6, -58.4}, {-12.07, -76.95}, {10.4, -66.9}};
+
+    /** The project's beacon sending on a band at a UTC second of the day: 4U1UN starts on 14100 at 00:00:00, and each turn moves up a band. */
+    static int ncdxfAt(double utcSeconds, int step) { return (((int) Math.floor(utcSeconds / 10) - step) % 18 + 18) % 18; }
+
+    /**
+     * At each 10-second turn the next beacon of the project: its call at 22 wpm with 100 W, then four dashes of a
+     * second at 100 W, 10 W, 1 W and 0.1 W, so how many dashes come through tells how good the path is.
+     */
+    private void ncdxfTick() {
+        int slot = (int) Math.floor(hourUtcNow() * 360);
+        if (slot == ncdxfSlot) return;
+        ncdxfSlot = slot;
+        int i = ncdxfAt(slot * 10.0, hf.beaconStep);
+        String call = NCDXF[i];
+        Station x = new Station();
+        x.khz = hf.beaconKhz; x.own = hfRng; x.fixedWpm = 22; x.beacon = true;
+        Qso q = Qso.story(new String[]{call, call, call, call}, new int[]{0}, new String[]{call}, new double[]{0});
+        for (int k = 0; k < 4; k++) { q.tx.add(new Qso.Tx(k, "", 1, k == 0 ? 0.35 : 0.12, 1.0)); q.lat[k] = NCDXF_AT[i][0]; q.lon[k] = NCDXF_AT[i][1]; q.baseDb[k] = 4; }
+        x.qso = q;
+        x.op = new Op[4];
+        for (int k = 0; k < 4; k++) {
+            Op o = new Op();
+            o.step = Math.pow(10, -k / 2.0);
+            o.fist = Fist.of(Fist.KEYER, false, hfRng);
+            o.depthDb = 4 + 6 * hfRng.uniform();
+            o.w1 = 2 * Math.PI / 25; o.w2 = 2 * Math.PI / 4;
+            x.op[k] = o;
+        }
+        retune(x, hourUtcNow());
+        for (Op o : x.op) { o.strength = o.target; o.g0 = o.g1 = gain(o); }
+        x.wait = 1;
+        ncdxf = x;
+    }
+
+    /** After a beacon's message: its next part, or for a looping beacon a pause and the message again. */
+    private void beaconEnd(Station s) {
+        s.key = null;
+        s.next++;
+        if (s.next < s.qso.tx.size()) { s.wait = Math.max(1, (int) (s.qso.tx.get(s.next).pause * rate)); return; }
+        if (s == ncdxf) { s.qso = null; return; }
+        s.next = 0;
+        s.wait = (int) (s.gap * rate);
+    }
+
+    /** Whether a frequency is on or next to a beacon or the meteor station. */
+    private boolean nearBeacon(double f) {
+        if (hf.beaconKhz == hf.beaconKhz && Math.abs(f - hf.beaconKhz) <= 1) return true;
+        for (Station b : beacons) if (Math.abs(f - b.khz) <= 0.5) return true;
+        return msSt != null && Math.abs(f - msSt.khz) <= 0.5;
+    }
+
+    /**
+     * The beacons at the bottom of 6 m and in 28190 to 28225 kHz: made once per band and place, from the generator's
+     * places at the distances where they tell of an opening, each on its own frequency, sending its call and locator.
+     */
+    private void buildBeacons() {
+        // {kHz, nearest km, farthest km, direction (NaN: any)}: from Europe, 10 m has them in Spain, South America, North
+        // America, southern Africa, the Balkans, Scandinavia and Japan; 6 m one nearby and the rest where sporadic E reaches.
+        double[][] at;
+        if (hf.id == Hf.M10) at = new double[][]{{28191.0, 1200, 2300, 230}, {28194.5, 7000, 11000, 230}, {28203.5, 5500, 8000, 295}, {28208.0, 7500, 10500, 175},
+            {28212.5, 800, 1600, 150}, {28217.0, 1000, 1800, 0}, {28221.5, 8000, 10000, 40}};
+        else if (hf.id == Hf.M6) at = new double[][]{{50004.0, 60, 250, Double.NaN}, {50009.5, 900, 2300, 235}, {50014.0, 700, 1500, 195}, {50019.5, 900, 1600, 0},
+            {50024.0, 1000, 1600, 290}, {50028.5, 800, 1400, 140}};
+        else return;
+        Dsp.Rng r = new Dsp.Rng(0xBEAC04L + hf.id * 7919L + Math.round(lat * 10) * 104729L + Math.round(lon * 10));
+        for (double[] w0 : at) {
+            Qso.Scene sc = placed ? new Qso.Scene(month, hourNow(), lat, lon, false, false) : new Qso.Scene(month, hourNow());
+            sc.minKm = w0[1]; sc.maxKm = w0[2]; sc.az = w0[3];
+            Qso.Op w = Qso.regulars(r.nextInt(1 << 30), sc, 1)[0];
+            String call = w.call + "/B";
+            Station x = new Station();
+            x.khz = w0[0]; x.own = new Dsp.Rng(r.nextInt(1 << 30) + 1L); x.beacon = true; x.gap = 2 + 3 * r.uniform();
+            x.fixedWpm = 12 + 6 * r.uniform();
+            Qso q = Qso.story(new String[]{call}, new int[]{0}, new String[]{"VVV VVV DE " + call + " " + Prop.locator(w.lat, w.lon)}, new double[]{0});
+            q.tx.add(new Qso.Tx(0, "", 1, 0.5, 4));
+            q.lat[0] = w.lat; q.lon[0] = w.lon; q.baseDb[0] = 8 + 8 * r.uniform();
+            x.qso = q;
+            Op o = new Op();
+            o.fist = Fist.of(Fist.KEYER, false, x.own);
+            o.depthDb = 4 + 6 * r.uniform();
+            o.w1 = 2 * Math.PI / (15 + 30 * r.uniform()); o.w2 = 2 * Math.PI / (3 + 5 * r.uniform());
+            x.op = new Op[]{o};
+            retune(x, hourUtcNow());
+            o.strength = o.target; o.g0 = o.g1 = gain(o);
+            x.wait = (int) ((0.5 + 8 * r.uniform()) * rate);
+            beacons.add(x);
+        }
+    }
+
+    /**
+     * On 6 and 2 m: now and then a station some 700 to 2000 km away calls CQ for a quarter of an hour or so. The band
+     * does not carry it; it comes through only while a meteor trail lasts, a word or a few letters at a time.
+     */
+    private void msTick(double dt) {
+        if (msSt != null) {
+            msSt.left -= dt;
+            if (msSt.left <= 0 && msSt.key == null) { msSt = null; msWait = 120 + 600 * hfRng.uniform(); }
+            return;
+        }
+        if (!placed || (msWait -= dt) > 0) return;
+        Qso.Scene sc = new Qso.Scene(month, hourNow(), lat, lon, weekend, false);
+        sc.minKm = 700; sc.maxKm = 2000;
+        Qso.Op w = Qso.regulars(hfRng.nextInt(1 << 30), sc, 1)[0];
+        Station x = new Station();
+        x.khz = hf.id == Hf.M2 ? 144098.5 + 3 * hfRng.uniform() : 50086 + 8 * hfRng.uniform();
+        x.own = new Dsp.Rng(hfRng.nextInt(1 << 30) + 1L); x.beacon = true; x.gap = 1.5;
+        x.fixedWpm = 20 + 6 * hfRng.uniform();
+        x.left = (8 + 17 * hfRng.uniform()) * 60;
+        x.qso = Qso.story(new String[]{w.call}, new int[]{0}, new String[]{"CQ CQ DE " + w.call + " " + w.call + " " + w.call + " K"}, new double[]{0});
+        Op o = new Op();
+        o.fist = Fist.of(Fist.KEYER, false, x.own);
+        o.strength = strengthFor(6 + 0.5 * w.baseDb);
+        o.pingWait = 0;
+        x.op = new Op[]{o};
+        x.wait = (int) (2 * rate);
+        msSt = x;
+    }
+
+    /** A meteor trail now and then: it flashes up and dies away within a second on 2 m, slower on 6 m, and once in a while lasts for seconds. */
+    private void ping(Op o, Dsp.Rng r, double dt) {
+        o.ping = o.ping > 0.002 ? o.ping * Math.exp(-dt / o.pingTau) : 0;
+        o.pingWait -= dt;
+        if (o.pingWait > 0) return;
+        double perS = Openings.meteors(month, day, localHourOfDay()) * (hf.id == Hf.M6 ? 2.5 : 1) / 60;
+        o.pingWait = -Math.log(1 - r.uniform()) / Math.max(0.001, perS);
+        o.ping = Math.max(o.ping, 0.25 + 0.75 * r.uniform());
+        o.pingTau = (hf.id == Hf.M6 ? 1 : 0.2) * (r.chance(0.1) ? 8 : 0.5 + r.uniform());
+    }
+
+    /** One sample of the aurora's roughness: noise below o.hoarse Hz, about 1 on average, that the tone is multiplied by. */
+    private static double hoarse(Op o) {
+        long z = o.noise;
+        z ^= z << 13; z ^= z >>> 7; z ^= z << 17;
+        o.noise = z;
+        o.rough += o.ha * (((z >>> 11) * 0x1.0p-53 - 0.5) - o.rough);
+        return 0.15 + o.hk * o.rough;
+    }
+
+    /**
+     * FT8 at the top of the CW part of 20, 15 and 10 m: up to eight stations in 15-second periods (the even or the odd
+     * ones), each sending 79 tones of 0.16 s, 6.25 Hz apart, with the three Costas patterns a decoder looks for. With the
+     * filter opened it is a soft warble beside the CW. Its stations come from where the band is open.
+     */
+    private final class Ft8 {
+        static final int N = 8;
+        final double[] off = new double[N], amp = new double[N], phase = new double[N], lat = new double[N], lon = new double[N], base = new double[N], until = new double[N];
+        final boolean[] odd = new boolean[N];
+        final int[][] tones = new int[N][79];
+
+        void renew(int k, double now) {
+            Qso.Op w = Qso.regulars(hfRng.nextInt(1 << 30), scene(), 1)[0];
+            lat[k] = w.lat; lon[k] = w.lon; base[k] = 6 + w.baseDb;
+            off[k] = 200 + 2700 * hfRng.uniform(); odd[k] = hfRng.chance(0.5);
+            int[] costas = {3, 1, 4, 0, 6, 5, 2};
+            for (int i = 0; i < 79; i++) tones[k][i] = i < 7 ? costas[i] : i >= 36 && i < 43 ? costas[i - 36] : i >= 72 ? costas[i - 72] : hfRng.nextInt(8);
+            until[k] = now + 60 + 180 * hfRng.uniform();
+            amp[k] = level(k, hourUtcNow());
+        }
+
+        double level(int k, double h) { return placed ? 0.5 * strengthFor(base[k] + Prop.path(hf, Band.this.lat, Band.this.lon, lat[k], lon[k], month, h, cond).db) : 0.1 * PEAK; }
+
+        void retune(double h) { for (int k = 0; k < N; k++) if (until[k] > 0) amp[k] = level(k, h); }
+
+        void render(double[] lr, int frames, double dialKhz, double toneHz, double loHz, double hiHz, int sign) {
+            double now = hourUtcNow() * 3600;
+            for (int k = 0; k < N; k++) {
+                if (now > until[k]) renew(k, now);
+                if (amp[k] < UNHEARD * 0.3) continue;
+                double rel = now % 30 - (odd[k] ? 15.5 : 0.5);
+                if (rel < -0.2 || rel > 12.7) continue;
+                double hz0 = toneHz + sign * (hf.ft8Khz + off[k] / 1000 - dialKhz) * 1000;
+                if (Math.max(Rx.gain(loHz, hiHz, hz0), Rx.gain(loHz, hiHz, hz0 + sign * 44)) < 0.002 || hz0 < 30 || hz0 > 6000) continue;
+                for (int i = 0; i < frames; i++) {
+                    double t = rel + i / (double) rate;
+                    if (t < 0 || t >= 12.64) continue;
+                    double hz = hz0 + sign * 6.25 * tones[k][(int) (t / 0.16)];
+                    phase[k] += 2 * Math.PI * hz / rate;
+                    if (phase[k] > 2 * Math.PI) phase[k] -= 2 * Math.PI;
+                    double v = amp[k] * Math.min(1, Math.min(t, 12.64 - t) / 0.01) * Math.sin(phase[k]);
+                    lr[2 * i] += 0.55 * v; lr[2 * i + 1] += 0.55 * v;
+                }
+            }
+        }
+
+        boolean json(StringBuilder b, boolean first) {
+            double rel = hourUtcNow() * 3600 % 30;
+            for (int k = 0; k < N; k++) {
+                if (amp[k] < UNHEARD || until[k] <= 0) continue;
+                boolean on = (odd[k] ? rel >= 15.5 && rel < 28.14 : rel >= 0.5 && rel < 13.14);
+                if (!first) b.append(',');
+                first = false;
+                b.append('[').append(num(hf.ft8Khz + off[k] / 1000 + 0.02)).append(',').append(num(Math.min(1, amp[k] / PEAK * 1.2))).append(',').append(on ? "0.84" : "0").append(']');
+            }
+            return first;
+        }
+    }
+
+    /** For the band picker: each band's name and one word for how it is now. Worked out once a minute. */
+    synchronized String bandsJson() {
+        double h = hourUtcNow();
+        int minute = (int) Math.floor(h * 60);
+        if (minute == bandsMinute) return bandsCache;
+        bandsMinute = minute;
+        Prop.Cond c = placed ? Openings.at(year, month, day, h, lat, lon, sky.aurora()) : null;
+        StringBuilder b = new StringBuilder("[");
+        for (Hf x : Hf.ALL) b.append(x.id > 0 ? "," : "").append("{\"id\":").append(x.id).append(",\"name\":").append(quote(x.name)).append(",\"w\":").append(quote(c == null ? "" : bandWord(x, c, h))).append('}');
+        return bandsCache = b.append(']').toString();
+    }
+
+    /** One word for a band now: DX, open, local or closed; on 6 and 2 m, and for sporadic E on 10 m, the opening's name. */
+    private String bandWord(Hf x, Prop.Cond c, double h) {
+        double near = 99, mid = 99, far = 99;
+        boolean es = false, tropo = false, aurora = false;
+        double[] kms = {300, 1200, 2200, 4500, 8000};
+        for (int az = 0; az < 360; az += 30) for (int i = 0; i < kms.length; i++) {
+            double[] p = Prop.travel(lat, lon, az, kms[i]);
+            Prop.Path pa = Prop.path(x, lat, lon, p[0], p[1], month, h, c);
+            if (pa.db < 22) { es |= pa.via == Prop.VIA_ES; tropo |= pa.via == Prop.VIA_TROPO; aurora |= pa.via == Prop.VIA_AURORA; }
+            if (i == 0) near = Math.min(near, pa.db); else if (i < 3) mid = Math.min(mid, pa.db); else far = Math.min(far, pa.db);
+        }
+        if (es) return "Es";
+        if (aurora) return "aurora";
+        if (tropo) return "tropo";
+        if (x.vhf()) return "local";
+        return far < 16 ? "DX" : mid < 16 ? "open" : near < 16 ? "local" : "closed";
+    }
+
+    /** A line about the band on the dial, if it is not 40 m: an opening, a meteor shower, or that it is closed; else empty. */
+    private String hfLabel() {
+        if (hf.home() || !placed) return "";
+        Prop.Cond c = cond;
+        if ((hf.vhf() || hf.id == Hf.M10) && c.es > 0 && (4 + 25 * c.es) * 5 > hf.mhz) {
+            double km = 2 * Prop.distanceKm(lat, lon, c.esLat, c.esLon);
+            return "Sporadic E: loud signals from about " + Math.round(km / 100) * 100 + " km to the " + compass(Prop.bearing(lat, lon, c.esLat, c.esLon)) + ".";
+        }
+        if (hf.vhf() && c.aurora > 0.3) return "Aurora: hoarse, hissing signals from stations to the north.";
+        if (hf.id == Hf.M2 && c.tropo > 0.3) return "Tropo: stations far beyond the horizon come in.";
+        if (hf.vhf()) { int sh = Openings.shower(month, day); return sh >= 0 ? "The " + Openings.SHOWER[sh] + ": more meteor pings than usual." : ""; }
+        return hfWord.equals("closed") ? hf.name + " is closed now: it opens when the sun is up." : "";
+    }
+
+    private static String compass(double az) { return new String[]{"north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"}[(int) Math.round(az / 45) % 8]; }
 
     // ---- the crowd: a pile-up calling the user, or a DX working split ----
 
@@ -633,7 +1012,8 @@ final class Band {
     /** A DX starts now in the low part of the band, working split. False if a crowd is already on. */
     synchronized boolean startDx() {
         if (crowd != null) return false;
-        double base = 7001.5 + 5.8 * crowdRng.uniform();
+        if (!hf.dx()) return false;
+        double base = (hf.home() ? 7001.5 : hf.cwLo + 1.5) + 5.8 * crowdRng.uniform();
         base = Math.round(base * 10) / 10.0;
         Dx d = new Dx(new Dsp.Rng(crowdRng.nextInt(1 << 30) * 0x2545F4914F6CDD1DL + 17), scene(), base, 900 + 600 * crowdRng.uniform());
         crowd = d;
@@ -688,6 +1068,9 @@ final class Band {
             if (slow) o.wanderTarget = r0.uniform();
             o.wander += 0.02 * (o.wanderTarget - o.wander);
             o.p1 += o.w1 * dt; o.p2 += o.w2 * dt; o.pf += o.wf * dt; o.auroraPhase += o.auroraW * dt;
+            // On the other bands the path changes as the day goes on, and meteor trails come and go.
+            if (o.target >= 0) o.strength += (o.target - o.strength) * Math.min(1, dt / 6);
+            if (o.pingWait >= 0) ping(o, r0, dt);
             if (o.driftKhzPerS != 0) {
                 o.drifted += o.driftKhzPerS * dt;
                 if (Math.abs(o.drifted) > 0.06) o.driftKhzPerS = -o.driftKhzPerS;
@@ -744,6 +1127,7 @@ final class Band {
                     else if (s.pos >= r - e) env = 0.5 - 0.5 * Math.cos(Math.PI * (r - s.pos - 0.5) / e);
                     if (o.hum > 0) { env *= 1 - o.hum * (0.5 + 0.5 * Math.sin(o.humPhase)); o.humPhase += o.humStep; if (o.humPhase > 2 * Math.PI) o.humPhase -= 2 * Math.PI; }
                     v = (o.g0 + (o.g1 - o.g0) * i / frames) * env * Math.sin(o.phase);
+                    if (o.hoarse > 0) v *= hoarse(o);
                     if (!echo && !bin) { lr[2 * i] += v * left; lr[2 * i + 1] += v * right; }
                     o.phase += step;
                     if (o.chirpNow != 0) { o.phase += 2 * Math.PI * o.chirpNow / rate; o.chirpNow *= chirpKeep; if (Math.abs(o.chirpNow) < 0.05) o.chirpNow = 0; }
@@ -1017,15 +1401,16 @@ final class Band {
             b.append('[').append(num(s.khz + o.offsetKhz + o.drifted)).append(',').append(num(level(o))).append(',').append(num(duty)).append(']');
         }
         // The radar is a wide band of pulses; a sweep is a point that races up the band.
-        if (radar != null && radar.on()) {
+        if (ft8 != null) first = ft8.json(b, first);
+        if (radar != null && radar.on() && !hf.vhf()) {
             double w = radar.widthKhz(), c = radar.centerKhz(), lv = Math.min(1, radar.level());
             for (double k = c - w / 2; k <= c + w / 2; k += 0.25) {
-                if (k < LOW - 1 || k > HIGH + 1) continue;
+                if (k < hf.lo - 1 || k > hf.hi + 1) continue;
                 if (!first) b.append(','); first = false;
                 b.append('[').append(num(k)).append(',').append(num(lv * 0.6)).append(",0.5]");
             }
         }
-        if (sonde != null && sonde.on() && sonde.khz() >= LOW - 1 && sonde.khz() <= HIGH + 1) {
+        if (sonde != null && sonde.on() && !hf.vhf() && sonde.khz() >= hf.lo - 1 && sonde.khz() <= hf.hi + 1) {
             if (!first) b.append(',');
             b.append('[').append(num(sonde.khz())).append(',').append(num(Math.min(1, sonde.level()))).append(",1]");
         }
@@ -1035,6 +1420,13 @@ final class Band {
     /** Every station that can be on the air: the slots, the story, the weather station, the net and the crowd. */
     private List<Station> every() {
         List<Station> l = new ArrayList<>(slots);
+        if (!hf.home()) {
+            l.addAll(beacons);
+            if (ncdxf != null) l.add(ncdxf);
+            if (msSt != null) l.add(msSt);
+            for (Station c : crowdSt) if (c != null) l.add(c);
+            return l;
+        }
         if (st != null) l.add(st);
         if (wx != null) l.add(wx);
         if (netSt != null) l.add(netSt);
@@ -1071,13 +1463,19 @@ final class Band {
     /** The frequency of the next busy station above (dir 1) or below (dir -1) the dial, wrapping round. News, and the story when on, count as stations. */
     synchronized double next(double dialKhz, int dir) {
         List<Double> f = new ArrayList<>();
-        f.add(NEWS);
-        if (st != null) f.add(STORY);
-        if (wx != null) f.add(WX);
-        if (netSt != null) f.add(Net.KHZ);
-        if (elmSt != null) f.add(Elmer.KHZ);
+        if (hf.home()) {
+            f.add(NEWS);
+            if (st != null) f.add(STORY);
+            if (wx != null) f.add(WX);
+            if (netSt != null) f.add(Net.KHZ);
+            if (elmSt != null) f.add(Elmer.KHZ);
+        } else {
+            for (Station b : beacons) if (b.qso != null && heard(b)) f.add(b.khz);
+            if (ncdxf != null && ncdxf.qso != null && heard(ncdxf)) f.add(ncdxf.khz);
+        }
         if (crowd instanceof Dx) f.add(crowd.baseKhz());
         for (Station s : slots) if (s.qso != null && heard(s)) f.add(s.khz);
+        if (f.isEmpty()) return dialKhz;
         double best = Double.NaN, wrap = Double.NaN;
         for (double x : f) {
             if (dir > 0 ? x > dialKhz + 0.05 : x < dialKhz - 0.05) {
@@ -1263,17 +1661,21 @@ final class Band {
     synchronized String planJson() {
         StringBuilder b = new StringBuilder("{\"st\":[");
         int n = 0;
-        n = planItem(b, n, NEWS, "NEWS", "your news bulletin", true, false);
-        if (wx != null) n = planItem(b, n, WX, WxStation.CALL, "the weather station", true, false);
-        if (st != null) n = planItem(b, n, STORY, "STORY", "the story station", true, false);
-        if (regs != null) n = planItem(b, n, Regulars.OLD_TIMER_KHZ, regs.ops[Regulars.OLD_TIMER].call, "the old-timer, most evenings", false, false);
-        if (regs != null) n = planItem(b, n, Net.KHZ, regs.ops[Regulars.NET_CONTROL].call, netSt != null ? "the QRS net, on now" : "the QRS net, Wednesdays", netSt != null, false);
-        if (elmer != null) n = planItem(b, n, Elmer.KHZ, elmer.call, "your Elmer", elmSt != null && (elmSt.key != null || elmSt.live != null), true);
+        boolean home = hf.home();
+        if (home) n = planItem(b, n, NEWS, "NEWS", "your news bulletin", true, false);
+        if (home && wx != null) n = planItem(b, n, WX, WxStation.CALL, "the weather station", true, false);
+        if (home && st != null) n = planItem(b, n, STORY, "STORY", "the story station", true, false);
+        if (home && regs != null) n = planItem(b, n, Regulars.OLD_TIMER_KHZ, regs.ops[Regulars.OLD_TIMER].call, "the old-timer, most evenings", false, false);
+        if (home && regs != null) n = planItem(b, n, Net.KHZ, regs.ops[Regulars.NET_CONTROL].call, netSt != null ? "the QRS net, on now" : "the QRS net, Wednesdays", netSt != null, false);
+        if (home && elmer != null) n = planItem(b, n, Elmer.KHZ, elmer.call, "your Elmer", elmSt != null && (elmSt.key != null || elmSt.live != null), true);
         if (crowd instanceof Dx) n = planItem(b, n, crowd.baseKhz(), ((Dx) crowd).dxCall, "a rare station, split", true, false);
-        b.append("],\"slow\":").append(slowCorner ? "{\"lo\":" + num(SLOW_LO) + ",\"hi\":" + num(SLOW_HI) + "}" : "null").append(",\"seg\":[");
-        for (int i = 0; i < PLAN.length; i++) {
-            Object[] g = PLAN[i];
-            b.append(i > 0 ? "," : "").append("{\"lo\":").append(num((Double) g[0])).append(",\"hi\":").append(num((Double) g[1])).append(",\"c\":").append(quote((String) g[2])).append(",\"p\":").append(g[3]).append(",\"g\":").append(quote((String) g[4])).append('}');
+        b.append("],\"slow\":").append(home && slowCorner ? "{\"lo\":" + num(SLOW_LO) + ",\"hi\":" + num(SLOW_HI) + "}" : "null").append(",\"seg\":[");
+        boolean test = contest() != null;
+        int k = 0;
+        for (Object[] g : hf.plan) {
+            int when = (Integer) g[5];
+            if (when == Hf.CONTEST_ONLY && !test || when == Hf.NO_CONTEST && test) continue;
+            b.append(k++ > 0 ? "," : "").append("{\"lo\":").append(num((Double) g[0])).append(",\"hi\":").append(num((Double) g[1])).append(",\"c\":").append(quote((String) g[2])).append(",\"p\":").append(g[3]).append(",\"g\":").append(quote((String) g[4])).append('}');
         }
         b.append("]}");
         return b.toString();
@@ -1435,7 +1837,7 @@ final class Band {
     synchronized double quietSpot(double from) {
         for (int k = 0; k < 24; k++) {
             double f = from + (k % 2 == 0 ? 1 : -1) * 0.5 * ((k + 1) / 2);
-            if (f > LOW + 0.5 && f < HIGH - 0.5 && clearAt(f)) return f;
+            if (f > hf.cwLo + 0.5 && f < hf.cwHi - 0.5 && clearAt(f)) return f;
         }
         return Double.NaN;
     }
@@ -1569,9 +1971,10 @@ final class Band {
 
     /** The scene the stations are generated in right now, for building a live partner that fits the band. */
     synchronized Qso.Scene scene() {
-        Qso.Scene sc = placed ? new Qso.Scene(month, hourNow(), lat, lon, weekend, contest != null) : new Qso.Scene(month, hourNow());
+        Qso.Scene sc = placed ? new Qso.Scene(month, hourNow(), lat, lon, weekend, contest() != null) : new Qso.Scene(month, hourNow());
         sc.qrn = sky.noise(); sc.aurora = sky.aurora() > 0.3;
         sc.skn = skn();
+        if (!hf.home()) { sc.band = hf; sc.cond = cond; }
         return sc;
     }
 
@@ -1583,11 +1986,14 @@ final class Band {
 
     /** Whether no station is within the usual spacing of this frequency, so the user may call CQ there. */
     synchronized boolean clearAt(double khz) {
-        if (Math.abs(khz - NEWS) <= 0.4) return false;
-        if (st != null && Math.abs(khz - STORY) <= 0.4) return false;
-        if (wx != null && Math.abs(khz - WX) <= 0.4) return false;
-        if (netSt != null && Math.abs(khz - Net.KHZ) <= 0.5) return false;
-        if (nearElmer(khz)) return false;
+        if (khz < hf.lo || khz > hf.hi) return false;
+        if (hf.home()) {
+            if (Math.abs(khz - NEWS) <= 0.4) return false;
+            if (st != null && Math.abs(khz - STORY) <= 0.4) return false;
+            if (wx != null && Math.abs(khz - WX) <= 0.4) return false;
+            if (netSt != null && Math.abs(khz - Net.KHZ) <= 0.5) return false;
+            if (nearElmer(khz)) return false;
+        } else if (nearBeacon(khz)) return false;
         if (inCrowd(khz)) return false;
         for (Station s : slots) if (s.qso != null && Math.abs(s.khz - khz) < MIN_GAP_KHZ) return false;
         return true;

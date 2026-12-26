@@ -94,7 +94,8 @@ final class Logbook {
             field(b, "CALL", r.call);
             field(b, "QSO_DATE", stamp(r.at, "yyyyMMdd"));
             field(b, "TIME_ON", stamp(r.at, "HHmmss"));
-            field(b, "BAND", "40m");
+            Hf band = Hf.at(r.khz);
+            field(b, "BAND", band == null ? "40m" : band.adif);
             field(b, "FREQ", String.format(Locale.ROOT, "%.4f", r.khz / 1000));
             field(b, "MODE", "CW");
             field(b, "RST_SENT", r.sent);

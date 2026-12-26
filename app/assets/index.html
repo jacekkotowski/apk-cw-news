@@ -55,7 +55,8 @@ details{background:var(--panel);border-radius:8px;margin:8px 0;padding:0 12px}su
 /* In a contact the waterfall and the Filter row stay as they are; the knob and the station line make way, and the dial shows in the corner. */
 #band.incontact .panel,#band.incontact #bstat{display:none}#band.incontact .fq{display:block}
 .topline{display:flex;align-items:center;gap:8px;min-height:30px;margin:-6px 0 4px}.topline>:first-child{flex:1;min-width:0}
-.evline{font-size:13px;color:var(--gold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.evline{font-size:13px;color:var(--gold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.topline>.bandb{flex:none}.bandb{height:30px;border-radius:15px;border:1px solid var(--line);background:none;color:var(--text);font:inherit;font-size:14px;padding:0 9px 0 11px}.bandb:after{content:'';display:inline-block;margin-left:6px;vertical-align:2px;border:4px solid transparent;border-top:5px solid var(--dim);border-bottom:0}.bandb[aria-expanded=true]{border-color:var(--gold);color:var(--gold)}
 .hq{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--dim);font:inherit;font-size:15px;padding:0;flex:none}
 #tuned{color:var(--dim);font-size:15px}
 .primary{background:var(--gold);color:#10222c;border:0;border-radius:12px;padding:0 20px;min-height:50px;font:inherit;font-weight:600;font-size:17px}.primary:disabled{opacity:.45}
@@ -85,7 +86,7 @@ details.unit>summary .ut{flex:1}details.unit>summary:after{content:'\25B8';color
 .ovbox{background:var(--bg);border-top:1px solid var(--line);border-radius:14px 14px 0 0;width:100%;max-height:86vh;overflow-y:auto;padding:14px 16px 22px}
 .ovhead{display:flex;align-items:center;gap:8px;margin-bottom:6px}.ovhead b{flex:1;font-size:18px}
 .ovbox h4{color:var(--gold);margin:16px 0 4px;font-size:15px}.ovbox p{margin:0;color:var(--dim);font-size:15px}
-.knob{flex:none;width:136px;height:136px;border-radius:50%;position:relative;touch-action:none;border:2px solid var(--line);background:radial-gradient(circle at 36% 30%,#35586a,#18313e 58%,#10222c);box-shadow:0 3px 10px rgba(0,0,0,.5)}
+.knob{flex:none;width:136px;height:136px;border-radius:50%;position:relative;touch-action:none;-webkit-user-select:none;user-select:none;border:2px solid var(--line);background:radial-gradient(circle at 36% 30%,#35586a,#18313e 58%,#10222c);box-shadow:0 3px 10px rgba(0,0,0,.5)}
 .knob b{position:absolute;left:0;right:0;top:50%;margin-top:-16px;text-align:center;font-size:21px;font-weight:600;color:var(--gold);font-variant-numeric:tabular-nums;pointer-events:none}.knob small{position:absolute;left:0;right:0;top:50%;margin-top:10px;text-align:center;font-size:11px;color:var(--dim);pointer-events:none}
 .knob:after{content:'';position:absolute;inset:16px;border-radius:50%;border:1px dashed rgba(147,170,181,.35)}
 .knob i{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;border-radius:50%;background:var(--gold);transform:translateY(-46px)}
@@ -116,6 +117,11 @@ details.unit>summary .ut{flex:1}details.unit>summary:after{content:'\25B8';color
 .plan s{position:absolute;top:0;height:2px;background:linear-gradient(90deg,transparent,rgba(127,212,160,.55) 18%,rgba(127,212,160,.55) 82%,transparent)}
 .plan s small{position:absolute;top:4px;left:50%;transform:translateX(-50%);font:600 8px/1 ui-monospace,Menlo,monospace;letter-spacing:.16em;color:rgba(127,212,160,.6);white-space:nowrap;text-shadow:0 0 3px #08141a}
 .plan s[data-g=dx]{background:linear-gradient(90deg,rgba(130,175,235,.5),rgba(130,175,235,.5) 85%,transparent)}.plan s[data-g=dx] small{color:rgba(160,195,240,.7)}
+.plan s[data-g=contest]{background:linear-gradient(90deg,rgba(235,165,110,.5),rgba(235,165,110,.5) 85%,transparent)}.plan s[data-g=contest] small{color:rgba(240,185,140,.75)}
+.plan s[data-g=digi]{background:rgba(160,175,185,.28)}.plan s[data-g=digi] small{color:rgba(180,195,205,.55)}.plan s[data-g=beacon]{background:rgba(190,155,235,.45)}.plan s[data-g=beacon] small{color:rgba(205,180,240,.7)}
+.hfrow{display:flex;gap:4px;justify-content:center;margin:0 0 8px}.hfrow[hidden]{display:none}.hfrow button{flex:1;min-width:0;max-width:60px;background:none;border:1px solid var(--line);color:var(--text);border-radius:12px;padding:4px 1px;font:inherit;font-size:13px;display:flex;flex-direction:column;align-items:center;line-height:1.25;white-space:nowrap}
+.hfrow button small{font-size:10px;color:var(--dim)}.hfrow button small.hot{color:var(--gold)}.hfrow button.on{border-color:var(--gold);color:var(--gold)}.knob b.long{font-size:17px}
+#band.incontact #bhf,#band.incontact #hfrow{display:none}
 .plan u{position:absolute;top:0;width:1px;height:9px;margin-left:-.5px;background:rgba(200,218,226,.5)}
 .plan u small{position:absolute;top:12px;left:50%;transform:translateX(-50%);font:600 8px/1 ui-monospace,Menlo,monospace;letter-spacing:.16em;color:rgba(200,218,226,.6);white-space:nowrap;text-shadow:0 0 3px #08141a}
 .nudge{color:var(--gold);font-size:14px;margin:8px 0;cursor:pointer}
@@ -156,7 +162,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
 </section>
 <section id="band">
   <div id="bandbody">
-  <div class="topline"><span class="evline" id="contest"></span><button class="hq" data-help="band" aria-label="How to use the Band tab">?</button></div>
+  <div class="topline"><button class="bandb" id="bhf" aria-expanded="false" aria-controls="hfrow" aria-label="Band: tap to choose another band">40 m</button><span class="evline" id="contest"></span><button class="hq" data-help="band" aria-label="How to use the Band tab">?</button></div>
+  <div class="hfrow" id="hfrow" hidden role="group" aria-label="Bands"></div>
   <div class="fall" id="fall"><canvas id="wf" aria-label="Waterfall of the band. Tap to tune, pinch to zoom, drag to move along the band."></canvas><b id="pass"></b><i id="needle"></i><div class="plan" id="plan" aria-hidden="true"></div><div class="scale" id="scale"><span></span><span></span><span></span><span></span><span></span></div>
     <div class="fq" id="fq"><em id="fqk"></em> kHz &middot; <span id="fqs">S0</span></div><button class="wfplay" id="wfplay">&#9654;&ensp;Play the band</button></div>
   <div class="panel">
@@ -356,6 +363,7 @@ const HELP={
   ['News in Morse','Open Feeds, choose a feed from the catalogue (or add one by its address), then Play. Each headline is sent in Morse, and the words light up under it as they are sent. \u22ef has Refresh now and Replay all cached. Settings, News chooses what is sent: the headline or the summary too, ham abbreviations, how old the stories may be.']]],
  band:['The Band tab',[
   ['Finding stations','Play, then turn the knob, tap the waterfall, or use the arrows beside the knob to jump to the next signal. Pinch the waterfall to zoom in and drag it to move along the band; tap its scale for the whole band and back. The names on the waterfall are the stations that are always there. Along its top edge is the band plan: DX low in the band, parks at 7024 (WWFF), the slow corner, QRP at 7030 and summits around 7032 (SOTA); the stations gather where it says. The text window shows what the tuned station sends, to check what you copied.'],
+  ['Bands','Tap the band chip (40 m) or hold the knob still for a moment to choose 80, 40, 20, 15 or 10 m, or 6 or 2 m. Each band has its Region 1 plan along the waterfall: DX at the bottom, contests only on contest weekends, a ragchew stretch, QRS and FISTS for slow Morse, QRP, parks and summits, digital modes and beacons. Each band word says what it is doing now. 80 m is for the evening and the night, 20, 15 and 10 m for the day; 10 and 6 m wake up with sporadic E, mostly from May to August; 2 m is local, a few hundred km, longer when the weather brings tropo, and on 144100 meteor trails let a station through a few words at a time. With Weather: Aurora, 6 and 2 m signals from the north turn hoarse and hissing. The news, the story, the weather station, the net, the Elmer and the regulars live on 40 m; Skeds takes you there.'],
   ['Your Elmer and the skeds','An experienced operator, your Elmer, lives on 7028 kHz. He calls CQ slowly every few minutes (not at night) and now and then works another slow station. Answer his CQ, or tap Skeds: short QSOs in Morse only, in five units. Each step adds one new thing and takes one or two of your overs; the last step of a unit puts them together. A step shows what you will send, and Hear it first lets you listen while he works a visitor the same way. Stuck? Tap ? Help (it sends ?) and he sends you what to send; if you say nothing, he helps too. There is no fail. A step done without any help gets a star.'],
   ['Learning words with him','Before a step that brings new words he teaches them in a short lesson: he explains one word in Morse (Q CODE QTH MEANS MY LOCATION), you send it back two or three times, then a phrase made of the words, and at the end he sends the meaning and you send the word. A letter wrong, he tells you which; wrong again, he spells it slowly; a third time, he leaves it for the end of the lesson and asks it again next time. Send ? for help, AGN? to hear it again, QRS for slower.'],
   ['Your place in the course','On any step or lesson card, Continue from here makes it your next one, back or forward. He goes on in order from there, through what you have done too, and your ticks stay. Again on the card after a lesson repeats it.'],
@@ -449,17 +457,21 @@ function tick(){if(micWanted&&!$('band').classList.contains('on')){micWanted=fal
  feeds();list(s.id);logTick();badgeTick();}
 buildCat();
 let bandOn=0,dialV=7020,rit=0,passLo=-200,passHi=200,news=7020,copyShown=false;
-const LOW=7000,HIGH=7040,ZMIN=1,rxk=()=>dialV+rit/1000;
-// How many kHz the waterfall shows: 1 to 40, set by pinching it (zoom, in 100 Hz), or the old two-step span.
-let zLive=null;const spanK=()=>Math.max(ZMIN,Math.min(HIGH-LOW,zLive!=null?zLive:S.zoom?S.zoom/10:S.span||40));
+// The band on the dial: its edges, its id and the picker's list, from the band data.
+let LOW=7000,HIGH=7040,HF=1,BANDS=[];const ZMIN=1,rxk=()=>dialV+rit/1000;
+// Kilohertz with a space before the last three digits: 7 020.00, 144 050.00.
+const fmtK=(v,d)=>v.toFixed(d).replace(/^(\d+)(\d{3})/,'$1 $2');
+// How many kHz the waterfall shows: 1 to the whole band, set by pinching it (zoom, in 100 Hz), or the old two-step span.
+// A zoom of the whole band is kept as 1000 kHz, so it stays the whole band on every band.
+let zLive=null;const spanK=()=>Math.max(ZMIN,Math.min(HIGH-LOW,zLive!=null?zLive:S.zoom?S.zoom/10:S.span||1000));
 // The part of the band the waterfall shows: all of it, or a window that follows the receiver.
 function view(){const sp=spanK();if(sp>=HIGH-LOW)return[LOW,HIGH];const a=Math.max(LOW,Math.min(HIGH-sp,rxk()-sp/2));return[a,a+sp];}
 function paintDial(){
  const v=view(),pos=k=>100*(k-v[0])/(v[1]-v[0]);
- $('khz').textContent=dialV.toFixed(2).replace(/^(\d)(\d{3})/,'$1 $2');
+ $('khz').textContent=fmtK(dialV,2);$('khz').classList.toggle('long',dialV>=100000);
  $('needle').style.left=pos(rxk())+'%';
  const a=pos(rxk()+passLo/1000),b=pos(rxk()+passHi/1000);$('pass').style.left=a+'%';$('pass').style.width=Math.max(0.5,b-a)+'%';
- const sc=$('scale').children;for(let i=0;i<5;i++)sc[i].textContent=(v[0]+(v[1]-v[0])*i/4).toFixed(v[1]-v[0]>=20?0:v[1]-v[0]>=2?1:2)+(i===4?' kHz':'');
+ const sc=$('scale').children;for(let i=0;i<5;i++)sc[i].textContent=fmtK(v[0]+(v[1]-v[0])*i/4,v[1]-v[0]>=20?0:v[1]-v[0]>=2?1:2)+(i===4?' kHz':'');
  $('kmark').style.transform='rotate('+((dialV*360)%360).toFixed(1)+'deg) translateY(-46px)';
  planPaint();
 }
@@ -483,10 +495,29 @@ function planPaint(){const box=$('plan');if(!box)return;const sig=plan?JSON.stri
   const a=c-half,b=c+half,line=bar?0:1;
   const ok=e.style.display!=='none'&&a>=a0-8&&b<=b0+8&&!used[line].some(r=>a<r[1]+6&&b>r[0]-6);
   lab.style.display=ok?'':'none';if(ok)used[line].push([a,b]);});}
+// The bands: the chip with the band's name opens a row of seven, each with a word for what it is doing now
+// (DX, open, local, closed, or an opening: Es, tropo, aurora). A long press on the knob opens it too.
+const HOT=new Set(['DX','Es','tropo','aurora']);
+function hfPaint(){const me=BANDS.find(x=>x.id===HF);$('bhf').textContent=me?me.name:'40 m';
+ const row=$('hfrow');if(row.hidden)return;const sig=JSON.stringify(BANDS)+HF;if(row.dataset.sig===sig)return;row.dataset.sig=sig;row.innerHTML='';
+ for(const x of BANDS){const bt=el('button',x.id===HF?'on':'');bt.append(document.createTextNode(x.name),el('small',HOT.has(x.w)?'hot':'',x.w));
+  bt.setAttribute('aria-pressed',x.id===HF?'true':'false');bt.setAttribute('aria-label',x.name+', '+x.w);bt.onclick=()=>pickHf(x.id);row.append(bt);}}
+function hfOpen(on){const row=$('hfrow');row.hidden=!on;$('bhf').setAttribute('aria-expanded',on?'true':'false');if(on){row.dataset.sig='';hfPaint();}}
+function pickHf(id){hfOpen(false);if(id===HF||typeof A.setHf!=='function')return;const d=A.setHf(id);if(isNaN(d))return;zLive=null;lastV=null;clearWf();bandTick();}
+$('bhf').onclick=()=>hfOpen($('hfrow').hidden);
+// What is on the tuned frequency off 40 m: beacons, FT8 and meteor scatter, from the band plan.
+function hfHint(heard,near){if(HF===1)return '';const k=rxk(),seg=(plan&&plan.seg)||[];
+ if([14100,21150,28200].some(f=>Math.abs(k-f)<0.4))return 'The NCDXF beacons: 18 stations around the world take 10 seconds each, their call and then four dashes, each weaker. The weakest dash you hear says how open the path is.';
+ if([14074,21074,28074].some(f=>k>f-0.2&&k<f+3.2))return 'FT8: computers exchanging short messages in 15-second turns. The Morse is lower down.';
+ if(seg.some(g=>g.g==='beacon'&&k>=g.lo-0.3&&k<=g.hi+0.3))return near?'A beacon: its call and its locator, then a long dash, day and night. Hearing it means the band is open that way.':'Beacons live here: each sends its call and locator, then a long dash. Silence means the band is closed that way.';
+ if(seg.some(g=>g.g==='ms'&&Math.abs(k-g.lo)<2.5)||HF===5&&k>=50085&&k<=50095&&near)return 'Meteor scatter: you hear the station only while a meteor trail reflects it, a word or two at a time. Mornings are best, and the showers.';
+ if(seg.some(g=>g.g==='call'&&Math.abs(k-g.lo)<0.3))return 'The calling frequency for Morse: stations call CQ here and move off once they are answered.';
+ return '';}
 function setDial(v){v=Math.max(LOW,Math.min(HIGH,Math.round(v*100)/100));if(v===dialV)return;dialV=v;A.setDial(v);paintDial();}
 function setRit(v){rit=Math.max(-500,Math.min(500,Math.round(v/10)*10));if(typeof A.setRit==='function')A.setRit(rit);paintDial();}
 function bandPaint(b){
  bandOn=b.on?1:0;dialV=b.dial;rit=b.rit||0;news=b.news;plan=b.plan||null;if(b.passHi){passLo=b.passLo;passHi=b.passHi;}
+ if(b.low!=null){LOW=b.low;HIGH=b.high;}HF=b.hf==null?1:b.hf;BANDS=b.bands||[];hfPaint();
  paintDial();
  const heard=k=>{const hz=(k-rxk())*1000;return hz>=passLo-50&&hz<=passHi+50;};
  const near=b.act.some(a=>heard(a.k)),atNews=heard(b.news);
@@ -496,7 +527,7 @@ function bandPaint(b){
  elmNow=b.elm||{on:false};const atElm=!!(elmNow.on&&Math.abs(rxk()-7028)<0.3);
  const elmLine=()=>elmNow.demo?'Listen: '+elmNow.call+' shows step '+elmNow.demo+', '+stepTitle(elmNow.demo)+', with '+elmNow.with+'. The visitor sends what you will send.':'Your Elmer, '+elmNow.call+(S.elmerName?' ('+S.elmerName+')':'')+', lives here: slow, friendly QSOs.'+(elmNow.awake===false?' He is off the air at night; a step from Skeds still brings him.':'');
  $('dshow').style.display=atElm&&!(live&&live.on)?'':'none';$('dmean').classList.toggle('on',S.meaning===1);$('dmean').setAttribute('aria-pressed',S.meaning===1?'true':'false');$('tmean').textContent=S.meaning===1?elmNow.mean||'':'';
- $('tuned').textContent=!b.on?'Press play to start the band.':atDx?dx.call+', a rare station, works split: it listens up 1 to 2 kHz. Tap Call the DX.':inDx?'The callers of '+dx.call+'. It listens near the station it worked last. Tap Call the DX.':atNews?'Tuned to your news bulletin.':atWx?wxLine():atNet?'The weekly QRS net at 12 WPM. '+(ev0.checkIn?'The net control is taking check-ins.':'Listen to the round of comments.'):atElm?elmLine():near&&heard(7023)?'The old-timer\'s frequency, 7023 kHz.':near?'A station is on this frequency.':'Nothing here. Use Signal to jump to the next one.';
+ $('tuned').textContent=!b.on?'Press play to start the band.':atDx?dx.call+', a rare station, works split: it listens up 1 to 2 kHz. Tap Call the DX.':inDx?'The callers of '+dx.call+'. It listens near the station it worked last. Tap Call the DX.':atNews?'Tuned to your news bulletin.':atWx?wxLine():atNet?'The weekly QRS net at 12 WPM. '+(ev0.checkIn?'The net control is taking check-ins.':'Listen to the round of comments.'):hfHint(heard,near)?hfHint(heard,near):atElm?elmLine():near&&heard(7023)?'The old-timer\'s frequency, 7023 kHz.':near?'A station is on this frequency.':'Nothing here. Use Signal to jump to the next one.';
  storyPaint(b,heard);
  const sy=b.story||{},atStory=!!(b.on&&sy.on&&heard(sy.khz)),slow=Math.abs(rxk()-7028.5)<=2.5&&S.slowCorner!==0;
  stSec=atElm||slow?'elmer':atStory?'story':atWx?'wx':atNews?'news':'';stSpecial=!!(stSec||atNet||atDx||inDx);
@@ -963,7 +994,7 @@ function fTune(e){const r=fall.getBoundingClientRect(),v=view();setDial(v[0]+(v[
 // finger like paper (it tunes, and the window follows the dial).
 const fPts=new Map();let fMode='',fX0=0,fDial0=0,fD0=0,fSpan0=40;
 const fDist=()=>{const p=[...fPts.values()];return Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);};
-function zoomSave(){if(zLive==null)return;const z=Math.round(zLive*10);zLive=null;S.zoom=z;A.set('zoom',z);paintDial();}
+function zoomSave(){if(zLive==null)return;const z=zLive>=HIGH-LOW?10000:Math.round(zLive*10);zLive=null;S.zoom=z;A.set('zoom',z);paintDial();}
 fall.onpointerdown=e=>{try{fall.setPointerCapture(e.pointerId);}catch(x){}fPts.set(e.pointerId,{x:e.clientX,y:e.clientY});
  if(fPts.size===1){fMode='tap';fX0=e.clientX;fDial0=dialV;}
  else if(fPts.size===2){fMode='pinch';fD0=Math.max(10,fDist());fSpan0=spanK();}};
@@ -989,10 +1020,14 @@ function turn(d,ms){
  if(Math.floor(was*10+1e-6)!==Math.floor(dialV*10+1e-6)&&typeof A.tick==='function'){const now=Date.now();if(now-kTick>35){kTick=now;A.tick();}}
 }
 function coast(t0){requestAnimationFrame(t=>{if(!kSpin)return;const ms=Math.min(50,t-t0);turn(kSpin*ms/1000,ms);kSpin*=Math.exp(-ms/450);if(Math.abs(kSpin)<0.5||dialV<=LOW||dialV>=HIGH){kSpin=0;return;}coast(t);});}
-knob.onpointerdown=e=>{knob.setPointerCapture(e.pointerId);kSpin=0;kAcc=0;kAng=angle(e);kT=e.timeStamp;kVel=0;};
+// A press that holds still for 0.6 s opens the bands instead of tuning.
+let kHold=0,kMoved=0;
+knob.onpointerdown=e=>{knob.setPointerCapture(e.pointerId);kSpin=0;kAcc=0;kAng=angle(e);kT=e.timeStamp;kVel=0;kMoved=0;clearTimeout(kHold);
+ kHold=setTimeout(()=>{if(kAng===null||kMoved>0.12||$('band').classList.contains('incontact'))return;kAng=null;hfOpen(true);if(typeof A.tick==='function')A.tick();},600);};
+knob.oncontextmenu=e=>e.preventDefault();
 knob.onpointermove=e=>{if(kAng===null)return;const a=angle(e);let d=a-kAng;if(d>Math.PI)d-=2*Math.PI;if(d<-Math.PI)d+=2*Math.PI;
- const ms=e.timeStamp-kT;kAng=a;kT=e.timeStamp;if(ms>0)kVel=0.6*kVel+0.4*d/ms*1000;turn(d,ms);};
-knob.onpointerup=knob.onpointercancel=e=>{if(kAng===null)return;kAng=null;if(e.timeStamp-kT<90&&Math.abs(kVel)>2.5){kSpin=kVel;coast(performance.now());}};
+ kMoved+=Math.abs(d);const ms=e.timeStamp-kT;kAng=a;kT=e.timeStamp;if(ms>0)kVel=0.6*kVel+0.4*d/ms*1000;turn(d,ms);};
+knob.onpointerup=knob.onpointercancel=e=>{clearTimeout(kHold);if(kAng===null)return;kAng=null;if(e.timeStamp-kT<90&&Math.abs(kVel)>2.5){kSpin=kVel;coast(performance.now());}};
 
 $('dnext').onclick=()=>{A.nextSignal(1);bandTick();};$('dprev').onclick=()=>{A.nextSignal(-1);bandTick();};
 // Narrow, Wide, Very wide, and round again.
@@ -1001,7 +1036,7 @@ $('bbin').onclick=()=>{A.set('binaural',S.binaural===1?0:1);load();};
 $('weather').onchange=()=>{A.set('weather2',+$('weather').value);load();};
 $('region').onchange=()=>{A.set('region',+$('region').value);load();};
 $('scale').onpointerdown=e=>e.stopPropagation();// Tapping the scale goes to the whole band, and back to the last zoom.
-let zBack=4;$('scale').onclick=()=>{const sp=spanK();let z;if(sp>=HIGH-LOW)z=zBack;else{zBack=sp;z=HIGH-LOW;}S.zoom=Math.round(z*10);A.set('zoom',S.zoom);paintDial();wfRedraw();};
+let zBack=4;$('scale').onclick=()=>{const sp=spanK();let z;if(sp>=HIGH-LOW)z=zBack;else{zBack=sp;z=1000;}S.zoom=Math.round(z*10);A.set('zoom',S.zoom);paintDial();wfRedraw();};
 $('bplay').onclick=()=>A.command('toggle');
 load();storyLoad();sums();if(S.mycall==='SP0CWN')openSec('station');paintDial();tick();setInterval(tick,500);
 </script></body></html>

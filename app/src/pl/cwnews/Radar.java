@@ -64,6 +64,15 @@ final class Radar {
 
     boolean on() { return left > 0; }
     double centerKhz() { return center; }
+
+    // The band it sweeps over (40 m unless set).
+    private double bandLo = Band.LOW, bandHi = Band.HIGH;
+
+    /** Moves the radar to another band: where it sits keeps its place in the band, without a random draw. */
+    void setRange(double lo, double hi) {
+        center = lo + (center - bandLo) / (bandHi - bandLo) * (hi - lo);
+        bandLo = lo; bandHi = hi;
+    }
     double widthKhz() { return width; }
     /** The strength now against a full-strength station, for the waterfall. */
     double level() { return on() ? level * fade : 0; }
@@ -82,7 +91,7 @@ final class Radar {
 
     private void hopNow() {
         width = 10 + 15 * r.uniform();
-        center = Band.LOW - 5 + (Band.HIGH - Band.LOW + 10) * r.uniform();
+        center = bandLo - 5 + (bandHi - bandLo + 10) * r.uniform();
         hop = HOP_MIN_S + HOP_SPREAD_S * r.uniform();
     }
 

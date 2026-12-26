@@ -191,7 +191,8 @@ final class Engine {
         boolean bedOn = bed != null;
         if (bedOn) { bed.setTone(toneHz); bed.fill(bedBuf, frames); }
         boolean cut = bedOn && bed.notch();
-        double bedGain = Math.pow(10, bedDb / 20);
+        // Each band has its own noise: more on 80 m, less towards 2 m (1 on 40 m).
+        double bedGain = Math.pow(10, bedDb / 20) * (rxOn ? bd.noiseGain() : 1);
         double gateStep = 1 / (GATE_S * rate), inStep = 1 / (BED_IN_S * rate), outStep = 1 / (BED_OUT_S * rate);
         boolean bedUp = audible && bedType == target;
         // Relay clicks, the bulletin's and the story station's from the band, go round the receiver: they are not a

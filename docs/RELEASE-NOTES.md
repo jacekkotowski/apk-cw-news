@@ -46,7 +46,19 @@ The other station is patient. It asks again kindly, slows down when you ask, and
 2. Band tab: tune to 7010 kHz. The stations talk to each other, each at its own pitch. The story waits while you are tuned away and resumes where you stopped.
 3. Tap the *Story:* line to pick an episode, move along the story, or hear the last over again. How the files work, and a prompt for making new nets: docs/STORIES.md.
 
-## New in {{VERSION}}: a steady radio in a contact, a readable partner, the band plan
+## New in {{VERSION}}: seven bands, from 80 m to 2 m
+
+- **Choose a band.** Tap the band chip at the top of the Band tab (it says *40 m*), or hold the knob still for a moment. Seven bands: 80, 40, 20, 15, 10, 6 and 2 m. Each band remembers where you were tuned on it. Under each band, a word says what it is doing now: *DX*, *open*, *local*, *closed*, or an opening: *Es*, *tropo*, *aurora*.
+- **The real Region 1 plans** along the top of the waterfall: DX at the bottom, contests only on contest weekends, a ragchew stretch, QRS and FISTS for slow Morse, QRP, parks and summits, digital modes and beacons. On 6 and 2 m the plan shows the CW calling frequency, beacons, meteor scatter and EME.
+- **Propagation by band, by hour and by season.** 80 m comes alive in the evening and at night and is short-range by day. 20, 15 and 10 m are open by day and close after dark, and short paths drop into the skip zone. 6 and 2 m reach only a few hundred km, unless something opens them.
+- **Mild openings, worked out from the date:** sporadic E on 10 and 6 m (mostly May to August, now and then on 2 m in midsummer), tropo on 2 m on calm autumn days, and the aurora (Weather: *Aurora*), which makes 6 and 2 m signals from the north hoarse and hissing.
+- **Meteor scatter on 2 m (144 100).** A station comes through only while a meteor trail reflects it, a word or two at a time. The transcript shows the gaps as "...". There are more pings at dawn, and many more during the big showers (Geminids, Perseids, Quadrantids).
+- **Beacons.** The 18 NCDXF beacons take turns on 14 100, 21 150 and 28 200: each sends its call, then four dashes, each weaker. The weakest dash you can still hear tells you how open the path is. 10 and 6 m have their own beacons, which you hear only when the band is open towards them.
+- **FT8** at 14 074, 21 074 and 28 074 is the soft warble beside the Morse.
+- **Each band has its own noise.** There is more noise and static on 80 m and less going up; there are no thunderstorms on 2 m. A solar flare fades the low bands most.
+- **40 m sounds exactly as before.** The news, the story, the weather station, the net, the Elmer and the regulars live on 40 m. Skeds take you there by themselves. The log records the band of each contact (ADIF BAND).
+
+## Earlier, in 2.27.0: a steady radio in a contact, a readable partner, the band plan
 
 - **In a contact the radio stays as it is.** The waterfall keeps its size, and Filter, Binaural and Play stay under it, so you can switch to Narrow for a weak station. Only the knob and the station line make way; the dial and the S-meter show in the corner of the waterfall, and a tap on the waterfall tunes. The Say row no longer repeats AGN? and QRS, which are in the row above and go at once.
 - **The station that answers your CQ can be copied.** It used to get a random path, sometimes 30 dB down and fading. Now it comes in at S8 to S9 (a far one a little weaker) and fades only gently. The same goes for the patient partners of the lessons and the stranger at the end of the course. The hiss rising when you move from a strong station to an empty frequency is the receiver's AGC, as on a real rig; with a readable partner the AGC pulls it down again while the partner sends.

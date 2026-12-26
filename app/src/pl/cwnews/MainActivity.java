@@ -598,7 +598,8 @@ public class MainActivity extends Activity {
             double[] heard = Rx.heard(Math.max(Rx.WIDE, Math.min(Rx.VERY_WIDE, prefs.getInt("filter", Rx.WIDE))), tone, 1, 0);
             return "{\"on\":" + (b != null) + ",\"dial\":" + String.format(java.util.Locale.ROOT, "%.2f", CwService.dial) + ",\"rit\":" + CwService.rit
                 + ",\"passLo\":" + Math.round(heard[0]) + ",\"passHi\":" + Math.round(heard[1])
-                + ",\"low\":" + Band.LOW + ",\"high\":" + Band.HIGH + ",\"news\":" + Band.NEWS
+                + ",\"low\":" + hfNow().lo + ",\"high\":" + hfNow().hi + ",\"news\":" + Band.NEWS + ",\"hf\":" + hfNow().id
+                + ",\"bands\":" + (b == null ? "[]" : b.bandsJson())
                 + ",\"sky\":\"" + (b == null ? "" : b.sky()) + "\""
                 + ",\"contest\":\"" + (b == null || b.contest() == null ? "" : b.contest()) + "\""
                 + ",\"act\":" + (b == null ? "[]" : b.activityJson())
@@ -627,14 +628,41 @@ public class MainActivity extends Activity {
             CwService.lastUserTune = System.currentTimeMillis();
             prefs.edit().putInt("rit", v).apply();
         }
+        /** The band the receiver is on. */
+        private Hf hfNow() { Band b = CwService.band; return b != null ? b.hf() : Hf.of(prefs.getInt("hf", Hf.M40)); }
+        /** Moves the receiver to band id, keeping where it was on the band it leaves; false while a contact is on. */
+        private boolean switchBand(int id) {
+            Band b = CwService.band;
+            Hf from = hfNow();
+            if (b != null && !b.setHf(id)) return false;
+            prefs.edit().putFloat("dial" + from.id, (float) CwService.dial).putInt("hf", id).apply();
+            return true;
+        }
         /** A light click in the fingers, for the tuning knob. */
         @JavascriptInterface public void tick() { runOnUiThread(() -> web.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)); }
         @JavascriptInterface public String bandCopy() { Band b = CwService.band; return b == null ? "" : b.copy(CwService.rxKhz()); }
         @JavascriptInterface public void setDial(double khz) {
-            double d = Math.max(Band.LOW, Math.min(Band.HIGH, khz));
+            if (Double.isNaN(khz)) return;
+            // A frequency on another band takes the receiver there (the skeds, the weather station and the net are on 40 m).
+            Hf to = Hf.at(khz), now = hfNow();
+            if (to != null && to != now) { if (!switchBand(to.id)) return; now = to; }
+            double d = Math.max(now.lo, Math.min(now.hi, khz));
             CwService.dial = d;
             CwService.lastUserTune = System.currentTimeMillis();
             prefs.edit().putFloat("dial", (float) d).apply();
+        }
+        /** Puts the receiver on band id (an Hf id) where it was last tuned there; returns the dial, or NaN while a contact is on. */
+        @JavascriptInterface public double setHf(int id) {
+            Hf to = Hf.of(id);
+            if (to == hfNow()) return CwService.dial;
+            if (!switchBand(to.id)) return Double.NaN;
+            double d = prefs.getFloat("dial" + to.id, (float) to.start);
+            if (d < to.lo || d > to.hi) d = to.start;
+            CwService.dial = d;
+            CwService.split = Double.NaN;
+            CwService.lastUserTune = System.currentTimeMillis();
+            prefs.edit().putFloat("dial", (float) d).apply();
+            return d;
         }
         @JavascriptInterface public double nextSignal(int dir) {
             Band b = CwService.band;
@@ -976,6 +1004,7 @@ public class MainActivity extends Activity {
             if (b == null || CwService.engine == null) return "Press play to start the band.";
             if (b.hasLive()) return "A contact is already running.";
             if (b.elmer() == null) return "The Elmer is not on the band. Press play again.";
+            if (b.hf().id != Hf.M40) setDial(Elmer.KHZ - CwService.rit / 1000.0);
             if (b.elmerDemo(Elmer.clamp(n)) == null) return "He is busy for a moment. Try again in a minute.";
             setDial(Elmer.KHZ - CwService.rit / 1000.0);
             return "";
@@ -984,7 +1013,7 @@ public class MainActivity extends Activity {
         private String startWords(Band b, int p, boolean viaCq) {
             Elmer el = b.elmer();
             if (el == null) return "The Elmer is not on the band. Press play again.";
-            if (!viaCq) setDial(Elmer.KHZ - CwService.rit / 1000.0);
+            if (!viaCq || b.hf().id != Hf.M40) setDial(Elmer.KHZ - CwService.rit / 1000.0);
             Elmer.Practice w = new Elmer.Practice(el, elmerMemory(), profile(), p, viaCq, b.scene());
             List<Qso.Op> ops = new ArrayList<>();
             ops.add(el.op);
@@ -999,6 +1028,7 @@ public class MainActivity extends Activity {
             Profile me = profile();
             Dsp.Rng rr = new Dsp.Rng(System.nanoTime());
             Elmer.Memory m = elmerMemory();
+            if (b.hf().id != Hf.M40) setDial(Elmer.KHZ - CwService.rit / 1000.0);
             if (n == Elmer.STRANGER && !viaCq) {
                 double f = b.quietSpot(Elmer.KHZ + 2);
                 if (Double.isNaN(f)) return "The band is too busy for a stranger to call you now. Try again in a minute.";

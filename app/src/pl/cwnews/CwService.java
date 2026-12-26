@@ -327,6 +327,8 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
             // A busy band; the weather is the user's choice, summer static by default (a new key, so that older choices do not apply). No real space weather.
             band.setWeather(prefs.getInt("weather2", Sky.STATIC));
             band.setKp(Double.NaN);
+            // The band chosen last (40 m by default); its own beacons and openings start with it.
+            band.setHf(prefs.getInt("hf", Hf.M40));
             engine.setBand(band);
             applyStory(band);
             applyWx();
@@ -393,6 +395,7 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
         Band b = band;
         if (b == null) return;
         java.util.Calendar c = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
+        b.setYear(c.get(java.util.Calendar.YEAR));
         b.setClock(c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH), c.get(java.util.Calendar.DAY_OF_WEEK) - java.util.Calendar.SUNDAY,
             c.get(java.util.Calendar.HOUR_OF_DAY) + c.get(java.util.Calendar.MINUTE) / 60.0);
     }
@@ -484,6 +487,8 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
             track.play();
             lastRefresh = System.currentTimeMillis();
             dial = prefs.getFloat("dial", (float) Band.NEWS);
+            Hf on = Hf.of(prefs.getInt("hf", Hf.M40));
+            if (dial < on.lo || dial > on.hi) dial = on.start;
             float[] buf = new float[2 * BLOCK];
             boolean trackOn = true;
             String shown = "";

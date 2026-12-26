@@ -12,8 +12,14 @@ final class Ionosonde {
     private static final double[] RATE_KHZ_S = {100, 100, 100, 50, 25, 200};
     /** Strength in dB against a full-strength station: median and spread. */
     private static final double LEVEL_DB = -10, LEVEL_SIGMA_DB = 5;
-    /** Where a sweep starts and ends, around the band. */
-    private static final double FROM_KHZ = Band.LOW - 8, TO_KHZ = Band.HIGH + 8;
+    /** Where a sweep starts and ends, around the band (40 m unless set). */
+    private double fromKhz = Band.LOW - 8, toKhz = Band.HIGH + 8;
+
+    /** The band the sweeps cross; a sweep under way goes on in its own place. */
+    void setRange(double lo, double hi) {
+        if (khz == khz) khz = lo - 8 + (khz - fromKhz) / (toKhz - fromKhz) * (hi - lo + 16);
+        fromKhz = lo - 8; toKhz = hi + 8;
+    }
 
     private final Dsp.Rng r;
     private final int rate;
@@ -54,7 +60,7 @@ final class Ionosonde {
     void startNow(double kHzPerS) { start(); khzPerS = kHzPerS; }
 
     private void start() {
-        khz = FROM_KHZ;
+        khz = fromKhz;
         khzPerS = RATE_KHZ_S[r.nextInt(RATE_KHZ_S.length)];
         amp = peak * Math.pow(10, Math.min(0, LEVEL_DB + LEVEL_SIGMA_DB * r.gauss()) / 20);
         sweeps++;
@@ -93,6 +99,6 @@ final class Ionosonde {
             } else if (binaural) { ring[ringAt] = 0; if (++ringAt >= ring.length) ringAt = 0; }
             khz += step;
         }
-        if (khz > TO_KHZ) { khz = Double.NaN; wait = -EVERY_S[Math.max(1, mode)] * Math.log(1 - r.uniform()); if (mode == 0) wait = 0; }
+        if (khz > toKhz) { khz = Double.NaN; wait = -EVERY_S[Math.max(1, mode)] * Math.log(1 - r.uniform()); if (mode == 0) wait = 0; }
     }
 }
