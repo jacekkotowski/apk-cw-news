@@ -2,7 +2,7 @@
 
 Offline-friendly Android app that fetches RSS and Atom news and sends the headlines, optionally with summaries, as audible Morse code. A built-in catalogue of 36 feeds (ham radio, world news, science, psychology) is one tap away. Ham abbreviations (AND = ES, THANKS = TNX) can replace plain words. A synthesized receiver band or Cosmic background can play underneath. The Band tab is a made-up slice of the 40 m CW band with a receiver front panel: a waterfall, an S-meter, a tuning knob, a filter (Wide, Very wide, Narrow) and binaural for headphones. Signals sweep in and out as you tune, and generated contacts between operators with different personalities (a chatty old-timer, a terse contester, a beginner who asks you to slow down, someone on a summit), with rigs, antennas, weather, hobbies, fun facts and sometimes a headline from your feeds. Your news is the bulletin station at 7020 kHz, a story (one of five nets, or a .txt file you add) is a second station at 7010 kHz, and an old-time weather station sends a bulletin at 7017 kHz. No account, server, telemetry or ads. The app contacts only your feeds, and Open-Meteo once an hour if you turn on real weather for the weather station (only the place, rounded to about 10 km); nothing about you is sent.
 
-Current version: 2.28.0. Android 8.0 (API 26) or newer.
+Current version: 2.29.0. Android 8.0 (API 26) or newer.
 
 ## Install
 

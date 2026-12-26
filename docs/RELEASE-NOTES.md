@@ -46,7 +46,18 @@ The other station is patient. It asks again kindly, slows down when you ask, and
 2. Band tab: tune to 7010 kHz. The stations talk to each other, each at its own pitch. The story waits while you are tuned away and resumes where you stopped.
 3. Tap the *Story:* line to pick an episode, move along the story, or hear the last over again. How the files work, and a prompt for making new nets: docs/STORIES.md.
 
-## New in {{VERSION}}: seven bands, from 80 m to 2 m
+## New in {{VERSION}}: a quieter background scale and a new cosmic background
+
+- **Background level** (Settings > Sound) now goes from −54 to −26 dB. The old lowest setting, −40 dB, is now the middle and the default, so there is room to go quieter.
+- **Cosmic, made again: space as a radio hears it.** It is calm and soft, and nearly all of it is in the range a phone speaker plays. The old version was mostly a low drone that a phone cannot reproduce.
+  - The galaxy's hiss breathes slowly.
+  - Jupiter's bursts come as soft swells, like surf on a far shore.
+  - Whistlers, the sound of lightning half a world away, fall from high to low, often with a fainter echo from the other hemisphere.
+  - Now and then there is a dawn chorus of rising chirps, and rarely a solar burst sweeps down.
+  - For headphones, a low drone still lies underneath.
+  - On a phone speaker it is as loud as the ionosphere background at the same setting.
+
+## Earlier, in 2.28.0: seven bands, from 80 m to 2 m
 
 - **Choose a band.** Tap the band chip at the top of the Band tab (it says *40 m*), or hold the knob still for a moment. Seven bands: 80, 40, 20, 15, 10, 6 and 2 m. Each band remembers where you were tuned on it. Under each band, a word says what it is doing now: *DX*, *open*, *local*, *closed*, or an opening: *Es*, *tropo*, *aurora*.
 - **The real Region 1 plans** along the top of the waterfall: DX at the bottom, contests only on contest weekends, a ragchew stretch, QRS and FISTS for slow Morse, QRP, parks and summits, digital modes and beacons. On 6 and 2 m the plan shows the CW calling frequency, beacons, meteor scatter and EME.

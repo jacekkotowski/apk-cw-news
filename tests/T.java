@@ -1106,21 +1106,28 @@ public class T {
         Keying k = Keying.build("E", new Timing(50, 50), R);
         near("short element", k.runs[0], 0.024 * R, 1);
 
+        double[] speaker = new double[3];
         for (int type : new int[]{Bed.BAND, Bed.COSMIC}) {
             Bed b = Bed.create(type, R, 3);
             int frames = R * 120, block = 4800;
             double[] buf = new double[2 * block];
-            double sum = 0, sq = 0; long n = 0; double max = 0;
+            double sum = 0, sq = 0, sp = 0; long n = 0; double max = 0;
+            // What a phone speaker plays: above about 300 Hz.
+            Dsp.Biquad h1 = new Dsp.Biquad().highpass(300, 0.7, R), h2 = new Dsp.Biquad().highpass(300, 0.7, R);
             for (int t = 0; t < frames; t += block) {
                 b.fill(buf, block);
                 for (int i = 0; i < 2 * block; i++) { sum += buf[i]; sq += buf[i] * buf[i]; n++; max = Math.max(max, Math.abs(buf[i])); }
+                for (int i = 0; i < block; i++) { double y = h2.step(h1.step(buf[2 * i])); sp += y * y; }
             }
+            speaker[type] = Math.sqrt(2 * sp / n);
             double level = Math.sqrt(sq / n), dc = sum / n;
             System.out.printf("bed %d: rms %.3f dc %.5f peak %.2f%n", type, level, dc, max);
             near("bed rms near 1, type " + type, level, 1.0, 0.3);
             check("no DC, type " + type, Math.abs(dc) < 0.03);
             check("bounded, type " + type, max < 12);
         }
+        double gap = 20 * Math.log10(speaker[Bed.COSMIC] / speaker[Bed.BAND]);
+        check("cosmic as loud as the ionosphere on a phone speaker: " + String.format("%.1f dB", gap), Math.abs(gap) < 1.5);
 
         // Full volume, loudest background and a long render must never exceed full scale.
         Engine loud = new Engine(R, 11, 1024);

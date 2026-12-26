@@ -287,7 +287,8 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
         // Relay clicks under the tone: the news, the story station and the user's sending (the paddle reads it too).
         engine.relay = prefs.getInt("relay", 0) == 1;
         engine.volume = volume * duck;
-        engine.bedDb = prefs.getInt("bedDb", -24);
+        // 2.29.0: the range moved down 14 dB (what was the lowest, -40, is now the middle and the default).
+        engine.bedDb = Math.max(-54, Math.min(-26, prefs.getInt("bedDb", -40)));
         engine.setBed(prefs.getInt("bed", Bed.BAND));
         // The filter is the user's choice and starts wide (1.6 kHz). The rest of the receiver is fixed: CW side, slow AGC, no shift, peak filter or blanker.
         engine.width = Math.max(Rx.WIDE, Math.min(Rx.VERY_WIDE, prefs.getInt("filter", Rx.WIDE)));

@@ -76,51 +76,147 @@ abstract class Bed {
         }
     }
 
-    /** A deep-space pad: brown noise, a slowly drifting drone and long swells. */
+    /**
+     * Space as a radio hears it, calm and soft, nearly all of it where a phone speaker plays:
+     * - the galactic hiss, breathing slowly as the Milky Way rises and sets;
+     * - Jupiter's L-bursts: soft swells like surf on a far shore, every few seconds;
+     * - whistlers: lightning half a world away, its click drawn out along the Earth's magnetic field into a tone that
+     *   falls from about 6 kHz to 1 kHz, often with a fainter, slower echo from the other hemisphere;
+     * - now and then a dawn chorus: rising chirps like birds at first light;
+     * - rarely a solar burst, a hush that sweeps down from high to low;
+     * - under it all a low drone that drifts, for headphones.
+     */
     static final class Cosmic extends Bed {
         private static final double[] DRONE_HZ = {55, 110.3, 164.6, 220.5};
         private static final double[] DRONE_LEVEL = {0.45, 0.4, 0.22, 0.14};
-        private static final double NOISE_LOW = 500, SWELL_MIN_S = 20, SWELL_MAX_S = 40, SCALE = 1.65;
+        private static final double HISS = 0.55, SURF = 2.5, WHISTLER = 0.15, CHIRP = 0.07, SOLAR = 1.6, DRONE = 0.22, SCALE = 5.4, CEIL = 7;
         private final int rate;
         private final Dsp.Rng rng;
-        private final double leak, drive;
-        private final double[] brown = new double[2];
-        private final Dsp.Biquad[] lp = new Dsp.Biquad[2];
+        private final Dsp.Biquad[] hissHp = new Dsp.Biquad[2], hissLp = new Dsp.Biquad[2], surfBp = new Dsp.Biquad[2], solarBp = new Dsp.Biquad[2];
         private final double[] phase = new double[DRONE_HZ.length], drift = new double[DRONE_HZ.length], driftPhase = new double[DRONE_HZ.length];
-        private double swellPhase, swellStep;
+        private double breath, breathStep;
+        // Surf: samples left and length of the swell, its pan, its strength and centre.
+        private double surfLeft, surfLen, surfWait, surfPan, surfAmp, surfHz;
+        // Whistlers: up to four voices (a whistler and its echo, twice); t is the time since it started, in s.
+        private final double[] wT = new double[4], wD = new double[4], wT0 = new double[4], wLo = new double[4], wAmp = new double[4], wPan = new double[4], wPh = new double[4];
+        private final boolean[] wOn = new boolean[4];
+        private double whistlerWait, echoWait = -1, echoD, echoPan;
+        // The dawn chorus: an episode of chirps, each a voice rising in pitch.
+        private double chorusLeft, chorusLen, chorusWait;
+        private final double[] cT = new double[4], cLen = new double[4], cF = new double[4], cRise = new double[4], cPan = new double[4], cPh = new double[4];
+        private final boolean[] cOn = new boolean[4];
+        // A solar burst: time since it started and its length, in s.
+        private double solarT = -1, solarLen, solarWait, solarPan;
+        private int tick;
 
         Cosmic(int rate, long seed) {
             this.rate = rate; rng = new Dsp.Rng(seed);
-            leak = Math.exp(-2 * Math.PI * 60.0 / rate);
-            drive = Math.sqrt(1 - leak * leak);
-            for (int c = 0; c < 2; c++) lp[c] = new Dsp.Biquad().lowpass(NOISE_LOW, 0.7, rate);
+            for (int c = 0; c < 2; c++) {
+                hissHp[c] = new Dsp.Biquad().highpass(250, 0.7, rate);
+                hissLp[c] = new Dsp.Biquad().lowpass(Math.min(2000, 0.4 * rate), 0.7, rate);
+                surfBp[c] = new Dsp.Biquad().bandpass(700, 1.2, rate);
+                solarBp[c] = new Dsp.Biquad().bandpass(2000, 2, rate);
+            }
             for (int k = 0; k < phase.length; k++) {
                 phase[k] = 2 * Math.PI * rng.uniform();
                 driftPhase[k] = 2 * Math.PI * rng.uniform();
                 drift[k] = 2 * Math.PI / ((25 + 40 * rng.uniform()) * rate);
             }
-            nextSwell();
+            breath = 2 * Math.PI * rng.uniform();
+            breathStep = 2 * Math.PI / ((50 + 30 * rng.uniform()) * rate);
+            surfWait = (1 + 4 * rng.uniform()) * rate;
+            whistlerWait = (4 + 12 * rng.uniform()) * rate;
+            chorusWait = (60 + 120 * rng.uniform()) * rate;
+            solarWait = (40 + 80 * rng.uniform()) * rate;
         }
-        private void nextSwell() { swellStep = 2 * Math.PI / ((SWELL_MIN_S + (SWELL_MAX_S - SWELL_MIN_S) * rng.uniform()) * rate); }
+
+        private void startWhistler(double d, double fHi, double amp, double pan) {
+            for (int v = 0; v < 4; v++) if (!wOn[v]) {
+                wOn[v] = true; wT[v] = 0; wD[v] = d; wT0[v] = d / Math.sqrt(fHi); wLo[v] = 700 + 300 * rng.uniform();
+                wAmp[v] = amp; wPan[v] = pan; wPh[v] = 0;
+                return;
+            }
+        }
+
+        private static double gainL(double pan) { return Math.cos((pan + 1) * Math.PI / 4) * Math.sqrt(2); }
+        private static double gainR(double pan) { return Math.sin((pan + 1) * Math.PI / 4) * Math.sqrt(2); }
 
         @Override void fill(double[] lr, int frames) {
+            double dt = 1.0 / rate, nyq = 0.42 * rate;
             for (int i = 0; i < frames; i++) {
+                // The events start and their filters move every 32 samples.
+                if ((tick++ & 31) == 0) {
+                    if (surfLeft <= 0 && (surfWait -= 32) <= 0) {
+                        surfLen = surfLeft = (3 + 3 * rng.uniform()) * rate; surfPan = 1.2 * rng.uniform() - 0.6;
+                        surfAmp = 0.4 + 0.6 * rng.uniform(); surfHz = 600 + 350 * rng.uniform(); surfWait = (4 + 10 * rng.uniform()) * rate;
+                    }
+                    if (surfLeft > 0) { double f = surfHz * (1 - 0.25 * (1 - surfLeft / surfLen)); for (int c = 0; c < 2; c++) surfBp[c].bandpass(f, 1.2, rate); }
+                    if ((whistlerWait -= 32) <= 0) {
+                        double dur = 0.9 + 0.9 * rng.uniform(), fHi = Math.min(nyq, 4500 + 2000 * rng.uniform()), fLo = 850;
+                        double d = dur / (1 / Math.sqrt(fLo) - 1 / Math.sqrt(fHi)), pan = 1.4 * rng.uniform() - 0.7;
+                        startWhistler(d, fHi, 0.6 + 0.4 * rng.uniform(), pan);
+                        if (rng.uniform() < 0.6) { echoWait = (0.6 + 0.6 * rng.uniform()) * rate; echoD = 2 * d; echoPan = -0.6 * pan; }
+                        whistlerWait = (rng.uniform() < 0.3 ? 1.5 + 2 * rng.uniform() : 15 + 35 * rng.uniform()) * rate;
+                    }
+                    if (echoWait > 0 && (echoWait -= 32) <= 0) { startWhistler(echoD, Math.min(nyq, 5000), 0.35, echoPan); echoWait = -1; }
+                    if (chorusLeft <= 0 && (chorusWait -= 32) <= 0) { chorusLen = chorusLeft = (20 + 20 * rng.uniform()) * rate; chorusWait = (150 + 150 * rng.uniform()) * rate; }
+                    if (chorusLeft > 0) {
+                        double e = Math.sin(Math.PI * (1 - chorusLeft / chorusLen));
+                        if (rng.uniform() < 3.0 * 32 / rate * e) for (int v = 0; v < 4; v++) if (!cOn[v]) {
+                            cOn[v] = true; cT[v] = 0; cLen[v] = 0.15 + 0.3 * rng.uniform(); cF[v] = 1300 + 900 * rng.uniform();
+                            cRise[v] = 1.3 + 0.5 * rng.uniform(); cPan[v] = 1.6 * rng.uniform() - 0.8; cPh[v] = 0; break;
+                        }
+                    }
+                    if (solarT < 0 && (solarWait -= 32) <= 0) { solarT = 0; solarLen = 1.5 + 1.5 * rng.uniform(); solarPan = rng.uniform() - 0.5; solarWait = (90 + 150 * rng.uniform()) * rate; }
+                    if (solarT >= 0) { double f = Math.min(nyq, 3000) * Math.pow(300 / 3000.0, Math.min(1, solarT / solarLen)); for (int c = 0; c < 2; c++) solarBp[c].bandpass(f, 2, rate); }
+                }
                 double drone = 0;
                 for (int k = 0; k < phase.length; k++) {
                     driftPhase[k] += drift[k];
                     if (driftPhase[k] > 2 * Math.PI) driftPhase[k] -= 2 * Math.PI;
-                    double cents = 6 * Math.sin(driftPhase[k]);
-                    double hz = DRONE_HZ[k] * (1 + cents * 0.000578);
+                    double hz = DRONE_HZ[k] * (1 + 6 * Math.sin(driftPhase[k]) * 0.000578);
                     phase[k] += 2 * Math.PI * hz / rate;
                     if (phase[k] > 2 * Math.PI) phase[k] -= 2 * Math.PI;
                     drone += DRONE_LEVEL[k] * Math.sin(phase[k]);
                 }
-                swellPhase += swellStep;
-                if (swellPhase > 2 * Math.PI) { swellPhase -= 2 * Math.PI; nextSwell(); }
-                double swell = 0.8 + 0.2 * Math.sin(swellPhase);
+                breath += breathStep;
+                if (breath > 2 * Math.PI) breath -= 2 * Math.PI;
+                double hissLevel = HISS * (0.75 + 0.25 * Math.sin(breath));
+                // Surf: a sine-squared swell of band-passed noise.
+                double surfEnv = 0;
+                if (surfLeft > 0) { double x = Math.sin(Math.PI * (1 - surfLeft / surfLen)); surfEnv = SURF * surfAmp * x * x; surfLeft--; }
+                // Tones: the whistlers and the chirps, each panned.
+                double tl = 0, tr = 0;
+                for (int v = 0; v < 4; v++) if (wOn[v]) {
+                    double t = wT[v] += dt, f = wD[v] * wD[v] / ((t + wT0[v]) * (t + wT0[v]));
+                    if (f < wLo[v]) { wOn[v] = false; continue; }
+                    double fade = Math.min(1, t / 0.03) * Math.min(1, (f - wLo[v]) / (0.5 * wLo[v]));
+                    wPh[v] += 2 * Math.PI * f * dt;
+                    if (wPh[v] > 2 * Math.PI) wPh[v] -= 2 * Math.PI;
+                    double y = WHISTLER * wAmp[v] * fade * Math.sin(wPh[v]);
+                    tl += y * gainL(wPan[v]); tr += y * gainR(wPan[v]);
+                }
+                for (int v = 0; v < 4; v++) if (cOn[v]) {
+                    double t = cT[v] += dt;
+                    if (t >= cLen[v]) { cOn[v] = false; continue; }
+                    double u = t / cLen[v], f = cF[v] * (1 + (cRise[v] - 1) * u), e = Math.sin(Math.PI * u);
+                    cPh[v] += 2 * Math.PI * f * dt;
+                    if (cPh[v] > 2 * Math.PI) cPh[v] -= 2 * Math.PI;
+                    double y = CHIRP * e * e * Math.sin(cPh[v]);
+                    tl += y * gainL(cPan[v]); tr += y * gainR(cPan[v]);
+                }
+                double solarEnv = 0;
+                if (solarT >= 0) {
+                    double t = solarT += dt;
+                    solarEnv = SOLAR * Math.min(1, t / 0.2) * Math.exp(-2.5 * Math.max(0, t - 0.2) / solarLen);
+                    if (t > 2 * solarLen) solarT = -1;
+                }
                 for (int c = 0; c < 2; c++) {
-                    brown[c] = leak * brown[c] + drive * rng.gauss();
-                    lr[2 * i + c] = SCALE * swell * (0.6 * lp[c].step(brown[c]) + drone);
+                    double hiss = hissLp[c].step(hissHp[c].step(rng.gauss()));
+                    double surf = surfBp[c].step(rng.gauss()) * surfEnv * (c == 0 ? gainL(surfPan) : gainR(surfPan));
+                    double solar = solarBp[c].step(rng.gauss()) * solarEnv * (c == 0 ? gainL(solarPan) : gainR(solarPan));
+                    // Scaled so that what a phone speaker plays is as loud as the ionosphere's; the rare peak is rounded off.
+                    lr[2 * i + c] = CEIL * Math.tanh(SCALE * (hissLevel * hiss + surf + solar + DRONE * drone + (c == 0 ? tl : tr)) / CEIL);
                 }
             }
         }
