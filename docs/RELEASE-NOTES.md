@@ -46,7 +46,15 @@ The other station is patient. It asks again kindly, slows down when you ask, and
 2. Band tab: tune to 7010 kHz. The stations talk to each other, each at its own pitch. The story waits while you are tuned away and resumes where you stopped.
 3. Tap the *Story:* line to pick an episode, move along the story, or hear the last over again. How the files work, and a prompt for making new nets: docs/STORIES.md.
 
-## New in {{VERSION}}: a quieter background scale and a new cosmic background
+## New in {{VERSION}}: binaural that sounds around you, not inside your head
+
+With Binaural on (for headphones):
+- **A small, quiet room.** The stations now sound in a room: a few faint reflections in the first 20 ms and a soft tail, different in each ear. The band moves out of your head and around you. It is kept well under the signals, about 15 dB, so the Morse stays crisp.
+- **A real head instead of a balance knob.** A station's pitch puts it at an angle, up to 80° to the side, and the one you are tuned to is in front of you. The far ear hears it later, up to about 0.75 ms, as a head of normal size would. It is also duller, by a shadow that grows with the pitch: lower notes are placed mostly by the delay, higher ones by level too.
+- **Near and far.** Strong stations sound close and dry. Weak, distant ones sound a little wider and have more of the room around them. Long-path echoes, the radar and the ionosondes are the most distant of all.
+- With Binaural off, nothing changes.
+
+## Earlier, in 2.29.0: a quieter background scale and a new cosmic background
 
 - **Background level** (Settings > Sound) now goes from −54 to −26 dB. The old lowest setting, −40 dB, is now the middle and the default, so there is room to go quieter.
 - **Cosmic, made again: space as a radio hears it.** It is calm and soft, and nearly all of it is in the range a phone speaker plays. The old version was mostly a low drone that a phone cannot reproduce.

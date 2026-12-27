@@ -183,6 +183,23 @@ final class Band {
     static final double BIN_HZ = 500, BIN_ITD_S = 0.0006, BIN_ILD_DB = 6, BIN_FAR = 1 - Math.pow(10, -BIN_ILD_DB / 20);
     /** The extra delay of an echo's far ear, which makes it sound wider than the station. */
     static final double BIN_DIFFUSE_S = 0.00035;
+    /**
+     * The head, for the stations (2.30.0): a station's pitch puts it at up to HEAD_DEG to one side. The far ear hears it
+     * later by Woodworth's formula for a sphere of radius HEAD_M, times HEAD_LOW for the longer delay of low tones, and
+     * quieter by a head shadow that grows with its pitch (little at 400 Hz, more at 1 kHz). A weak, far station sounds a
+     * little wider (up to FAR_WIDE_S more delay to the far ear, less level difference) and has more of the room.
+     */
+    static final double HEAD_DEG = 80, HEAD_M = 0.0875, HEAD_LOW = 1.25, SOUND_MS = 343, FAR_WIDE_S = 0.00025;
+    static final double HEAD_MAX_S = HEAD_LOW * HEAD_M / SOUND_MS * (Math.toRadians(HEAD_DEG) + Math.sin(Math.toRadians(HEAD_DEG))) + FAR_WIDE_S;
+    /** Delay of the far ear for a station at angle theta (radians) and depth d (0 near and strong, 1 far and weak). */
+    static double headItd(double theta, double d) { double t = Math.abs(theta); return HEAD_LOW * HEAD_M / SOUND_MS * (t + Math.sin(t)) + FAR_WIDE_S * d; }
+    /** The level difference between the ears, in dB, for a tone of hz at angle theta and depth d. */
+    static double headIld(double hz, double theta, double d) { return 6.5 * Math.sin(Math.abs(theta)) * Math.min(1.4, Math.sqrt(Math.max(100, hz) / 1000)) * (1 - 0.3 * d); }
+    /** Depth from a station's level: 0 at full strength, 1 at 40 dB under it. */
+    static double depth(double g) { return g <= 0 ? 1 : Math.max(0, Math.min(1, Math.log10(PEAK / g) / 2)); }
+    // The room behind the stations with binaural on, and what each station sends to it in this block.
+    private final Room room;
+    private double[] sendL = new double[0], sendR = new double[0], beforeRadar = new double[0];
     private final long seed;
     static final double RTW_S = 0.1375, ECHO_MIN_KM = 4000, RTW_MIN_KM = 9000;
 
@@ -205,6 +222,7 @@ final class Band {
 
     Band(int rate, long seed, int month, Headlines headlines) {
         this.rate = rate; this.rng = new Dsp.Rng(seed); this.month = month; this.headlines = headlines; this.seed = seed;
+        room = new Room(rate);
         regRng = new Dsp.Rng(seed * 0x2545F4914F6CDD1DL + 0x1234567L);
         crowdRng = new Dsp.Rng(seed * 0x9E3779B97F4A7C15L + 0x5DEECE66DL);
         sky = new Sky(seed * 31 + 7);
@@ -504,6 +522,8 @@ final class Band {
         tone = toneHz; lo = loHz; hi = hiHz;
         if (clicks.length < frames) { clicks = new double[frames]; ckLevel = new double[frames]; ckBright = new double[frames]; }
         java.util.Arrays.fill(clicks, 0, frames, 0);
+        if (sendL.length < frames) { sendL = new double[frames]; sendR = new double[frames]; beforeRadar = new double[2 * frames]; }
+        java.util.Arrays.fill(sendL, 0, frames, 0); java.util.Arrays.fill(sendR, 0, frames, 0);
         double dt = frames / (double) rate, chirpKeep = Math.exp(-1 / (CHIRP_S * rate));
         int active = active(), index = 0;
         boolean keyedHere = false, contactHere = false, home = hf.home();
@@ -580,7 +600,12 @@ final class Band {
         }
         if (!home && renderHf(lr, frames, dialKhz, toneHz, loHz, hiHz, sign, slow, dt, chirpKeep)) keyedHere = true;
         lastDial = dialKhz;
-        if (radar != null && !hf.vhf()) { radar.render(lr, frames, dialKhz); sonde.render(lr, frames, dialKhz, toneHz, sign); }
+        if (radar != null && !hf.vhf()) {
+            if (binaural) System.arraycopy(lr, 0, beforeRadar, 0, 2 * frames);
+            radar.render(lr, frames, dialKhz); sonde.render(lr, frames, dialKhz, toneHz, sign);
+            // The radar and the sounders are far away: they send to the room as a far station does.
+            if (binaural) for (int i = 0; i < frames; i++) { sendL[i] += 1.5 * (lr[2 * i] - beforeRadar[2 * i]); sendR[i] += 1.5 * (lr[2 * i + 1] - beforeRadar[2 * i + 1]); }
+        }
         if (dxOn && crowd == null && hf.dx()) { if (dxWait < 0) dxWait = 120 + 240 * crowdRng.uniform(); dxWait -= dt; if (dxWait <= 0) startDx(); }
         if (crowd != null) {
             for (Crowd.Burst b : crowd.advance(dt)) {
@@ -600,6 +625,8 @@ final class Band {
             if (holder != null && holder.live != null && crowd instanceof Pileup) holder.idle = any ? 0 : holder.idle + frames;
             if (crowd.gone() && !any) endCrowd();
         }
+        // With binaural on, the stations sound in a small, quiet room rather than inside your head; off, nothing changes.
+        if (binaural) room.process(sendL, sendR, lr, frames); else room.idle();
         quietFrames = keyedHere ? 0 : quietFrames + frames;
         busyHere = contactHere;
     }
@@ -1081,7 +1108,7 @@ final class Band {
         double hz = 0, step = 0, ramp = 0, left = 0.55 + 0.1 * Math.sin(s.khz * 7), right = 1.1 - left;
         boolean audible = false, echo = false, bin = false;
         double echoPart = 0;
-        double sway = 0, pan0 = s.binPan, pan1 = s.binPan;
+        double sway = 0, pan0 = s.binPan, pan1 = s.binPan, binHz = toneHz;
         for (int i = 0; i < frames; i++) {
             if (s.key == null) {
                 if (--s.wait > 0) continue;
@@ -1099,8 +1126,9 @@ final class Band {
                 echo = echoes && audible && (o.echoGain > 0 || o.rtwGain > 0);
                 bin = binaural && audible;
                 if (bin) {
-                    if (s.bin == null) { s.bin = new double[(int) (BIN_ITD_S * rate) + 3]; s.binAt = 0; }
+                    if (s.bin == null || s.bin.length < (int) (HEAD_MAX_S * rate) + 3) { s.bin = new double[(int) (HEAD_MAX_S * rate) + 3]; s.binAt = 0; }
                     pan1 = Math.max(-1, Math.min(1, (hz - toneHz) / BIN_HZ));
+                    binHz = hz;
                     if (s.binPan == 0 && pan0 == 0) pan0 = pan1;
                 }
                 if (echo) {
@@ -1146,30 +1174,38 @@ final class Band {
                 if (!bin) { lr[2 * i] += v * left; lr[2 * i + 1] += v * right; }
             }
             if (bin) {
-                // The ear on the station's side hears it now; the other a little later and quieter.
-                double p = pan0 + (pan1 - pan0) * i / frames, ap = Math.abs(p);
+                // The ear on the station's side hears it now; the other later and quieter, as a head would have it.
+                double p = pan0 + (pan1 - pan0) * i / frames, theta = Math.toRadians(HEAD_DEG) * p;
+                double d = depth(o.g0 + (o.g1 - o.g0) * i / frames), ild = headIld(binHz, theta, d);
+                double nearG = 0.55 * Math.pow(10, 0.3 * ild / 20), far = 0.55 * Math.pow(10, -0.7 * ild / 20);
                 double direct = v - echoPart;
                 s.bin[s.binAt] = direct;
                 int n = s.bin.length;
-                double at = s.binAt - ap * BIN_ITD_S * rate;
+                double at = s.binAt - headItd(theta, d) * rate;
                 while (at < 0) at += n;
                 int i0 = (int) at; double f = at - i0, late = s.bin[i0 % n] * (1 - f) + s.bin[(i0 + 1) % n] * f;
-                double far = 0.55 * (1 - BIN_FAR * ap), nearE = 0, lateE = 0;
+                double nearE = 0, lateE = 0;
                 if (echo) {
                     // The echo comes from a little wider than the station: the far ear later and nearly as loud, so it sounds far, not doubled.
-                    if (s.binE == null) s.binE = new double[s.bin.length + (int) (BIN_DIFFUSE_S * rate) + 2];
+                    if (s.binE == null || s.binE.length < s.bin.length + (int) (BIN_DIFFUSE_S * rate) + 2) { s.binE = new double[s.bin.length + (int) (BIN_DIFFUSE_S * rate) + 2]; s.binEAt = 0; }
                     int ne = s.binE.length;
                     s.binE[s.binEAt] = echoPart;
-                    double ae = s.binEAt - (ap * BIN_ITD_S + BIN_DIFFUSE_S) * rate;
+                    double ae = s.binEAt - (headItd(theta, d) + BIN_DIFFUSE_S) * rate;
                     while (ae < 0) ae += ne;
                     int e0 = (int) ae; double fe = ae - e0;
-                    lateE = 0.55 * (1 - 0.5 * BIN_FAR * ap) * (s.binE[e0 % ne] * (1 - fe) + s.binE[(e0 + 1) % ne] * fe);
+                    lateE = 0.55 * (1 - 0.5 * BIN_FAR * Math.abs(p)) * (s.binE[e0 % ne] * (1 - fe) + s.binE[(e0 + 1) % ne] * fe);
                     nearE = 0.55 * echoPart;
                     if (++s.binEAt >= ne) s.binEAt = 0;
                 }
                 if (++s.binAt >= n) s.binAt = 0;
-                if (p >= 0) { lr[2 * i] += late * far + lateE; lr[2 * i + 1] += direct * 0.55 + nearE; }
-                else { lr[2 * i] += direct * 0.55 + nearE; lr[2 * i + 1] += late * far + lateE; }
+                double l, rr;
+                if (p >= 0) { l = late * far + lateE; rr = direct * nearG + nearE; }
+                else { l = direct * nearG + nearE; rr = late * far + lateE; }
+                lr[2 * i] += l; lr[2 * i + 1] += rr;
+                // What goes to the room: more of a far station, and more of its echoes.
+                double sd = 0.5 + d, se = 1.6;
+                if (p >= 0) { sendL[i] += late * far * sd + lateE * se; sendR[i] += direct * nearG * sd + nearE * se; }
+                else { sendL[i] += direct * nearG * sd + nearE * se; sendR[i] += late * far * sd + lateE * se; }
             }
             if (++s.pos >= Math.abs(r)) {
                 s.pos = 0; s.run++;
@@ -1180,6 +1216,83 @@ final class Band {
         }
         if (binaural) s.binPan = pan1;
         if (s.live != null) s.idle = s.key == null && s.next >= s.qso.tx.size() ? s.idle + frames : 0;
+    }
+
+    /**
+     * A small, quiet room for headphones: what makes the stations sound outside your head instead of between your ears.
+     * Eight early reflections in the first 21 ms, each to one ear, from the walls on that side or across; then a soft
+     * diffuse tail (four delay lines mixed by a Householder matrix, dying away in about 0.45 s, the highs sooner), different
+     * in each ear. All of it well under the stations: the reflections about 13 dB, the tail about 20 dB.
+     */
+    static final class Room {
+        private static final double[] ER_MS = {3.1, 4.7, 6.3, 8.9, 11.2, 13.7, 17.3, 21.1};
+        private static final double[] ER_G = {0.30, 0.30, 0.24, 0.24, 0.17, 0.17, 0.11, 0.11};
+        private static final double ER = 0.25, TAIL = 0.10, RT60_S = 0.45, PRE_MS = 9, TAIL_HZ = 3500, WALL_HZ = 5000;
+        private static final double[] LINE_MS = {31.3, 37.9, 43.7, 53.1};
+        private final int[] erAt = new int[ER_MS.length], lineLen = new int[LINE_MS.length];
+        private final double[] lineG = new double[LINE_MS.length], damp = new double[LINE_MS.length];
+        private final double[][] lines = new double[LINE_MS.length][];
+        private final int[] linePos = new int[LINE_MS.length];
+        private final double[] inL, inR, y = new double[4];
+        private final int n, pre;
+        private int at;
+        private final double dampK, wallK;
+        private double wallL, wallR;
+        private boolean clear = true;
+
+        Room(int rate) {
+            pre = (int) Math.round(PRE_MS / 1000 * rate);
+            n = (int) Math.ceil(ER_MS[ER_MS.length - 1] / 1000 * rate) + pre + 2;
+            inL = new double[n]; inR = new double[n];
+            for (int k = 0; k < ER_MS.length; k++) erAt[k] = (int) Math.round(ER_MS[k] / 1000 * rate);
+            for (int k = 0; k < LINE_MS.length; k++) {
+                lineLen[k] = (int) Math.round(LINE_MS[k] / 1000 * rate);
+                lines[k] = new double[lineLen[k]];
+                lineG[k] = Math.pow(10, -3 * LINE_MS[k] / 1000 / RT60_S);
+            }
+            dampK = 1 - Math.exp(-2 * Math.PI * TAIL_HZ / rate);
+            wallK = 1 - Math.exp(-2 * Math.PI * WALL_HZ / rate);
+        }
+
+        /** Nothing playing through it: forget what it held, once, so it starts clean next time. */
+        void idle() {
+            if (clear) return;
+            java.util.Arrays.fill(inL, 0); java.util.Arrays.fill(inR, 0);
+            for (double[] l : lines) java.util.Arrays.fill(l, 0);
+            java.util.Arrays.fill(damp, 0); wallL = wallR = 0; clear = true;
+        }
+
+        /** Adds the room's sound of sendL and sendR (what the stations send) to the interleaved stereo out. */
+        void process(double[] sendL, double[] sendR, double[] out, int frames) {
+            clear = false;
+            for (int i = 0; i < frames; i++) {
+                inL[at] = sendL[i]; inR[at] = sendR[i];
+                // Early reflections, to the left ear and the right in turn: two from the wall on that side, then two from across.
+                double el = 0, er = 0;
+                for (int k = 0; k < erAt.length; k++) {
+                    int j = at - erAt[k]; if (j < 0) j += n;
+                    boolean toLeft = (k & 1) == 0, same = (k & 2) == 0;
+                    double x = toLeft == same ? inL[j] : inR[j];
+                    if (toLeft) el += ER_G[k] * x; else er += ER_G[k] * x;
+                }
+                wallL += wallK * (el - wallL); wallR += wallK * (er - wallR);
+                // The tail: fed after a short pause by both sides, read out differently for each ear.
+                int jp = at - pre; if (jp < 0) jp += n;
+                double feed = 0.5 * (inL[jp] + inR[jp]);
+                double sum = 0;
+                for (int k = 0; k < 4; k++) { y[k] = lines[k][linePos[k]]; sum += y[k]; }
+                for (int k = 0; k < 4; k++) {
+                    double m = y[k] - 0.5 * sum;
+                    damp[k] += dampK * (m - damp[k]);
+                    lines[k][linePos[k]] = lineG[k] * damp[k] + (k % 2 == 0 ? feed : -feed);
+                    if (++linePos[k] >= lineLen[k]) linePos[k] = 0;
+                }
+                double tl = y[0] - y[2] + 0.5 * y[1], tr = y[1] - y[3] + 0.5 * y[2];
+                out[2 * i] += ER * wallL + TAIL * tl;
+                out[2 * i + 1] += ER * wallR + TAIL * tr;
+                if (++at >= n) at = 0;
+            }
+        }
     }
 
     // ---- the story station ----

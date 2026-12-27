@@ -3232,20 +3232,44 @@ public class T {
         for (int d = -40; d <= 40; d++) { double c = 0; for (int i = 40; i < n - 40; i++) c += el[i] * er[i - d]; if (c > best) { best = c; lag = d; } }
         return new double[]{Math.sqrt(sl / n), Math.sqrt(sr / n), lag};
     }
+    /** A tone through the room alone and the same with the station: {coherence of the two ears, room level under the station in dB}. */
+    static double[] roomOf() {
+        Band.Room r = new Band.Room(R);
+        int n = R * 2; double[] sl = new double[480], sr = new double[480], out = new double[960];
+        double ll = 0, rr = 0, lrx = 0, roomE = 0, dirE = 0;
+        for (int b = 0; b < n / 480; b++) {
+            for (int i = 0; i < 480; i++) { int t = b * 480 + i; double v = ((t / 4800) % 2 == 0 ? 1 : 0) * 0.3 * Math.sin(2 * Math.PI * 600 * t / R); sl[i] = sr[i] = v; dirE += 2 * v * v; }
+            java.util.Arrays.fill(out, 0); r.process(sl, sr, out, 480);
+            for (int i = 0; i < 480; i++) { double L = out[2 * i], Rr = out[2 * i + 1]; roomE += L * L + Rr * Rr; L += sl[i]; Rr += sr[i]; ll += L * L; rr += Rr * Rr; lrx += L * Rr; }
+        }
+        return new double[]{lrx / Math.sqrt(ll * rr), 10 * Math.log10(dirE / roomE)};
+    }
     static double[] env(double[] x, int n) { double[] e = new double[n]; double y = 0; for (int i = 0; i < n; i++) { y += 0.05 * (Math.abs(x[i]) - y); e[i] = y; } double[] d = new double[n]; for (int i = 1; i < n; i++) d[i] = Math.max(0, e[i] - e[i - 1]); return d; }
 
     static void spatial() {
         double[] off = ears(false, 300), mid = ears(true, 0), hi = ears(true, 450), lo = ears(true, -450);
-        double itd = Band.BIN_ITD_S * R * 450 / Band.BIN_HZ;
+        // 2.30.0: the head model. 450 Hz above a 600 Hz pitch is 0.9 of the way to the side (72 degrees), a 1050 Hz tone.
+        double theta = Math.toRadians(Band.HEAD_DEG * 450 / Band.BIN_HZ), itd = Band.headItd(theta, 0) * R, ild = Band.headIld(1050, theta, 0);
         System.out.printf("binaural: tuned on it L/R %.1f dB lag %.0f; 450 Hz above %.1f dB lag %.0f; 450 Hz below %.1f dB lag %.0f (samples, left behind right is +)%n",
             db(mid[0] / mid[1]), mid[2], db(hi[0] / hi[1]), hi[2], db(lo[0] / lo[1]), lo[2]);
         System.out.printf("binaural off: L/R %.1f dB lag %.0f%n", db(off[0] / off[1]), off[2]);
         check("binaural off: no time difference, and only the old slight panning (under 3.3 dB)", Math.abs(db(off[0] / off[1])) < 3.3 && off[2] == 0);
-        check("binaural: the station you are tuned to is in the middle", Math.abs(db(mid[0] / mid[1])) < 0.3 && mid[2] == 0);
-        check("binaural: a higher note is on the right, the left ear quieter by about 5 dB", db(hi[1] / hi[0]) > 4 && db(hi[1] / hi[0]) < 6.5);
-        check("binaural: and the left ear later by about half a millisecond: " + hi[2] + " of " + Math.round(itd), Math.abs(hi[2] - itd) <= 3);
-        check("binaural: a lower note is on the left, mirrored", db(lo[0] / lo[1]) > 4 && Math.abs(lo[2] + itd) <= 3);
-        check("binaural: the loud ear keeps the level the station had", Math.abs(db(Math.max(hi[0], hi[1]) / (mid[0]))) < 1);
+        check("binaural: the station you are tuned to is in the middle (the room's reflections shift a steady tone by up to about 1 dB)", Math.abs(db(mid[0] / mid[1])) < 1.5 && Math.abs(mid[2]) <= 1);
+        check("binaural: a higher note is on the right, the left ear quieter by the head's shadow: " + String.format("%.1f of %.1f dB", db(hi[1] / hi[0]), ild), Math.abs(db(hi[1] / hi[0]) - ild) < 1.5);
+        check("binaural: and the left ear later by about 0.7 ms: " + hi[2] + " of " + Math.round(itd), Math.abs(hi[2] - itd) <= 3);
+        // 450 Hz below is a 150 Hz tone: the head hardly shadows it, so the delay does the work.
+        double ildLo = Band.headIld(150, theta, 0);
+        check("binaural: a lower note is on the left, mirrored: " + String.format("%.1f of %.1f dB", db(lo[0] / lo[1]), ildLo), Math.abs(db(lo[0] / lo[1]) - ildLo) < 1.5 && Math.abs(lo[2] + itd) <= 4);
+        check("binaural: the near ear a little louder than in the middle, as by a head", db(Math.max(hi[0], hi[1]) / mid[0]) > 0 && db(Math.max(hi[0], hi[1]) / mid[0]) < 3);
+        check("head shadow grows with pitch and with the angle", Band.headIld(1000, theta, 0) > Band.headIld(400, theta, 0) + 1.5 && Band.headIld(700, 0.3, 0) < Band.headIld(700, 1.2, 0) && Band.headIld(700, 0, 0) == 0);
+        check("Woodworth delay: 0 in front, about 0.7 ms at the side", Band.headItd(0, 0) == 0 && Math.abs(Band.headItd(Math.toRadians(90), 0) - 0.00082) < 0.00005);
+        check("depth from level: 0 at full strength, 1 at 40 dB down", Band.depth(0.6) == 0 && Band.depth(0.006) == 1 && Math.abs(Band.depth(0.06) - 0.5) < 1e-9);
+        // The room: the two ears no longer hear the same thing for a station in the middle (it is out of the head), but
+        // the room is well under it.
+        double[] room = roomOf();
+        System.out.printf("room: interaural coherence %.3f, room %.1f dB under the station%n", room[0], room[1]);
+        check("room: the ears differ (coherence under 0.995) for a station in the middle", room[0] < 0.995 && room[0] > 0.8);
+        check("room: 12 to 22 dB under the station", room[1] > 12 && room[1] < 22);
         // Very wide: about 2.9 kHz, so stations up to 2.4 kHz above the pitch are heard; wide stops at 1.2 kHz.
         check("very wide filter: from 100 Hz to 3 kHz at a 600 Hz pitch", Rx.lo(Rx.VERY_WIDE, 600) == 100 && Rx.hi(Rx.VERY_WIDE, 600) == 3000);
         check("very wide filter: a station 2 kHz up gets through, not through wide", Rx.gain(100, 3000, 2600) > 0.7 && Rx.gain(Rx.lo(Rx.WIDE, 600), Rx.hi(Rx.WIDE, 600), 2600) < 0.05);
