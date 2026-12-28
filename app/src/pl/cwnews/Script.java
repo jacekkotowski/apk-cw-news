@@ -39,7 +39,10 @@ final class Script {
     private static final Pattern BODY = Pattern.compile("^(\\S+) -> (\\S+)\\s+(.*)$");
     private static final Pattern LEGEND = Pattern.compile("^@\\s*(\\S+)\\s*=\\s*(.+)$");
     private static final Pattern PROSIGN = Pattern.compile("<[A-Z]{2}>");
-    private static final Pattern HEADING = Pattern.compile("(?i)^(CHAPTER|BOOK|PART|ACT|SCENE|SECTION|PROLOGUE|EPILOGUE|PREFACE|INTRODUCTION)\\b.*");
+    // Chapter words in English, Polish and a few other languages (2.31.0), and a number alone on its line (XII, 12.).
+    private static final Pattern HEADING = Pattern.compile("(?iu)^(CHAPTER|BOOK|PART|ACT|SCENE|SECTION|PROLOGUE|EPILOGUE|PREFACE|INTRODUCTION"
+        + "|ROZDZIA[\u0141L]|CZ[\u0118E][\u015aS][\u0106C]|TOM\\s+(?:[IVXLC]+|\\d+)|KSI[\u0118E]GA|PROLOG|EPILOG|WST[\u0118E]P|POS[\u0141L]OWIE|KAPITEL|CHAPITRE|CAPITOLO|CAP[\u00cdI]TULO|GLAVA|KAPITOLA)(?=[\\s.:,;)\u2014-]|$).*");
+    private static final Pattern NUMBER_ONLY = Pattern.compile("^([IVXLC]{1,7}|\\d{1,3})[.)]?$");
     private static final int MAX_WORDS = 40;
 
     static Script parse(String fileName, String text) {
@@ -118,7 +121,10 @@ final class Script {
 
     private static boolean isHeading(String p) {
         if (p.length() == 0 || p.length() > 60 || p.indexOf('\n') >= 0) return false;
+        if (p.startsWith("### ") || NUMBER_ONLY.matcher(p).matches()) return true;
         if (HEADING.matcher(p).matches() && p.split("\\s+").length <= 10) return true;
+        // A line in capitals inside quotes is speech or a signature ("CAROLINE BINGLEY."), not a chapter.
+        if (p.matches(".*[\"\u201c\u201d\u201e\u00ab\u00bb].*")) return false;
         boolean letter = false;
         for (int i = 0; i < p.length(); i++) {
             char c = p.charAt(i);
@@ -133,9 +139,10 @@ final class Script {
         String gTitle = null;
         for (int i = 0; i < raw.length; i++) {
             String t = raw[i].trim();
-            if (start < 0 && t.startsWith("*** START OF")) start = i;
+            // The innermost START and END: an EPUB of a Gutenberg book carries Gutenberg's marks inside ours.
+            if (end < 0 && t.startsWith("*** START OF")) start = i;
             else if (start >= 0 && end < 0 && t.startsWith("*** END OF")) end = i;
-            if (start < 0 && gTitle == null && t.startsWith("Title:")) gTitle = t.substring(6).trim();
+            if (gTitle == null && t.startsWith("Title:") && (start < 0 || i < start + 40)) gTitle = t.substring(6).trim();
         }
         for (int i = start + 1; i < (end < 0 ? raw.length : end); i++) body.add(raw[i]);
         // paragraphs
@@ -143,15 +150,23 @@ final class Script {
         StringBuilder cur = new StringBuilder();
         for (String l : body) {
             String t = l.trim();
-            if (t.length() == 0) { if (cur.length() > 0) { paras.add(cur.toString()); cur.setLength(0); } }
+            if (t.length() == 0 || t.matches("^-{3,}$")) {
+                if (cur.length() > 0) { paras.add(cur.toString()); cur.setLength(0); }
+                if (t.length() > 0) paras.add(t);
+            }
             else { if (cur.length() > 0) cur.append(" "); cur.append(t); }
         }
         if (cur.length() > 0) paras.add(cur.toString());
+        // Wolne Lektury's text files begin: author, title (one or more lines), ISBN.
+        if (gTitle == null) for (int i = 1; i < Math.min(8, paras.size()); i++) {
+            if (paras.get(i).startsWith("ISBN") && paras.get(0).length() < 60) { gTitle = paras.get(1).length() < 90 ? paras.get(1) : null; break; }
+        }
+        paras = withoutMatter(paras);
         s.title = gTitle != null && gTitle.length() > 0 ? gTitle : base.length() > 0 ? base : "";
         if (s.title.length() == 0) for (String p : paras) { s.title = p.length() > 60 ? p.substring(0, 60) : p; break; }
         String call = shortCall(s.title);
         boolean any = false;
-        for (String p : paras) if (!isHeading(p) && clean(p).length() > 0) { any = true; break; }
+        for (String p : paras) if (!isHeading(p) && !p.startsWith("### ") && clean(p).length() > 0) { any = true; break; }
         if (any) {
             s.calls = new String[]{call};
             s.names = new String[]{s.title.length() > 0 ? s.title : call};
@@ -159,20 +174,145 @@ final class Script {
         Random rnd = new Random(s.title.hashCode());
         boolean newEp = false;
         for (String p : paras) {
-            if (isHeading(p)) {
-                s.episodes.add(new Episode(clean(p).length() > 0 ? clean(p) : p, s.lines.size()));
+            if (isHeading(p) || p.startsWith("### ")) {
+                // A chapter mark from an EPUB ("### name") may be long; it is a chapter all the same.
+                String h = p.startsWith("### ") ? p.substring(4).trim() : p;
+                if (h.length() > 80) h = h.substring(0, 80);
+                String name = clean(light(h)).replaceAll("[.,]+$", "");
+                if (name.isEmpty()) name = h;
+                // Two headings in a row (BOOK I, then THE FARM or ARGUMENT): one chapter with both names, none left empty.
+                Episode last = s.episodes.isEmpty() ? null : s.episodes.get(s.episodes.size() - 1);
+                if (last != null && last.first == s.lines.size()) {
+                    s.episodes.remove(s.episodes.size() - 1);
+                    if (!GENERIC.matcher(name).matches()) name = GENERIC.matcher(last.title).matches() ? name : last.title + " " + name;
+                    else name = last.title;
+                    if (name.length() > 80) name = name.substring(0, 80);
+                }
+                s.episodes.add(new Episode(name, s.lines.size()));
                 newEp = true;
                 continue;
             }
-            String txt = clean(p);
+            String txt = clean(light(p));
             if (txt.length() == 0) continue;
             for (String over : cut(txt)) {
+                if (!over.matches(".*[A-Z0-9].*")) continue;
                 if (s.episodes.isEmpty()) s.episodes.add(new Episode(s.title, 0));
                 double pause = s.lines.isEmpty() ? 0 : newEp ? 10 : Math.round((1.5 + 1.5 * rnd.nextDouble()) * 10) / 10.0;
                 newEp = false;
                 s.lines.add(new Line(call, "ALL", over + " <BT>", pause, s.episodes.size() - 1));
             }
         }
+        mergeTiny(s);
+    }
+
+    /**
+     * A book's punctuation made light for the ear (2.31.0): only . , ? are kept. Ellipses and ! become one full stop,
+     * ; : and dashes a comma; quotes, brackets, apostrophes and other marks go (DON'T is DONT, CHILD-LIFE is CHILD LIFE).
+     */
+    static String light(String p) {
+        String t = p.replace('\u2026', '.').replace("&", " and ")
+            .replaceAll("(?<=\\p{L})['\u2019](?=\\p{L})", "")
+            .replaceAll("(?<=\\p{L})-(?=\\p{L})", " ")
+            .replaceAll("\\s*[\u2014\u2013]+\\s*|\\s+-+\\s+|--+", ", ")
+            .replaceAll("[;:]", ",")
+            .replaceAll("[?][?!.]*|[!][?!.]*[?][?!.]*", "?")
+            .replaceAll("!+", ".")
+            .replaceAll("[\"\u201c\u201d\u201e\u00ab\u00bb\u2018\u2019'()\\[\\]{}<>*_/\\\\|~#^+=@$%]", " ")
+            .replaceAll("\\.{2,}", ".");
+        // Tidy what is left: no space before a mark, no mark twice, no comma just before a full stop.
+        t = t.replaceAll("\\s+([.,?])", "$1").replaceAll("([.,?])(?:\\s*[.,])+", "$1").replaceAll(",\\s*([.?])", "$1")
+            .replaceAll("^[\\s.,]+", "").replaceAll("\\s+", " ").trim();
+        return t;
+    }
+
+    /** Chapters of one or two overs (numbered stanzas, a list) join the chapter before them, so the menu stays useful. */
+    private static void mergeTiny(Script s) {
+        int n = s.episodes.size();
+        if (n < 3) return;
+        List<Episode> keep = new ArrayList<>();
+        int[] map = new int[n];
+        for (int i = 0; i < n; i++) {
+            int end = i + 1 < n ? s.episodes.get(i + 1).first : s.lines.size();
+            boolean tiny = end - s.episodes.get(i).first < 3 && i > 0 && n > 12;
+            if (!tiny || keep.isEmpty()) keep.add(s.episodes.get(i));
+            map[i] = keep.size() - 1;
+        }
+        if (keep.size() == n) return;
+        s.episodes.clear(); s.episodes.addAll(keep);
+        for (int i = 0; i < s.lines.size(); i++) {
+            Line l = s.lines.get(i);
+            s.lines.set(i, new Line(l.speaker, l.to, l.text, l.pauseS, map[l.episode]));
+        }
+    }
+
+    // What a book carries that is not the story (2.31.0), so that it is not sent: notes about the e-book, licences,
+    // publishers' and Wolne Lektury's notes, and tables of contents; inside paragraphs, illustration and page marks and
+    // footnote numbers.
+    private static final Pattern MATTER = Pattern.compile("(?iu)^(produced by|e-?text prepared by|this e-?book|this etext|updated editions|transcriber'?s? note|"
+        + "end of (the )?project gutenberg|project gutenberg|copyright|all rights reserved|isbn|first published|printed in|cover( design| image)?\\b|"
+        + "\\[?illustration|\\[?footnote|footnotes?:|ta lektura|wersja lektury|utw[o\u00f3]r opracowany|opracowanie redakcyjne|publikacja zrealizowana|"
+        + "fundacja nowoczesna polska|wolne ?lektury|wolnych lektur|wspieraj|wesprzyj|darowizn|przeka[\u017cz] 1|pomagam|1 ?% podatku|donate|donation|wydawca|[\u017az]r[o\u00f3]d[\u0142l]o:|tekst opracowany|przypisy|ok[\u0142l]adka|wsparcie finansowe|"
+        + "https?://|www\\.)");
+    private static final Pattern CONTENTS = Pattern.compile("(?iu)^(table of )?contents\\.?$|^spis tre[\u015bs]ci\\.?$|^(list of )?illustrations\\.?$|^inhalt(sverzeichnis)?\\.?$|^table des mati[\u00e8e]res\\.?$");
+    private static final Pattern INLINE = Pattern.compile("(?i)\\[(illustration|pg\\.? ?\\d+|page \\d+|\\d{1,3}|[a-z])\\b[^\\]]*\\]|\\{\\d+\\}|_|\\s\\*\\s");
+
+    private static final Pattern IMPRINT = Pattern.compile("(?iu)\\b(PRESS|PRINTED|PRINTERS?|PRINTING|DRUKARNIA|WYDAWNICTWO|TYPESET)\\b");
+    /** Headings that only describe the chapter after a real one. */
+    private static final Pattern GENERIC = Pattern.compile("(?i)^(ARGUMENT|ARGUMENTS|SUMMARY|STRESZCZENIE|SYNOPSIS)\\.?$");
+    /** Where the story begins: a chapter, book or part (or a number alone), not a preface. */
+    private static final Pattern STORY = Pattern.compile("(?iu)^(### )?((CHAPTER|BOOK|PART|PROLOGUE|ROZDZIA[\u0141L]|KSI[\u0118E]GA|CZ[\u0118E][\u015aS][\u0106C]|PROLOG|KAPITEL|CHAPITRE|CAPITOLO|CAP[\u00cdI]TULO|GLAVA|KAPITOLA|TOM)(?=[\\s.:,;)\u2014-]|$)|[IVXLC]{1,7}[.)]?(\\s|$)|\\d{1,3}[.)]?(\\s|$)).*");
+    /** Where the story has ended: notes, appendices, licences. */
+    private static final Pattern BACK = Pattern.compile("(?iu)^(### )?(NOTES|FOOTNOTES|ENDNOTES|NOTES AND COMMENTS|APPENDIX|GLOSSARY|INDEX|PRZYPISY|ANEKS|INDEKS|S[\u0141L]OWNICZEK|THE END|KONIEC|FINIS|ENDE|FIN|THE FULL PROJECT GUTENBERG LICEN[CS]E|COLOPHON|ABOUT THIS (BOOK|E-?BOOK)|O KSI[\u0104A][\u017bZ]CE)\\.?$");
+    private static final Pattern GLUED_NOTE = Pattern.compile("(?<=[a-z\u00e0-\u017f!?.,;:\u2019\u201d'\"]|[A-Za-z]{3})\\d{1,3}(?=[\\s,.;:!?]|$)");
+
+    /** The paragraphs without the matter around the story (see MATTER): front matter, back matter, notes, licences. */
+    static List<String> withoutMatter(List<String> all) {
+        List<String> paras = new ArrayList<>();
+        for (String p : all) {
+            String q = INLINE.matcher(p).replaceAll(" ");
+            q = GLUED_NOTE.matcher(q).replaceAll("").replaceAll("\\s+", " ").trim();
+            if (!q.isEmpty()) paras.add(q);
+        }
+        int n = paras.size(), from = 0, to = n;
+        // The story starts at the first chapter that is followed by some real text, if that comes in the first 40 %.
+        for (int i = 0; i < n * 0.4; i++) {
+            String p = paras.get(i);
+            if (!(p.startsWith("### ") || isHeading(p)) || !STORY.matcher(p).matches()) continue;
+            // A number alone starts the story only as the first one (1 or I), not item 8 of a list.
+            String bare = p.replace("### ", "").trim();
+            if (NUMBER_ONLY.matcher(bare).matches() && !bare.matches("^(1|I)[.)]?$")) continue;
+            int chars = 0;
+            for (int j = i + 1; j < n && j < i + 40; j++) {
+                String q = paras.get(j);
+                if ((q.startsWith("### ") || isHeading(q)) && !GENERIC.matcher(q.replace("### ", "")).matches()) break;
+                chars += q.length();
+            }
+            if (chars >= 600) { from = i; break; }
+        }
+        // Without chapters, the short lines at the top (author, title, publisher) go.
+        if (from == 0) while (from < n && from < 10 && paras.get(from).length() < 70 && !paras.get(from).startsWith("### ") && !STORY.matcher(paras.get(from)).matches() && !paras.get(from).matches(".*[.!?\u2026]$")) from++;
+        if (from >= n) from = 0;
+        for (int i = Math.max(from + 1, (int) (n * 0.6)); i < n; i++) {
+            String p = paras.get(i);
+            if (BACK.matcher(p).matches() || p.matches("^-{3,}$")) { to = i; break; }
+        }
+        for (int k = 0; k < 3 && to - 1 > from; k++) {
+            String p = paras.get(to - 1);
+            if (p.length() < 160 && IMPRINT.matcher(p).find()) to--; else break;
+        }
+        List<String> out = new ArrayList<>();
+        boolean toc = false;
+        for (int i = from; i < to; i++) {
+            String p = paras.get(i);
+            if (p.isEmpty()) continue;
+            if (p.matches("^[*\\s.\u00b7-]+$")) continue;
+            if (CONTENTS.matcher(p).matches()) { toc = true; continue; }
+            // A table of contents: short entries, until the first real paragraph.
+            if (toc) { if (p.length() < 90 && !p.matches(".*[.!?\u2026\"\u201d]$") || p.matches(".*\\s\\d{1,4}$")) continue; toc = false; }
+            if (MATTER.matcher(p).find() && p.length() < 400) continue;
+            out.add(p);
+        }
+        return out;
     }
 
     private static String shortCall(String title) {
@@ -184,10 +324,21 @@ final class Script {
     }
 
     /** Cuts a paragraph into overs of at most about MAX_WORDS words, at sentence ends. */
+    private static final Pattern ABBR = Pattern.compile("(MR|MRS|MS|DR|ST|PROF|REV|GEN|CAPT|COL|LT|SGT|MT|JR|SR|NO|VOL|FIG|P|PP|NP|TZN|TJ|UL|KS|WG|PW|[A-Z])");
     private static List<String> cut(String txt) {
         List<String> sentences = new ArrayList<>();
-        Matcher m = Pattern.compile("[^.?!]*[.?!]+(?=\\s|$)|[^.?!]+$").matcher(txt);
-        while (m.find()) { String t = m.group().trim(); if (t.length() > 0) sentences.add(t); }
+        // A sentence ends at . ? ! (with its closing quotes and brackets) before a space, but not after MR. DR. ST. and the like.
+        Matcher m = Pattern.compile("[.?!]+[\"')\\]]*(?=\\s|$)").matcher(txt);
+        int from = 0;
+        while (m.find()) {
+            String before = txt.substring(from, m.start());
+            String last = before.replaceAll("^.*[\\s\"'(]", "");
+            if (txt.charAt(m.start()) == '.' && m.end() - m.start() == 1 && ABBR.matcher(last).matches()) continue;
+            String t = txt.substring(from, m.end()).trim();
+            if (t.length() > 0) sentences.add(t);
+            from = m.end();
+        }
+        if (from < txt.length() && txt.substring(from).trim().length() > 0) sentences.add(txt.substring(from).trim());
         List<String> overs = new ArrayList<>();
         StringBuilder o = new StringBuilder();
         int words = 0;

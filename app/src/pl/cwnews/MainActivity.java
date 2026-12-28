@@ -150,6 +150,19 @@ public class MainActivity extends Activity {
                     : "Lesson " + (ls.kind + 1) + " done: " + ls.firstTry() + " of " + ls.size() + " right the first time." + (ls.kind + 1 < Lesson.COUNT ? " Next: " + Lesson.TITLE[ls.kind + 1] + "." : "");
                 return;
             }
+            if (p instanceof Emcomm) {
+                // The exercise: in the log as a contact with net control once the user checked in (Contact.ref names it).
+                Emcomm em = (Emcomm) p;
+                Partner.Contact c = em.result();
+                if (em.checkedIn() && c.overs > 0) {
+                    Logbook.Rec r = new Logbook.Rec();
+                    r.at = now; r.call = c.call; r.name = c.name; r.qth = c.qth; r.sent = c.rstSent; r.rcvd = c.rstRcvd; r.khz = contactKhz; r.complete = c.complete; r.overs = c.overs;
+                    r.power = c.power; r.myPower = profile().power; r.site = c.site; r.ref = c.ref; r.regular = false;
+                    db.addLog(r);
+                }
+                summary = em.summary();
+                return;
+            }
             if (p instanceof Pileup) {
                 Pileup pu = (Pileup) p;
                 logPile(pu.takeLogged(true), now);
@@ -595,7 +608,7 @@ public class MainActivity extends Activity {
             Band b = CwService.band;
             // passLo and passHi are the receiver's passband in Hz around the frequency it listens on.
             int tone = prefs.getInt("pitch", 600);
-            double[] heard = Rx.heard(Math.max(Rx.WIDE, Math.min(Rx.VERY_WIDE, prefs.getInt("filter", Rx.WIDE))), tone, 1, 0);
+            double[] e = Rx.edgesBw(CwService.bw(prefs), tone, 0), heard = {e[0] - tone, e[1] - tone};
             return "{\"on\":" + (b != null) + ",\"dial\":" + String.format(java.util.Locale.ROOT, "%.2f", CwService.dial) + ",\"rit\":" + CwService.rit
                 + ",\"passLo\":" + Math.round(heard[0]) + ",\"passHi\":" + Math.round(heard[1])
                 + ",\"low\":" + hfNow().lo + ",\"high\":" + hfNow().hi + ",\"news\":" + Band.NEWS + ",\"hf\":" + hfNow().id
@@ -627,6 +640,28 @@ public class MainActivity extends Activity {
             CwService.rit = v;
             CwService.lastUserTune = System.currentTimeMillis();
             prefs.edit().putInt("rit", v).apply();
+        }
+        /** The thumbwheel: the filter's width in Hz, at once (no settings round), and kept. */
+        @JavascriptInterface public void setBw(int hz) {
+            int b = Math.max(Rx.MIN_BW, Math.min(Rx.MAX_BW, hz));
+            Engine e = CwService.engine;
+            if (e != null) e.bwHz = b;
+            prefs.edit().putInt("bw", b).apply();
+        }
+        /**
+         * The news from the Listen tab: the receiver goes to the bulletin on 40 m and stays there. Going to the strongest
+         * signal after a contact is switched off (its delay is kept for the Follow button on the Band tab).
+         */
+        @JavascriptInterface public void newsHere() {
+            Band b = CwService.band;
+            if (b != null && b.hasLive()) return;
+            SharedPreferences.Editor ed = prefs.edit();
+            int f = prefs.getInt("follow", 0);
+            if (f > 0) ed.putInt("followWas", f);
+            ed.putInt("follow", 0).apply();
+            CwService.follow = 0;
+            setDial(Band.NEWS - CwService.rit / 1000.0);
+            CwService.lastUserTune = System.currentTimeMillis();
         }
         /** The band the receiver is on. */
         private Hf hfNow() { Band b = CwService.band; return b != null ? b.hf() : Hf.of(prefs.getInt("hf", Hf.M40)); }
@@ -678,7 +713,7 @@ public class MainActivity extends Activity {
                 o.put("wpm", prefs.getInt("wpm", 20)); o.put("eff", prefs.getInt("eff", 12)); o.put("pitch", prefs.getInt("pitch", 600));
                 o.put("volume", prefs.getInt("volume", 80)); o.put("mode", prefs.getInt("mode", TextNorm.HEADLINE)); o.put("abbr", prefs.getInt("abbr", Abbrev.LIGHT)); o.put("band", prefs.getInt("band", 1)); o.put("activity", prefs.getInt("activity", 1));
                 o.put("bed", prefs.getInt("bed", Bed.BAND)); o.put("bedDb", Math.max(-54, Math.min(-26, prefs.getInt("bedDb", -40))));
-                o.put("filter", prefs.getInt("filter", Rx.WIDE)); o.put("agc", prefs.getInt("agc", 1)); o.put("side", prefs.getInt("side", 0)); o.put("shift", prefs.getInt("shift", 0)); o.put("apf", prefs.getInt("apf", 0)); o.put("nb", prefs.getInt("nb", 0)); o.put("weather", prefs.getInt("weather", 0)); o.put("weather2", prefs.getInt("weather2", Sky.STATIC)); o.put("realwx", prefs.getInt("realwx", 0)); o.put("span", prefs.getInt("span", 40)); o.put("zoom", prefs.getInt("zoom", 0)); o.put("region", prefs.getInt("region", 0));
+                o.put("filter", prefs.getInt("filter", Rx.WIDE)); o.put("bw", CwService.bw(prefs)); o.put("followWas", prefs.getInt("followWas", 2)); o.put("agc", prefs.getInt("agc", 1)); o.put("side", prefs.getInt("side", 0)); o.put("shift", prefs.getInt("shift", 0)); o.put("apf", prefs.getInt("apf", 0)); o.put("nb", prefs.getInt("nb", 0)); o.put("weather", prefs.getInt("weather", 0)); o.put("weather2", prefs.getInt("weather2", Sky.STATIC)); o.put("realwx", prefs.getInt("realwx", 0)); o.put("span", prefs.getInt("span", 40)); o.put("zoom", prefs.getInt("zoom", 0)); o.put("region", prefs.getInt("region", 0));
                 o.put("auto", prefs.getBoolean("auto", true) ? 1 : 0); o.put("announce", prefs.getBoolean("announce", true) ? 1 : 0);
                 o.put("follow", prefs.getInt("follow", 0)); o.put("sleep", prefs.getInt("sleep", 0));
                 o.put("age", prefs.getInt("age", 0)); o.put("refresh", prefs.getInt("refresh", 30));
@@ -775,11 +810,52 @@ public class MainActivity extends Activity {
         /** Opens the system file picker for a .txt story; the result comes to the page as onStoryPicked({id, title} or {error}). */
         @JavascriptInterface public void pickStory() {
             runOnUiThread(() -> {
-                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/*")
-                    .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"text/*", "*/*"});
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                    .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"text/plain", "application/epub+zip", "text/*", "application/octet-stream"});
                 try { startActivityForResult(i, PICK_STORY); }
                 catch (RuntimeException e) { storyPicked("{\"error\":\"No file picker on this phone.\"}"); }
             });
+        }
+        /**
+         * Looks for books: src Library.GUTENBERG (on its site) or Library.WOLNE (in its catalogue, fetched once a month).
+         * The answer comes to the page as onBooks({"src","q","hits":[{"src","id","title","author"}]} or {"src","q","error"}).
+         */
+        @JavascriptInterface public void bookSearch(String src, String q) {
+            final String query = q == null ? "" : q.trim(), from = Library.WOLNE.equals(src) ? Library.WOLNE : Library.GUTENBERG;
+            if (query.isEmpty()) return;
+            new Thread(() -> {
+                String head = "\"src\":" + Script.quote(from) + ",\"q\":" + Script.quote(query);
+                String r;
+                if (from.equals(Library.WOLNE)) {
+                    String cat = Stories.wlCatalogue(MainActivity.this);
+                    r = cat == null ? "{" + head + ",\"error\":\"Wolne Lektury cannot be reached. Check the internet connection.\"}"
+                        : "{" + head + ",\"hits\":" + Library.json(Library.wlSearch(cat, query, 30)) + "}";
+                } else {
+                    byte[] b = Stories.fetch(Library.gutenbergSearch(query), 2 * 1024 * 1024);
+                    r = b == null ? "{" + head + ",\"error\":\"Project Gutenberg cannot be reached. Check the internet connection.\"}"
+                        : "{" + head + ",\"hits\":" + Library.json(Library.gutenberg(new String(b, java.nio.charset.StandardCharsets.UTF_8))) + "}";
+                }
+                final String js = r;
+                runOnUiThread(() -> web.evaluateJavascript("window.onBooks&&onBooks(" + js + ")", null));
+            }).start();
+        }
+        /** Downloads a book found by bookSearch, adds it and makes it the story on 7010; the page hears onStoryPicked. */
+        @JavascriptInterface public void bookGet(String src, String id, String title, String author) {
+            final String url = Library.textUrl(src, id);
+            if (url == null) { storyPicked("{\"error\":\"That book cannot be fetched.\"}"); return; }
+            final Library.Hit h = new Library.Hit(src, id, title == null ? id : title, author == null ? "" : author);
+            new Thread(() -> {
+                byte[] b = Stories.fetch(url, Stories.MAX_BYTES + 1);
+                String r = b == null ? "{\"error\":\"The book could not be downloaded.\"}" : b.length > Stories.MAX_BYTES ? "{\"error\":\"The book is longer than 5 MB of text.\"}" : Stories.addBytes(MainActivity.this, Library.fileName(h), b);
+                try {
+                    String nid = new JSONObject(r).optString("id", "");
+                    if (!nid.isEmpty()) {
+                        prefs.edit().putString("story", nid).commit();
+                        if (!CwService.status.equals(CwService.STOPPED)) service(CwService.APPLY, -1);
+                    }
+                } catch (Exception ignored) { }
+                storyPicked(r);
+            }).start();
         }
         /** Removes an added story; the shipped ones stay. Returns "" or a message. */
         @JavascriptInterface public String removeStory(String id) {
@@ -905,6 +981,32 @@ public class MainActivity extends Activity {
             if (!b.startPileup(p, -1)) return "A contact is already running.";
             synchronized (liveLock) { contact = p; contactKhz = khz; summary = ""; }
             return "";
+        }
+        /**
+         * The emergency net exercise (Emcomm.FLOOD to RELIEF): the receiver goes to its net on 40 m and net control opens.
+         * Returns "" or a message.
+         */
+        @JavascriptInterface public String emcomm(int kind) {
+            Band b = CwService.band;
+            if (b == null || CwService.engine == null) return "Press play to start the band.";
+            if (b.hasLive()) return "A contact is already running.";
+            setDial(Emcomm.KHZ - CwService.rit / 1000.0);
+            if (b.hf().id != Hf.M40) return "Could not move to 40 m. Try again.";
+            java.util.Calendar u = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
+            Emcomm em = new Emcomm(new Dsp.Rng(System.nanoTime()), b.scene(), profile(), Math.max(0, Math.min(Emcomm.COUNT - 1, kind)),
+                u.get(java.util.Calendar.HOUR_OF_DAY), u.get(java.util.Calendar.MINUTE), u.get(java.util.Calendar.MONTH), u.get(java.util.Calendar.DAY_OF_MONTH));
+            if (!b.startEmcomm(Emcomm.KHZ, em)) return "A contact is already running.";
+            synchronized (liveLock) { contact = em; contactKhz = Emcomm.KHZ; summary = ""; lessonKind = -1; }
+            return "";
+        }
+        /** The exercise's scenarios for the page: [{"k","t","about","place"}]. */
+        @JavascriptInterface public String emcommList() {
+            StringBuilder o = new StringBuilder("[");
+            for (int k = 0; k < Emcomm.COUNT; k++) {
+                if (k > 0) o.append(',');
+                o.append("{\"k\":").append(k).append(",\"t\":").append(Script.quote(Emcomm.title(k))).append(",\"about\":").append(Script.quote(Emcomm.blurb(k))).append('}');
+            }
+            return o.append(']').toString();
         }
         /**
          * Lessons on the air, 0 to 6 (Lesson.TITLE). The contact lessons are a patient partner who calls you on the dial

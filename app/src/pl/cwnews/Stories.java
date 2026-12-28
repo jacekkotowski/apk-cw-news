@@ -93,8 +93,8 @@ final class Stories {
     }
 
     /**
-     * Copies a picked document into filesDir/stories/. Returns {"id": ...} on success or {"error": ...} with a message
-     * for the page. The file must be UTF-8, at most 5 MB, and hold something that can be sent.
+     * Copies a picked document into filesDir/stories/: a UTF-8 text file (at most 5 MB) or an EPUB book, which is kept
+     * as text. Returns {"id","title"} on success or {"error": ...} with a message for the page.
      */
     static String add(Context c, Uri uri) {
         String name = "story";
@@ -104,9 +104,21 @@ final class Stories {
         byte[] bytes;
         try (InputStream in = c.getContentResolver().openInputStream(uri)) {
             if (in == null) return err("The file could not be opened.");
-            bytes = readAll(in);
+            bytes = Epub.readAll(in, Epub.MAX_TOTAL);
         } catch (Exception e) { return err("The file could not be read."); }
-        if (bytes == null) return err("The file is larger than 5 MB.");
+        if (bytes == null) return err("The file is too large.");
+        return addBytes(c, name, bytes);
+    }
+
+    /** As add, from bytes already read: an EPUB (by its zip signature) or UTF-8 text. */
+    static String addBytes(Context c, String name, byte[] bytes) {
+        boolean epub = bytes.length > 4 && bytes[0] == 'P' && bytes[1] == 'K' && bytes[2] == 3 && bytes[3] == 4;
+        if (epub) {
+            String t = Epub.toText(bytes);
+            if (t == null) return err("This EPUB cannot be read. Books with copy protection (DRM) cannot be used.");
+            bytes = t.getBytes(StandardCharsets.UTF_8);
+        }
+        if (bytes.length > MAX_BYTES) return err("The book is longer than 5 MB of text.");
         String text = utf8(bytes);
         if (text == null) return err("The file is not UTF-8 text.");
         String file = Script.fileName(name);
@@ -119,6 +131,45 @@ final class Stories {
         try (FileOutputStream o = new FileOutputStream(out)) { o.write(bytes); }
         catch (Exception e) { out.delete(); return err("The file could not be saved."); }
         return "{\"id\":" + Script.quote("file:" + out.getName()) + ",\"title\":" + Script.quote(s.title) + "}";
+    }
+
+    /** Fetches an address (HTTPS, a few redirects followed), at most max bytes; null when it fails or is longer. */
+    static byte[] fetch(String url, int max) {
+        try {
+            for (int hop = 0; hop < 4; hop++) {
+                java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                h.setConnectTimeout(15000); h.setReadTimeout(30000);
+                h.setRequestProperty("User-Agent", "CWNews (Android)");
+                h.setInstanceFollowRedirects(false);
+                int code = h.getResponseCode();
+                if (code >= 300 && code < 400 && h.getHeaderField("Location") != null) {
+                    url = new java.net.URL(new java.net.URL(url), h.getHeaderField("Location")).toString();
+                    h.disconnect();
+                    if (!url.startsWith("https://")) return null;
+                    continue;
+                }
+                if (code != 200) { h.disconnect(); return null; }
+                try (InputStream in = h.getInputStream()) { return Epub.readAll(in, max); } finally { h.disconnect(); }
+            }
+        } catch (Exception e) { return null; }
+        return null;
+    }
+
+    /** The Wolne Lektury catalogue, one line per book (Library.wlCompact), kept for a month; null without one. */
+    static String wlCatalogue(Context c) {
+        File f = new File(c.getFilesDir(), "wl-catalogue.tsv");
+        if (f.isFile() && System.currentTimeMillis() - f.lastModified() < Library.WL_KEEP_MS) {
+            try (InputStream in = new java.io.FileInputStream(f)) { byte[] b = readAll(in); if (b != null) return new String(b, StandardCharsets.UTF_8); } catch (Exception ignored) { }
+        }
+        byte[] j = fetch(Library.WL_CATALOGUE, 20 * 1024 * 1024);
+        String compact = j == null ? "" : Library.wlCompact(new String(j, StandardCharsets.UTF_8));
+        if (compact.isEmpty()) {
+            // Offline: an old catalogue is better than none.
+            if (f.isFile()) { try (InputStream in = new java.io.FileInputStream(f)) { byte[] b = readAll(in); if (b != null) return new String(b, StandardCharsets.UTF_8); } catch (Exception ignored) { } }
+            return null;
+        }
+        try (FileOutputStream o = new FileOutputStream(f)) { o.write(compact.getBytes(StandardCharsets.UTF_8)); } catch (Exception ignored) { }
+        return compact;
     }
 
     /** Deletes an added file. Shipped stories cannot be removed. */

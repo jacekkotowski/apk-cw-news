@@ -292,6 +292,8 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
         engine.setBed(prefs.getInt("bed", Bed.BAND));
         // The filter is the user's choice and starts wide (1.6 kHz). The rest of the receiver is fixed: CW side, slow AGC, no shift, peak filter or blanker.
         engine.width = Math.max(Rx.WIDE, Math.min(Rx.VERY_WIDE, prefs.getInt("filter", Rx.WIDE)));
+        // 2.31.0: the thumbwheel's width in Hz, starting from the old Filter choice.
+        engine.bwHz = bw(prefs);
         engine.agc = Rx.AGC_SLOW;
         engine.shift = 0;
         engine.apf = false;
@@ -319,7 +321,7 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
             // Radar and ionospheric sweeps (Sometimes by default), and echoes on signals from far away.
             band.setManMade(prefs.getInt("manmade", Radar.SOMETIMES));
             band.setEchoes(true);
-            band.setBinaural(prefs.getInt("binaural", 0) == 1);
+            band.setBinaural(true);   // 2.31.0: always binaural (the owner listens on headphones; on a speaker it is harmless)
             // The Elmer lives on 7028 with the slow corner around him (on by default).
             band.setElmer(elmer(prefs), elmerWpm(prefs), elmerEff(prefs));
             band.setSlowCorner(prefs.getInt("slowCorner", 1) == 1);
@@ -391,6 +393,9 @@ public class CwService extends Service implements AudioManager.OnAudioFocusChang
         WxFetch.apply(prefs, b, qth);
         if (WxFetch.due(prefs)) new Thread(() -> { try { if (WxFetch.weather(prefs, false)) WxFetch.apply(prefs, b, qth); } catch (Throwable ignored) { } }, "weather").start();
     }
+
+    /** The filter width in Hz: the wheel's, or the old Filter choice's. */
+    static int bw(SharedPreferences p) { return Math.max(Rx.MIN_BW, Math.min(Rx.MAX_BW, p.getInt("bw", Rx.bwOf(Math.max(Rx.WIDE, Math.min(Rx.VERY_WIDE, p.getInt("filter", Rx.WIDE))))))); }
 
     private void setBandClock() {
         Band b = band;

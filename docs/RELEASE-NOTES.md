@@ -16,7 +16,7 @@ An Android app that turns the news into Morse code, and a practice band where yo
 
 **The practice band**
 1. Settings > *Your station*: enter your callsign (a made-up one works), name and QTH. Settings > *Band*: choose your region.
-2. Band tab: tap *Play*. Turn the knob, tap the waterfall, or use the *Signal* arrows beside the knob to find a station. Under the knob, *Filter* goes Wide, Very wide, Narrow, and *Binaural* is for headphones. The text window under it shows what the station you are tuned to sends, to check what you copied by ear (Settings > Show their text turns it off).
+2. Band tab: tap *Play*. Turn the knob, tap the waterfall, or use the *Signal* arrows beside the knob to find a station. Under the knob, the filter wheel slides from 200 Hz to 2.9 kHz (or tap it), and the target button is *Follow*. The receiver is always binaural, best with headphones. The text window under it shows what the station you are tuned to sends, to check what you copied by ear (Settings > Show their text turns it off).
 3. When a station calls CQ, tap **Answer the CQ**. On a clear spot the same button says **Call CQ**.
 4. Tap **Send this** to send the suggested text, or key it on the paddles (see below). **AGN?** and **QRS** are one tap. The last button of that row (*Buttons*) switches how you send, at any moment: *Buttons*, *Typing*, *Paddle* or *Key*. To build your own over with *Buttons*, use the coloured buttons: **Tell** (RST, Name, QTH, Weather and temperature, Rig, Ant), **Ask** (Name?, QTH?, Weather?, Rig?) and **Say** (Call, R, AGN?, QRS, 73), then **Send**. **Net** puts the dial on the other station. **End**, tapped twice, logs the contact in the Log tab.
 
@@ -42,11 +42,31 @@ The other station is patient. It asks again kindly, slows down when you ask, and
 2. For real weather: Settings > *Weather station, 7017 kHz* > **Real**, type your town, tap **Find**.
 
 **Stories**
-1. Settings > *Story station, 7010 kHz*: choose one of the five nets, or **Add a .txt file** of your own.
+1. Settings > *Story station, 7010 kHz*: choose one of the five nets, find a free book on **Project Gutenberg** or **Wolne Lektury** and tap **Get**, or **Add a file** (.txt or .epub) of your own.
 2. Band tab: tune to 7010 kHz. The stations talk to each other, each at its own pitch. The story waits while you are tuned away and resumes where you stopped.
 3. Tap the *Story:* line to pick an episode, move along the story, or hear the last over again. How the files work, and a prompt for making new nets: docs/STORIES.md.
 
-## New in {{VERSION}}: binaural that sounds around you, not inside your head
+## New in {{VERSION}}: free books, an emergency net exercise, a filter wheel
+
+**Books on the story station**
+- **Find a free book.** Settings > *Story station*: search **Project Gutenberg** (mostly English) or **Wolne Lektury** (Polish) by title or author, tap **Get**, and it becomes the story on 7010 kHz. The Wolne Lektury catalogue (about 5 MB) is fetched once a month and searched on the phone.
+- **Your own EPUB.** *Add a file* now takes .epub as well as .txt. Books with copy protection (DRM) cannot be read.
+- **Only the story.** A book starts at its first chapter. Covers, title pages, tables of contents, prefaces, notes, licences, publishers' pages and fundraising appeals are left out, as are footnote numbers and page marks.
+- **Chapters.** Chapters are found from the EPUB's table of contents, or from headings in many languages (CHAPTER, BOOK, ROZDZIAŁ, KSIĘGA, CZĘŚĆ, KAPITEL and others). Tap the Story line to pick one. Each book keeps its own place.
+- **Easy on the ear.** Polish letters are sent without their marks (Ł as L). Only the full stop, the comma and the question mark are sent: ellipses and ! become one full stop; ; : and dashes become a comma; quotes and brackets go.
+
+**Emergency net exercise**
+- Band tab: tap **Emergency** under Call CQ and choose **Flood** (Central Europe), **Earthquake** (southern Turkey), **Hurricane** (Dominica) or **War relief** (the Polish side of the Ukrainian border). The receiver goes to 7033 kHz.
+- Net control runs a directed net, as when phones and the internet are down. You hear check-ins with QTC, casualty and damage reports, and supply requests. Offers of boats, trucks, beds and generators are matched to the requests. An operator on a roof breaks in with EMERGENCY traffic and is later evacuated. Then come weather and position reports (coordinates and locator) and recovery reports. Every over is marked EXERCISE.
+- Your part: check in from your assigned place; send your radiogram (number, precedence, check, place, time, date, address, text, signature); stand by during emergency traffic; and relay a message to a weak station that cannot hear net control. Net control counts your check and asks for the text again if it does not match.
+- It takes about 45 minutes, and **End** leaves at any time. The net goes into the log as a contact with net control.
+
+**The cockpit**
+- **Filter wheel.** A ridged thumbwheel replaces the Filter button, in the same place. Slide it sideways from 200 Hz to 2.9 kHz; it clicks in the fingers as it turns. A tap steps through Narrow, Wide and Very wide. The passband on the waterfall follows it.
+- **Follow** is a small target button next to it. Pressing Play on the Listen tab takes the receiver to the news and turns Follow off, so it stays on the bulletin. Tap the target to turn Follow back on, with the delay you chose in Settings.
+- **Always binaural.** The binaural switch is gone: the receiver is always binaural.
+
+## Earlier, in 2.30.0: binaural that sounds around you, not inside your head
 
 With Binaural on (for headphones):
 - **A small, quiet room.** The stations now sound in a room: a few faint reflections in the first 20 ms and a soft tail, different in each ear. The band moves out of your head and around you. It is kept well under the signals, about 15 dB, so the Morse stays crisp.

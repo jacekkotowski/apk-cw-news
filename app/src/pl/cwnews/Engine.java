@@ -19,6 +19,8 @@ final class Engine {
     private double notchFor = -1;
 
     volatile double toneHz = 600, volume = 0.8, bedDb = -24, dialKhz = Band.NEWS;
+    /** The continuous filter's width in Hz (the thumbwheel); 0 uses the stepped width. */
+    volatile double bwHz;
     /** Receiver filter width (an Rx constant) and whether its AGC is on. Both only matter with a band. */
     volatile int width = Rx.NORMAL;
     volatile int agc = Rx.AGC_SLOW;
@@ -162,7 +164,7 @@ final class Engine {
         boolean rxOn = bd != null;
         pitch = toneHz; off = false;
         if (rxOn) {
-            double[] edge = Rx.edges(width, toneHz, shift);
+            double[] edge = bwHz > 0 ? Rx.edgesBw(bwHz, toneHz, shift) : Rx.edges(width, toneHz, shift);
             double lo = edge[0], hi = edge[1];
             rx.tune(lo, hi, toneHz, apf);
             rx.blanker(nb);

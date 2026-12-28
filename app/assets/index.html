@@ -50,6 +50,12 @@ details{background:var(--panel);border-radius:8px;margin:8px 0;padding:0 12px}su
 .tog{background:none;border:1px solid var(--line);color:var(--text);border-radius:18px;padding:0 14px;height:38px;font:inherit;font-size:14px;white-space:nowrap}
 .tog:before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--line);margin-right:8px;vertical-align:1px}.tog.on:before{background:var(--gold);box-shadow:0 0 6px rgba(242,184,75,.8)}
 .round{width:40px;height:40px;border-radius:50%;background:var(--panel);border:1px solid var(--line);color:var(--text);font-size:15px;padding:0;flex:none}
+.round.tg{color:var(--dim);display:flex;align-items:center;justify-content:center}.round.tg.on{color:var(--gold);border-color:var(--gold);box-shadow:0 0 6px rgba(242,184,75,.35)}
+.wheel{flex:1;max-width:190px;min-width:130px;height:40px;border-radius:9px;border:1px solid var(--line);position:relative;touch-action:none;-webkit-user-select:none;user-select:none;cursor:ew-resize;
+ background:linear-gradient(90deg,rgba(8,20,26,.92),rgba(8,20,26,.25) 22%,rgba(255,255,255,.05) 50%,rgba(8,20,26,.25) 78%,rgba(8,20,26,.92)),repeating-linear-gradient(90deg,#3b5d6d 0 2px,#16303b 2px 4px,#10232c 4px 8px)}
+.wheel b{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:13px;font-weight:600;color:var(--text);background:rgba(8,20,26,.8);padding:2px 8px;border-radius:8px;white-space:nowrap;pointer-events:none}
+.wheel:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.bnote{min-height:0;font-size:13px;color:var(--gold);text-align:center;margin:-4px 0 6px;transition:opacity .4s}.bnote:empty{display:none}
 .wfplay{position:absolute;left:50%;top:50%;transform:translate(-50%,-62%);border:1px solid var(--gold);border-radius:24px;background:rgba(8,20,26,.88);color:var(--gold);font:inherit;font-weight:600;font-size:16px;padding:10px 20px;white-space:nowrap}
 .fq{position:absolute;left:6px;top:4px;font-size:13px;color:var(--dim);background:rgba(8,20,26,.8);padding:1px 7px;border-radius:5px;pointer-events:none;display:none}.fq em{font-style:normal;color:var(--gold);font-weight:600;font-variant-numeric:tabular-nums}
 /* In a contact the waterfall and the Filter row stay as they are; the knob and the station line make way, and the dial shows in the corner. */
@@ -171,7 +177,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
     <div class="knob" id="knob" aria-label="Tuning knob. Turn it to tune; one turn is 1 kHz."><i id="kmark"></i><b id="khz"></b><small>kHz</small><small id="sval" style="margin-top:28px;color:var(--gold)">S0</small></div>
     <button class="arrow" id="dnext" aria-label="Next signal">&#9654;<small>signal</small></button>
   </div>
-  <div class="chiprow"><button class="tog" id="bfilt" aria-label="Filter: tap to switch between wide, very wide and narrow">Filter: Wide</button><button class="tog" id="bbin" aria-pressed="false" aria-label="Binaural, for headphones">Binaural</button><button class="round" id="bplay" aria-label="Play or pause">&#9654;</button></div>
+  <div class="chiprow"><div class="wheel" id="bwheel" role="slider" tabindex="0" aria-label="Filter width: slide the wheel sideways, tap for Narrow, Wide, Very wide" aria-valuemin="200" aria-valuemax="2900" aria-valuenow="1600"><b id="bwv">Filter 1.6 kHz</b></div><button class="round tg" id="bfol" aria-pressed="false" aria-label="Follow: after a contact, go to the strongest signal"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="2"/></svg></button><button class="round" id="bplay" aria-label="Play or pause">&#9654;</button></div>
+  <div class="bnote" id="bnote" aria-live="polite"></div>
   <div id="bstat" style="margin:2px 0 8px"><div id="tuned"></div><div id="dshow" style="display:none;margin-top:6px"><button class="tool" id="dmean" aria-pressed="false" style="flex:none;padding:0 14px">Meaning</button><div id="tmean" style="color:var(--dim);font-size:14px;margin-top:6px"></div></div><div id="sline" style="display:none;color:var(--gold);cursor:pointer" role="button" tabindex="0"></div><button class="qchip" id="stset" style="display:none;margin-top:6px"></button>
     <div id="spos" style="display:none;margin:6px 0"><div class="row"><select id="sep" aria-label="Episode"></select><button class="btn" id="sagain">Again</button></div>
       <div class="set" style="margin:8px 0 0"><label>Position<b id="slab"></b></label><input type="range" id="sslide" min="0" max="0" aria-label="Position in the story"></div></div></div>
@@ -181,7 +188,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
     <div class="card" id="csum" style="display:none"><div id="csumt"></div><div class="row" id="csumrow" style="margin-top:8px;justify-content:flex-end;display:none"><button class="btn" id="cagain">Again</button></div></div>
     <div id="cstart">
       <div class="act"><button class="primary" id="cans">Answer the CQ</button><button class="primary" id="ccq">Call CQ</button><button class="primary" id="cnext" style="display:none"></button>
-        <div class="quiet"><button class="qchip" id="clesson" aria-expanded="false">Skeds</button><button class="qchip" id="cpile" aria-expanded="false">Pile-up</button></div></div>
+        <div class="quiet"><button class="qchip" id="clesson" aria-expanded="false">Skeds</button><button class="qchip" id="cpile" aria-expanded="false">Pile-up</button><button class="qchip" id="cem" aria-expanded="false">Emergency</button></div></div>
+      <div class="sheet" id="cems" style="display:none"><div class="about">An emergency net exercise on 7033 kHz, when phones and the internet are down: net control, casualty and damage reports, offers of help, an operator in distress, a message to relay. You check in, pass your radiogram and relay one; every over is marked EXERCISE. About 45 minutes; End leaves at any time.</div><div id="cemlist"></div></div>
       <div class="quiet" id="cpiles" style="display:none;margin-top:8px"><button class="qchip" data-k="0">Park</button><button class="qchip" data-k="1">Summit</button><button class="qchip" data-k="2">Rare DX</button></div>
       <div class="sheet" id="clessons" style="display:none">
         <div id="clist"><div class="about" id="cskedabout"></div><div id="cunits"></div>
@@ -200,7 +208,6 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
     <div id="clive" style="display:none">
       <div class="row" id="csplit" style="display:none;margin:4px 0;align-items:center"><span id="csplitt" style="flex:1;font-family:ui-monospace,monospace;font-size:13px"></span><button class="btn" id="ctxhere">TX here</button><button class="btn" id="ctxoff">TX off</button></div>
       <div class="msg" id="chint" style="display:none;color:var(--dim)"></div>
-      <div id="cbin" role="button" tabindex="0" style="display:none;font-size:15px;color:var(--gold);cursor:pointer;margin:6px 0">Headphones? Turn binaural on</div>
       <div class="sug" id="csug" style="display:none"><div id="csugt"></div><div class="row"><button class="btn" id="csugsend">Send this</button><button class="btn" id="cuse">Edit</button></div></div>
       <div class="tools" id="ctools"><button class="tool" id="tagn" aria-label="Send AGN?: please repeat">AGN?</button><button class="tool" id="tqrs" aria-label="Send QRS: please send slower">QRS</button><button class="tool" id="thelp" aria-label="Send ?: ask him what to send">? Help</button><button class="tool" id="cmean" aria-pressed="false">Meaning</button><button class="tool" id="cmode" aria-expanded="false" aria-label="Send with">Buttons &#9662;</button></div>
       <div class="seg" id="ctabs" role="tablist" aria-label="Send with" style="margin:6px 0;display:none"><button data-m="b" role="tab">Buttons</button><button data-m="t" role="tab">Typing</button><button data-m="p" role="tab">Paddle</button><button data-m="k" role="tab">Key</button></div>
@@ -282,8 +289,6 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
     <div class="set"><label>Tone<b id="v-pitch"></b></label><input type="range" id="pitch" min="400" max="1000" step="10"></div>
     <div class="msg help" id="h-relay" hidden>Just for fun: a click when the key closes and a lighter, higher one when it opens, like a relay, under the tone. For the news, the story station and your own sending.</div>
     <div class="set"><label>Relay clicks <button class="q" data-h="h-relay" aria-label="About relay clicks">?</button></label><div class="seg" data-k="relay"><button data-v="0">Off</button><button data-v="1">On</button></div></div>
-    <div class="msg help" id="h-bin" hidden>For headphones. As in a binaural receiver, each station sits where its pitch puts it: lower notes to the left, higher to the right, the one you are tuned to in front of you. Each ear hears a station as a real head would, the far ear a little later and duller, and everything sounds in a small, quiet room, so the band is around you rather than inside your head. Strong stations sound close; weak, distant ones a little wider, with more of the room. With several stations in the filter (try Filter: Very wide) your ears pick one out, the way you follow one voice in a crowd. Storms crash from their own direction (a distant one from one side, a storm overhead from all round), the radar comes from a little to the right, a sweep travels from left to right, and echoes sound a little wider than the station. Also on the Band tab, next to Filter.</div>
-    <div class="set"><label>Binaural <button class="q" data-h="h-bin" aria-label="About binaural">?</button></label><div class="seg" data-k="binaural"><button data-v="0">Off</button><button data-v="1">On</button></div></div>
     <div class="set"><label>Volume<b id="v-volume"></b></label><input type="range" id="volume" min="5" max="100" step="5"></div>
     <div class="msg help" id="h-bed" hidden>Ionosphere: the receiver's own noise, a soft hiss with a far crackle, under everything you hear. Cosmic: space as a radio hears it, in place of that noise. The galaxy's hiss breathes slowly. Jupiter sends soft swells like surf. Whistlers from far-off lightning fall from high to low, often with an echo. Now and then there is a dawn chorus of rising chirps, and rarely a solar burst sweeps down.</div>
     <div class="set"><label>Calming background <button class="q" data-h="h-bed" aria-label="About the calming background">?</button></label><div class="seg" data-k="bed"><button data-v="1">Ionosphere</button><button data-v="2">Cosmic</button><button data-v="0">Off</button></div></div>
@@ -301,13 +306,16 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
   <details class="sec set-sec" id="s-elmer"><summary><span class="t">Your Elmer, 7028 kHz<small id="sum-elmer"></small></span><button class="q" data-h="h-elmer" aria-label="About your Elmer">?</button></summary>
     <div class="msg help" id="h-elmer" hidden>Your Elmer lives on 7028 kHz. Answer his CQ, or open Skeds on the Band tab: he teaches a few words, then a step of a contact, in Morse only. On any step or lesson card, Continue from here moves your place back or forward; he goes on in order from there, and what you have done stays ticked.</div>
     <div class="set"><label>Meaning: plain English under his Morse</label><div class="seg" data-k="meaning"><button data-v="0">Off</button><button data-v="1">On</button></div></div>
-    <div class="msg help" id="h-slow" hidden>Around 7028 kHz, the FISTS CW Club's meeting place on 40 m, stations send slowly (10 to 14 WPM with wide spacing) and sometimes call CQ FISTS or CQ QRS. Answer any of them; they stay slow. Your Elmer lives on 7028 itself. As FISTS advises, open the filter (Filter: Very wide) to hear calls a little off the frequency.</div>
+    <div class="msg help" id="h-slow" hidden>Around 7028 kHz, the FISTS CW Club's meeting place on 40 m, stations send slowly (10 to 14 WPM with wide spacing) and sometimes call CQ FISTS or CQ QRS. Answer any of them; they stay slow. Your Elmer lives on 7028 itself. As FISTS advises, slide the filter wheel open to 2.5 kHz or more to hear calls a little off the frequency.</div>
     <div class="set"><label>Slow corner at 7028 <button class="q" data-h="h-slow" aria-label="About the slow corner">?</button></label><div class="seg" data-k="slowCorner"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
   </details>
   <details class="sec set-sec" id="s-story"><summary><span class="t">Story station, 7010 kHz<small id="sum-story"></small></span><button class="q" data-h="h-story" aria-label="About Story station, 7010 kHz">?</button></summary>
-    <div class="msg help" id="h-story" hidden>Tune to 7010 kHz. The story waits while you are away and resumes where you stopped. Tap the Story line on the Band tab to pick an episode or hear the last over again.</div>
+    <div class="msg help" id="h-story" hidden>Tune to 7010 kHz. The story waits while you are away and resumes where you stopped; each book keeps its own place. Tap the Story line on the Band tab to pick a chapter or hear the last over again. Books: find a free one on Project Gutenberg (mostly English) or Wolne Lektury (Polish), or add your own .txt or .epub (not copy-protected). A book starts at its first chapter; the title pages, contents, notes, licences and publishers' pages are left out, Polish letters are sent without their marks (Ł as L), and only the full stop, comma and question mark are sent.</div>
     <div class="set"><label for="story">Story</label><select id="story" aria-label="Story"></select></div>
-    <div class="row"><button class="btn" id="sadd">Add a .txt file</button><button class="btn" id="srm" style="display:none">Remove</button></div>
+    <div class="row"><button class="btn" id="sadd">Add a file (.txt, .epub)</button><button class="btn" id="srm" style="display:none">Remove</button></div>
+    <div class="set"><label for="bq">Find a free book</label><div class="seg" id="bsrc"><button data-s="pg" class="on">Gutenberg</button><button data-s="wl">Wolne Lektury</button></div>
+      <div class="txrow" style="margin-top:8px"><input type="text" id="bq" autocomplete="off" maxlength="60" placeholder="Title or author" aria-label="Title or author"><button class="btn" id="bfind">Find</button></div></div>
+    <div id="bres" aria-live="polite"></div>
     <div class="msg bad" id="sterr"></div>
   </details>
   <details class="sec set-sec" id="s-wx"><summary><span class="t">Weather station, 7017 kHz<small id="sum-wx"></small></span><button class="q" data-h="h-wx" aria-label="About Weather station, 7017 kHz">?</button></summary>
@@ -344,8 +352,10 @@ const SEC_ORDER=[...document.querySelectorAll('#settings > .set-sec')].map(d=>d.
 function stationFirst(open){const box=$('settings'),f=stSec?'s-'+stSec:'';[f].concat(SEC_ORDER.filter(x=>x!==f)).forEach(id=>{if(id)box.append($(id));});
  if(f&&(open||![...box.querySelectorAll('.set-sec')].some(d=>d.open)))$(f).open=true;}
 function goStation(){document.querySelector('nav button[data-t=settings]').click();stationFirst(true);document.querySelector('main').scrollTop=0;}
-['prev','next','stop'].forEach(c=>$(c).onclick=()=>A.command(c));
-$('toggle').onclick=()=>A.command('toggle');
+['prev','next','stop'].forEach(c=>$(c).onclick=()=>{if(c!=='stop')toNews();A.command(c);});
+// Playing the news from here takes the receiver to the bulletin and keeps it there (Follow off).
+const toNews=()=>{if(typeof A.newsHere==='function')A.newsHere();};
+$('toggle').onclick=()=>{if(curStatus!=='playing')toNews();A.command('toggle');};
 // The Listen tab's ⋯ menu: Refresh now and Replay all cached. A choice closes it.
 function lmenu(open){$('lmenu').hidden=!open;$('lmore').setAttribute('aria-expanded',open?'true':'false');}
 $('lmore').onclick=()=>lmenu($('lmenu').hidden);
@@ -363,7 +373,8 @@ const HELP={
  now:['The Listen tab',[
   ['News in Morse','Open Feeds, choose a feed from the catalogue (or add one by its address), then Play. Each headline is sent in Morse, and the words light up under it as they are sent. \u22ef has Refresh now and Replay all cached. Settings, News chooses what is sent: the headline or the summary too, ham abbreviations, how old the stories may be.']]],
  band:['The Band tab',[
-  ['Finding stations','Play, then turn the knob, tap the waterfall, or use the arrows beside the knob to jump to the next signal. Pinch the waterfall to zoom in and drag it to move along the band; tap its scale for the whole band and back. The names on the waterfall are the stations that are always there. Along its top edge is the band plan: DX low in the band, parks at 7024 (WWFF), the slow corner, QRP at 7030 and summits around 7032 (SOTA); the stations gather where it says. The text window shows what the tuned station sends, to check what you copied.'],
+  ['Finding stations','Play, then turn the knob, tap the waterfall, or use the arrows beside the knob to jump to the next signal. Pinch the waterfall to zoom in and drag it to move along the band; tap its scale for the whole band and back. The names on the waterfall are the stations that are always there. Along its top edge is the band plan: DX low in the band, parks at 7024 (WWFF), the slow corner, QRP at 7030 and summits around 7032 (SOTA); the stations gather where it says. The text window shows what the tuned station sends, to check what you copied. Under the knob: the filter wheel (slide it sideways from 200 Hz to 2.9 kHz, or tap it for Narrow, Wide and Very wide), Follow (the target: after a contact the receiver goes to the strongest signal), and pause. Playing the news on the Listen tab turns Follow off, so the receiver stays on the bulletin.'],
+  ['Emergency net exercise','Tap Emergency under Call CQ and choose flood, earthquake, hurricane or war relief. The receiver goes to 7033 kHz, where net control runs a directed net as when phones and the internet are down: check-ins with QTC, casualty and damage reports, offers of boats, trucks and beds matched to requests, an operator in distress breaking in with EMERGENCY traffic, then recovery reports. You check in, send your radiogram (number, precedence, check = the words in the text, place, time, date, address, text, signature), keep quiet during emergency traffic, and relay one message to a station that cannot hear net control. It takes about 45 minutes; End leaves at any time.'],
   ['Bands','Tap the band chip (40 m) or hold the knob still for a moment to choose 80, 40, 20, 15 or 10 m, or 6 or 2 m. Each band has its Region 1 plan along the waterfall: DX at the bottom, contests only on contest weekends, a ragchew stretch, QRS and FISTS for slow Morse, QRP, parks and summits, digital modes and beacons. Each band word says what it is doing now. 80 m is for the evening and the night, 20, 15 and 10 m for the day; 10 and 6 m wake up with sporadic E, mostly from May to August; 2 m is local, a few hundred km, longer when the weather brings tropo, and on 144100 meteor trails let a station through a few words at a time. With Weather: Aurora, 6 and 2 m signals from the north turn hoarse and hissing. The news, the story, the weather station, the net, the Elmer and the regulars live on 40 m; Skeds takes you there.'],
   ['Your Elmer and the skeds','An experienced operator, your Elmer, lives on 7028 kHz. He calls CQ slowly every few minutes (not at night) and now and then works another slow station. Answer his CQ, or tap Skeds: short QSOs in Morse only, in five units. Each step adds one new thing and takes one or two of your overs; the last step of a unit puts them together. A step shows what you will send, and Hear it first lets you listen while he works a visitor the same way. Stuck? Tap ? Help (it sends ?) and he sends you what to send; if you say nothing, he helps too. There is no fail. A step done without any help gets a star.'],
   ['Learning words with him','Before a step that brings new words he teaches them in a short lesson: he explains one word in Morse (Q CODE QTH MEANS MY LOCATION), you send it back two or three times, then a phrase made of the words, and at the end he sends the meaning and you send the word. A letter wrong, he tells you which; wrong again, he spells it slowly; a third time, he leaves it for the end of the lesson and asks it again next time. Send ? for help, AGN? to hear it again, QRS for slower.'],
@@ -371,9 +382,9 @@ const HELP={
   ['A contact','First set your callsign, name and QTH in Settings, Your station. Tap Answer the CQ when a station calls, or Call CQ on a clear spot and send your CQ yourself (the CQ button fills it in): a station answers after it. During a contact the waterfall and Filter stay as they are; the knob makes way, the dial shows in the corner of the waterfall, and a tap on the waterfall tunes. Narrow helps with a weak station. Build your over with the buttons and tap Send. AGN? sends a request for a repeat at once, QRS one for slower sending, and Meaning shows the other station\'s last over in plain English. The last button of that row chooses how you send: Buttons, Typing, Paddle or Key. You send where your dial is; Net puts it back on the station. End asks once more, then logs the contact.'],
   ['Pile-ups and split','On a clear spot tap Pile-up and choose Park, Summit or Rare DX: you send your CQ (or QRZ?) and stations call you, several at once. Send one call with a report (or part of a call, such as SP?), then TU QRZ? for the next. Now and then a rare station appears low in the band and works split: it listens up 1 to 2 kHz. Tap Call the DX, tune up to find the station it is working, tap TX here, and send your call after its TU.'],
   ['Copy practice','Listen to a contact between two other stations to its end; a Copy check then appears. Write down each station\'s call, name, QTH and report as far as you copied them, and tap Check.'],
-  ['Stories and the weather station','Choose a story in Settings, Story station, and tune to 7010 kHz; it carries on where you stopped. Tap the Story line for its episodes. The weather station is on 7017 kHz: a bulletin, then a minute of silence.'],
+  ['Stories and the weather station','Choose a story in Settings, Story station, and tune to 7010 kHz; it carries on where you stopped, and each book keeps its own place. Find a free book there on Project Gutenberg or Wolne Lektury, or add your own .txt or .epub; a book starts at its first chapter, without its title pages, notes and licences. Tap the Story line for its chapters. The weather station is on 7017 kHz: a bulletin, then a minute of silence.'],
   ['Paddle and key','With Paddle, two paddles appear in a contact, dits on the left; end your over with K or KN. With My key, the phone listens to your key\'s buzzer: tap Set up my key first.'],
-  ['Binaural','For headphones. Each station sits where its pitch puts it, lower to the left and higher to the right; storms, the radar and sweeps come from their own directions. Best with Filter: Very wide.']]],
+  ['Headphones','The receiver is always binaural: each station sits where its pitch puts it, lower to the left and higher to the right, the one you are tuned to in front of you, in a small quiet room; storms, the radar and sweeps come from their own directions. Best with the filter wheel wide open.']]],
  log:['The Log tab',[
   ['Contacts and QSL cards','Every contact goes into the log; Export log sends it as an ADIF file. QSL cards follow some contacts: direct within the hour, via the bureau days later. Tap a card that has arrived to see it.'],
   ['Your sending','The timing of your last keyed over and the average of the last ten, in dots against the book, with a tip on what to work on first.'],
@@ -386,7 +397,7 @@ function sums(){const t=(id,x)=>{$('sum-'+id).textContent=x;},seg=(k)=>{const b=
  t('station',[S.mycall||'',seg('sendwith'),(S.sendwpm||'')+' WPM'].filter(Boolean).join(' \u00b7 '));
  t('contacts',seg('manners')+' partners \u00b7 text '+seg('showtext').toLowerCase());
  t('morse',S.wpm+'/'+S.eff+' WPM'+(S.wpm===S.eff?'':' (Farnsworth)'));
- t('sound',[S.pitch+' Hz',S.relay===1?'relay clicks':'',S.binaural===1?'binaural':'',S.volume+' %',S.bed===0?'no background':seg('bed')+' background',S.sleep?'stops after '+S.sleep+' min':''].filter(Boolean).join(' \u00b7 '));
+ t('sound',[S.pitch+' Hz',S.relay===1?'relay clicks':'',S.volume+' %',S.bed===0?'no background':seg('bed')+' background',S.sleep?'stops after '+S.sleep+' min':''].filter(Boolean).join(' \u00b7 '));
  const rg=$('region'),ro=rg.options[rg.selectedIndex];t('band',[ro?ro.textContent:'',WEATHER_NAME[S.weather2==null?2:S.weather2]].filter(Boolean).join(' \u00b7 '));
  const so=$('story').options[$('story').selectedIndex];t('story',so&&so.value?so.textContent:'Off');
  t('elmer',[S.elmer||'','meaning '+(S.meaning===1?'on':'off'),S.slowCorner===0?'':'slow corner'].filter(Boolean).join(' \u00b7 '));
@@ -399,7 +410,7 @@ function paint(){for(const k of ['wpm','eff','pitch','volume','bedDb','sendwpm']
  $('bedDb').disabled=S.bed===0;$('kpset').style.display=S.sendwith===2?'':'none';
  $('wxset').style.display=S.wxreal===1?'':'none';$('wxst').textContent=S.wxstatus||'';if(document.activeElement!==$('wxq'))$('wxq').value=S.wxplace||'';
  const rg=$('region');if(!rg.options.length&&typeof A.regions==='function')JSON.parse(A.regions()).forEach((n,i)=>{const o=el('option','',n);o.value=i;rg.append(o);});
- $('bfilt').textContent='Filter: '+({0:'Wide',2:'Narrow',3:'Very wide'}[S.filter||0]||'Wide');$('bfilt').classList.toggle('on',(S.filter||0)!==0);$('bbin').classList.toggle('on',S.binaural===1);$('bbin').setAttribute('aria-pressed',S.binaural===1?'true':'false');rg.value=S.region||0;$('weather').value=S.weather2==null?2:S.weather2;sums();}
+ if(!bwDrag){bwV=S.bw||1600;paintWheel();}$('bfol').classList.toggle('on',(S.follow||0)>0);$('bfol').setAttribute('aria-pressed',(S.follow||0)>0?'true':'false');rg.value=S.region||0;$('weather').value=S.weather2==null?2:S.weather2;sums();}
 const TEXTS=['mycall','myname','myqth','myrig','myant'];
 function load(){S=JSON.parse(A.settings());paint();padLabels();}
 for(const k of ['wpm','eff','pitch','volume','bedDb','sendwpm']){
@@ -431,7 +442,7 @@ function feeds(){const j=A.feeds();if(j===feedSig)return;feedSig=j;const f=JSON.
   del.onclick=()=>{if(del.dataset.sure){A.removeFeed(x.id);feedSig='';tick();}else{del.dataset.sure=1;del.textContent='Tap again to remove';}};
   r.append(t,e,del);d.append(r);l.append(d);});}
 function list(cur){const j=A.recent()+cur;if(j===listSig)return;listSig=j;const f=JSON.parse(A.recent()),l=$('list');l.textContent='';
- f.forEach(x=>{const d=el('div','story'+(x.heard?' heard':'')+(x.id===cur?' cur':''));d.append(el('small','',x.source),document.createTextNode(x.title));d.onclick=()=>A.playStory(x.id);l.append(d);});}
+ f.forEach(x=>{const d=el('div','story'+(x.heard?' heard':'')+(x.id===cur?' cur':''));d.append(el('small','',x.source),document.createTextNode(x.title));d.onclick=()=>{toNews();A.playStory(x.id);};l.append(d);});}
 // Why it stopped by itself, once: the reason Android gave, and a way to let it run in the background.
 function stopTick(s){
  const why=s.stopWhy||'',bat=s.battery!==false;
@@ -658,7 +669,18 @@ function wxFind(){$('wxerr').textContent='';$('wxst').textContent='Looking up '+
 $('wxfind').onclick=wxFind;
 $('wxq').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();wxFind();}};
 window.onWxFound=o=>{$('wxerr').textContent=o.error||'';if(o.place)$('wxq').value=o.place;load();if(o.error)$('wxst').textContent=S.wxstatus||'';};
-window.onStoryPicked=o=>{if(o.error)$('sterr').textContent=o.error;sEpFor='';load();storyLoad();};
+window.onStoryPicked=o=>{if(o.error)$('sterr').textContent=o.error;else if(bGetting)$('bres').textContent='';bGetting=false;sEpFor='';load();storyLoad();};
+// Free books: Gutenberg is searched on its site, Wolne Lektury in its catalogue (fetched once a month); a tap downloads the book and makes it the story.
+let bSrc='pg',bGetting=false;
+$('bsrc').querySelectorAll('button').forEach(b=>b.onclick=()=>{bSrc=b.dataset.s;$('bsrc').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));$('bres').textContent='';});
+function bookFind(){const q=$('bq').value.trim();if(!q||typeof A.bookSearch!=='function')return;$('sterr').textContent='';
+ $('bres').textContent=bSrc==='wl'?'Looking in Wolne Lektury… (the first time it fetches the catalogue, about 5 MB)':'Looking in Project Gutenberg…';A.bookSearch(bSrc,q);}
+$('bfind').onclick=bookFind;$('bq').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();bookFind();}};
+window.onBooks=o=>{const r=$('bres');r.textContent='';if(o.src!==bSrc||o.q!==$('bq').value.trim())return;
+ if(o.error){$('sterr').textContent=o.error;return;}
+ if(!o.hits.length){r.textContent='No books found.';return;}
+ o.hits.forEach(h=>{const d=el('div','ci'),t=el('div'),b=el('button','btn','Get');t.append(el('span','',h.title));if(h.author)t.append(el('small','',h.author));
+  b.onclick=()=>{bGetting=true;r.textContent='Downloading '+h.title+'…';$('sterr').textContent='';A.bookGet(h.src,h.id,h.title,h.author);};d.append(t,b);r.append(d);});};
 $('srm').onclick=()=>{if(srmSure){$('sterr').textContent=A.removeStory($('story').value);sEpFor='';load();storyLoad();}else{srmSure=true;$('srm').textContent='Tap again to remove';}};
 function bandTick(){if(!$('band').classList.contains('on'))return;try{bandPaint(JSON.parse(A.band()));}catch(e){}contactTick();}
 
@@ -696,7 +718,7 @@ function wordsOf(p){const d=skedData||skedLoad();if(d&&d.units)for(const u of d.
 function wordsTitle(p){const w=wordsOf(p);return w?w.t:'words';}
 function nextLabel(){return S.skedNextWords?'Next: learn '+wordsTitle(S.skedNextWords):'Next step: '+stepTitle(S.skedNext||1);}
 function dots(k,n){const d=el('span','dots');for(let i=0;i<n;i++)d.append(el('i',i<k?'on':''));return d;}
-function sheet(open){$('clessons').style.display=open?'':'none';$('clesson').setAttribute('aria-expanded',open?'true':'false');if(open){$('cpiles').style.display='none';$('cpile').setAttribute('aria-expanded','false');}}
+function sheet(open){$('clessons').style.display=open?'':'none';$('clesson').setAttribute('aria-expanded',open?'true':'false');if(open){$('cpiles').style.display='none';$('cpile').setAttribute('aria-expanded','false');$('cems').style.display='none';$('cem').setAttribute('aria-expanded','false');}}
 function lessonList(){const d=skedLoad()||{units:[]};let st={};try{st=JSON.parse(A.settings());}catch(e){}S.lessons=st.lessons||0;if(st.elmer){S.elmer=st.elmer;S.elmerName=st.elmerName||'';}if(d.next)S.skedNext=d.next;S.skedNextWords=d.nextWords||0;
  $('cskedabout').textContent='Skeds with '+(d.elmer||S.elmer||'your Elmer')+(d.name?' ('+d.name+')':'')+' on 7028 kHz: short QSOs in Morse, one new thing each. Before a step with new words he teaches them first. Tap one to see it.';
  const c=$('cunits');c.textContent='';
@@ -738,9 +760,14 @@ $('cnext').onclick=()=>{if(demoFor){const n=demoFor;demoFor=0;$('cerr').textCont
 $('cagain').onclick=()=>{const w=+$('cagain').dataset.w;$('cerr').textContent=w?A.learn(w):A.sked(+$('cagain').dataset.n);contactTick();};
 $('stset').onclick=goStation;
 $('cmean').onclick=$('dmean').onclick=()=>{A.set('meaning',S.meaning===1?0:1);S.meaning=S.meaning===1?0:1;chatSig='';bandTick();};
-$('cbin').onclick=$('cbin').onkeydown=e=>{if(e.type==='keydown'&&e.key!=='Enter')return;A.set('binaural',1);load();contactTick();};
+// The emergency net exercise: a tap on Emergency shows the four scenarios; a tap on one starts it on 7033.
+const EMP=['opening','check-ins','traffic','your traffic','emergency','matching help','relay','recovery','closing',''];
+$('cem').onclick=()=>{const o=$('cems').style.display==='none';$('cems').style.display=o?'':'none';$('cem').setAttribute('aria-expanded',o?'true':'false');
+ if(o){sheet(false);$('cpiles').style.display='none';$('cpile').setAttribute('aria-expanded','false');const l=$('cemlist');l.textContent='';let a=[];try{a=JSON.parse(A.emcommList());}catch(e){}
+  a.forEach(x=>{const d=el('div','ci'),t=el('div'),b=el('button','btn','Start');t.append(el('span','',x.t));t.append(el('small','',x.about));
+   b.onclick=()=>{$('cems').style.display='none';$('cem').setAttribute('aria-expanded','false');$('cerr').textContent=A.emcomm(x.k);contactTick();};d.append(t,b);l.append(d);});}};
 // Pile-up: you call CQ as an activator or a rare station, and the callers come. Three kinds, shown on a tap.
-$('cpile').onclick=()=>{const o=$('cpiles').style.display==='none';$('cpiles').style.display=o?'':'none';$('cpile').setAttribute('aria-expanded',o?'true':'false');if(o)sheet(false);};
+$('cpile').onclick=()=>{const o=$('cpiles').style.display==='none';$('cpiles').style.display=o?'':'none';$('cpile').setAttribute('aria-expanded',o?'true':'false');if(o){sheet(false);$('cems').style.display='none';$('cem').setAttribute('aria-expanded','false');}};
 document.querySelectorAll('#cpiles button').forEach(x=>x.onclick=()=>{$('cpiles').style.display='none';$('cpile').setAttribute('aria-expanded','false');
  $('cerr').textContent=typeof A.pileup==='function'?A.pileup(+x.dataset.k):'';contactTick();});
 $('ctxhere').onclick=()=>{if(typeof A.txHere==='function')A.txHere();contactTick();};
@@ -814,7 +841,7 @@ function contactTick(){
  $('ctabs').style.display=modeOpen?'':'none';$('cmode').setAttribute('aria-expanded',modeOpen?'true':'false');
  $('cmode').innerHTML={b:'Buttons',t:'Typing',p:'Paddle',k:'Key'}[tabOn()]+' &#9662;';
  const PK={park:'a park activator',summit:'a summit activator',dx:'a rare call'};
- $('ccall').textContent=wd?'Learn \u00b7 '+(live.wordsTitle||'')+(live.sending?' \u00b7 sending':''):sk?'Step '+sk+' \u00b7 '+(live.skedTitle||'')+(live.sending?' \u00b7 sending':''):lessonOn>=0?'Drill \u00b7 '+LESSONS[lessonOn][0]+(live.items?' \u00b7 '+Math.min(live.item+1,live.items)+' of '+live.items:'')+(live.sending?' \u00b7 sending':''):(live.pile?'Pile-up as '+(PK[live.pile]||live.pile)+' \u00b7 '+(live.cqWait?'your CQ first':live.worked+' worked'):live.cqWait?'Calling CQ \u00b7 send it when ready':live.split?'Calling '+live.call+', split':live.net?'In the QRS net, net control '+live.call:'In contact with '+live.call)+(live.sending?' \u00b7 sending':'');
+ $('ccall').textContent=live.emcomm!=null?'Emergency net \u00b7 '+(live.emTitle||'')+' \u00b7 '+(live.emergency?'EMERGENCY TRAFFIC':EMP[live.emPhase]||''):wd?'Learn \u00b7 '+(live.wordsTitle||'')+(live.sending?' \u00b7 sending':''):sk?'Step '+sk+' \u00b7 '+(live.skedTitle||'')+(live.sending?' \u00b7 sending':''):lessonOn>=0?'Drill \u00b7 '+LESSONS[lessonOn][0]+(live.items?' \u00b7 '+Math.min(live.item+1,live.items)+' of '+live.items:'')+(live.sending?' \u00b7 sending':''):(live.pile?'Pile-up as '+(PK[live.pile]||live.pile)+' \u00b7 '+(live.cqWait?'your CQ first':live.worked+' worked'):live.cqWait?'Calling CQ \u00b7 send it when ready':live.split?'Calling '+live.call+', split':live.net?'In the QRS net, net control '+live.call:'In contact with '+live.call)+(live.sending?' \u00b7 sending':'');
  const dt=$('cdots');dt.textContent='';if((sk||wd)&&live.skedAll>1)for(let i=0;i<live.skedAll;i++)dt.append(el('i',i<live.skedGot?'on':''));
  // Split: where you transmit, and how far up from the DX; TX here moves it to where you listen now.
  $('csplit').style.display=live.split?'':'none';
@@ -827,7 +854,6 @@ function contactTick(){
  // Before your CQ there is nobody to ask for a repeat or a meaning.
  $('tagn').style.display=$('tqrs').style.display=$('cmean').style.display=live.cqWait?'none':'';
  $('cmean').classList.toggle('on',S.meaning===1);$('cmean').setAttribute('aria-pressed',S.meaning===1?'true':'false');
- $('cbin').style.display=(sk===16||sk===17)&&S.binaural!==1?'':'none';
  // With the paddle or a key the suggestion is only what to key: the typing tools stay out of the way.
  const typed=(S.sendwith||0)===0;$('csug').querySelector('.row').style.display=typed?'':'none';$('csugt').style.margin=typed?'':'0';$('cbuild').style.display=typed?'':'none';
  document.querySelector('#ctype [data-f=call]').textContent=live.cqWait?'CQ':'Call';
@@ -1032,8 +1058,29 @@ knob.onpointerup=knob.onpointercancel=e=>{clearTimeout(kHold);if(kAng===null)ret
 
 $('dnext').onclick=()=>{A.nextSignal(1);bandTick();};$('dprev').onclick=()=>{A.nextSignal(-1);bandTick();};
 // Narrow, Wide, Very wide, and round again.
-$('bfilt').onclick=()=>{const f=S.filter||0;A.set('filter',f===2?0:f===0?3:2);load();};
-$('bbin').onclick=()=>{A.set('binaural',S.binaural===1?0:1);load();};
+// The filter: a ridged wheel turned sideways with a finger, 200 Hz to 2.9 kHz, finer towards the narrow end. A tap steps
+// through Narrow (250 Hz), Wide (1.6 kHz) and Very wide (2.9 kHz). The ridges move with it, and click in the fingers.
+const BW0=200,BW1=2900,bwPos=b=>Math.log(b/BW0)/Math.log(BW1/BW0),bwAt=x=>Math.round(BW0*Math.pow(BW1/BW0,Math.max(0,Math.min(1,x)))/10)*10;
+let bwV=1600,bwDrag=null,bwSent=0,bwRidge=0;
+const bwLabel=b=>'Filter '+(b<1000?b+' Hz':(b/1000).toFixed(1)+' kHz');
+// The passband as the receiver has it (Rx.edgesBw): centred when narrow, reaching further up as it widens.
+function bwEdges(b,tone){let below;if(b<=250)below=b/2;else if(b<=400)below=125+(b-250)*75/150;else if(b<=1600)below=200+(b-400)*200/1200;else below=400+(b-1600)*100/1300;return[-below,b-below];}
+function paintWheel(){const w=$('bwheel');$('bwv').textContent=bwLabel(bwV);w.setAttribute('aria-valuenow',bwV);w.setAttribute('aria-valuetext',bwLabel(bwV));
+ w.style.backgroundPosition='0 0,'+(bwPos(bwV)*640).toFixed(1)+'px 0';const e=bwEdges(bwV);passLo=e[0];passHi=e[1];paintDial();}
+function bwSet(b,final){if(b===bwV&&!final)return;bwV=b;S.bw=b;paintWheel();
+ const r=Math.floor(bwPos(b)*640/8);if(r!==bwRidge){bwRidge=r;const now=Date.now();if(typeof A.tick==='function'&&now-kTick>35){kTick=now;A.tick();}}
+ const now=Date.now();if(final||now-bwSent>60){bwSent=now;if(typeof A.setBw==='function')A.setBw(b);}}
+const wheel=$('bwheel');
+wheel.onpointerdown=e=>{wheel.setPointerCapture(e.pointerId);bwDrag={x:e.clientX,p:bwPos(bwV),t:e.timeStamp,moved:0};};
+wheel.onpointermove=e=>{if(!bwDrag)return;const dx=e.clientX-bwDrag.x;bwDrag.moved=Math.max(bwDrag.moved,Math.abs(dx));if(bwDrag.moved<6)return;bwSet(bwAt(bwDrag.p+dx/360));};
+wheel.onpointerup=wheel.onpointercancel=e=>{if(!bwDrag)return;const d=bwDrag;bwDrag=null;
+ if(d.moved<6&&e.timeStamp-d.t<400){const st=[250,1600,2900],n=st.find(x=>x>bwV+5);bwSet(n||250,true);note(bwLabel(bwV)+(bwV===250?' (narrow)':bwV===1600?' (wide)':' (very wide)'));}else bwSet(bwV,true);};
+wheel.onkeydown=e=>{const k={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1}[e.key];if(!k)return;e.preventDefault();bwSet(bwAt(bwPos(bwV)+k*0.03),true);};
+// A short note under the row, for the icon buttons.
+let noteT=0;function note(t){const n=$('bnote');n.textContent=t;clearTimeout(noteT);noteT=setTimeout(()=>{n.textContent='';},2600);}
+// Follow: after a contact, go to the strongest signal after the delay chosen in Settings (30 s unless changed).
+$('bfol').onclick=()=>{const on=(S.follow||0)>0;if(on)A.set('followWas',S.follow);A.set('follow',on?0:(S.followWas||2));load();
+ note(on?'Follow off: the receiver stays where you tune it.':'Follow on: after a contact the receiver goes to the strongest signal.');};
 $('weather').onchange=()=>{A.set('weather2',+$('weather').value);load();};
 $('region').onchange=()=>{A.set('region',+$('region').value);load();};
 $('scale').onpointerdown=e=>e.stopPropagation();// Tapping the scale goes to the whole band, and back to the last zoom.

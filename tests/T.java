@@ -1,5 +1,9 @@
 package pl.cwnews;
 
+import java.util.regex.Pattern;
+import java.util.regex.Matcher;
+import java.util.Set;
+import java.util.HashSet;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
@@ -2073,6 +2077,128 @@ public class T {
 
 
     static String readAsset(String f) throws Exception { return new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/assets/stories/" + f)), StandardCharsets.UTF_8); }
+
+    /** An EPUB in memory: entries as name, text pairs (mimetype first, stored like any other here). */
+    static byte[] zip(String... nameText) throws Exception {
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(o)) {
+            for (int i = 0; i < nameText.length; i += 2) { z.putNextEntry(new java.util.zip.ZipEntry(nameText[i])); z.write(nameText[i + 1].getBytes("UTF-8")); z.closeEntry(); }
+        }
+        return o.toByteArray();
+    }
+
+    static String xhtml(String body) { return "<?xml version=\"1.0\"?><html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>x</title></head><body>" + body + "</body></html>"; }
+
+    /** 2.31.0: books from EPUB, Gutenberg and Wolne Lektury, without their matter, with light punctuation; the catalogues. */
+    static void books() throws Exception {
+        String para = "<p>Ala ma kota, a kot ma Al\u0119\u2026 \u201eCzy\u017c to nie pi\u0119kne?!\u201d \u2014 rzek\u0142 pan Tadeusz<a class=\"anchor\" href=\"annotations.xhtml#a1\"><sup>1</sup></a>; potem odszed\u0142.</p>";
+        StringBuilder ch1 = new StringBuilder("<h2>Rozdzia\u0142 pierwszy</h2>"), ch2 = new StringBuilder("<h2>Rozdzia\u0142 drugi</h2>");
+        for (int i = 0; i < 12; i++) { ch1.append(para); ch2.append("<p>Drugi rozdzia\u0142 zaczyna si\u0119 tutaj, zdanie numer ").append(i + 1).append(".</p>"); }
+        byte[] ep = zip(
+            "mimetype", "application/epub+zip",
+            "META-INF/container.xml", "<container><rootfiles><rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>",
+            "OEBPS/content.opf", "<package><metadata><dc:title>Ksi\u0105\u017cka pr\u00f3bna / wydanie drugie</dc:title><dc:creator>Jan Kowalski</dc:creator></metadata><manifest>"
+                + "<item id=\"cover\" href=\"cover.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"title\" href=\"title.xhtml\" media-type=\"application/xhtml+xml\"/>"
+                + "<item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/><item id=\"c1\" href=\"text/ch%201.xhtml\" media-type=\"application/xhtml+xml\"/>"
+                + "<item id=\"fund0\" href=\"fund0.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"c2\" href=\"text/ch2.xhtml\" media-type=\"application/xhtml+xml\"/>"
+                + "<item id=\"annotations\" href=\"annotations.xhtml\" media-type=\"application/xhtml+xml\"/></manifest>"
+                + "<spine><itemref idref=\"cover\" linear=\"no\"/><itemref idref=\"title\"/><itemref idref=\"nav\"/><itemref idref=\"c1\"/><itemref idref=\"fund0\"/><itemref idref=\"c2\"/><itemref idref=\"annotations\"/></spine></package>",
+            "OEBPS/cover.xhtml", xhtml("<p>COVER IMAGE</p>"),
+            "OEBPS/title.xhtml", xhtml("<h1>Ksi\u0105\u017cka pr\u00f3bna</h1><p>ISBN 978-83-000-0000-0</p><p>Wydawca: Fundacja</p>"),
+            "OEBPS/nav.xhtml", xhtml("<nav epub:type=\"toc\"><ol><li><a href=\"text/ch%201.xhtml\">Rozdzia\u0142 pierwszy</a></li><li><a href=\"text/ch2.xhtml#s\">Rozdzia\u0142 drugi</a></li></ol></nav>"),
+            "OEBPS/text/ch 1.xhtml", xhtml(ch1.toString()),
+            "OEBPS/fund0.xhtml", xhtml("<p>Wesprzyj nasz\u0105 zbi\u00f3rk\u0119! Przeka\u017c darowizn\u0119.</p>"),
+            "OEBPS/text/ch2.xhtml", xhtml(ch2.toString()),
+            "OEBPS/annotations.xhtml", xhtml("<h2>Przypisy</h2><p>1. Tadeusz: imi\u0119 bohatera.</p>"));
+        String txt = Epub.toText(ep);
+        check("an EPUB reads", txt != null && txt.startsWith("Title: Ksi\u0105\u017cka pr\u00f3bna\nAuthor: Jan Kowalski\n"));
+        Script b = Script.parse("probna.epub", txt);
+        eq("EPUB title, without its subtitle after /", b.title, "Ksi\u0105\u017cka pr\u00f3bna");
+        eq("EPUB chapters from the table of contents", b.episodes.size(), 2);
+        eq("chapter one, Polish letters folded", b.episodes.get(0).title, "ROZDZIAL PIERWSZY");
+        eq("chapter two", b.episodes.get(1).title, "ROZDZIAL DRUGI");
+        StringBuilder all = new StringBuilder();
+        for (Script.Line l : b.lines) all.append(l.text).append('\n');
+        String a = all.toString();
+        check("no cover, title page, appeal or notes: " + a.substring(0, Math.min(200, a.length())), !a.contains("COVER") && !a.contains("ISBN") && !a.contains("WYDAWCA") && !a.contains("WESPRZYJ") && !a.contains("PRZYPISY") && !a.contains("BOHATERA"));
+        check("the note mark is gone", !a.contains("TADEUSZ1") && !a.contains("TADEUSZ 1"));
+        check("light punctuation: only . , ? and the prosign", a.replace("<BT>", "").matches("(?s)[A-Z0-9 .,?\\n]*"));
+        check("the sentence reads lightly: " + b.lines.get(0).text, b.lines.get(0).text.startsWith("ALA MA KOTA, A KOT MA ALE. CZYZ TO NIE PIEKNE? RZEKL PAN TADEUSZ, POTEM ODSZEDL."));
+        check("chapter two starts its own overs", b.lines.get(b.episodes.get(1).first).text.startsWith("DRUGI ROZDZIAL"));
+        check("not an EPUB: null", Epub.toText("not a zip".getBytes("UTF-8")) == null);
+        byte[] drm = zip("META-INF/container.xml", "<container><rootfiles><rootfile full-path=\"c.opf\"/></rootfiles></container>", "c.opf", "<package><manifest><item id=\"a\" href=\"a.xhtml\"/></manifest><spine><itemref idref=\"a\"/></spine></package>",
+            "a.xhtml", xhtml("<p>secret</p>"), "META-INF/encryption.xml", "<encryption><EncryptionMethod Algorithm=\"http://www.w3.org/2001/04/xmlenc#aes128-cbc\"/></encryption>");
+        check("a copy-protected EPUB is refused", Epub.toText(drm) == null);
+        eq("hrefs resolve ../ and %20", Epub.resolve("OEBPS/text/", "../img/a%20b.xhtml#x"), "OEBPS/img/a b.xhtml");
+        // Gutenberg: front matter (publisher, contents, preface) and back matter (notes, licence) are not sent.
+        StringBuilder g = new StringBuilder("The Project Gutenberg eBook of Small Tale\n\nTitle: Small Tale\n\nAuthor: A. Writer\n\n*** START OF THE PROJECT GUTENBERG EBOOK SMALL TALE ***\n\nProduced by Volunteers\n\nSMALL TALE\n\nLONDON: SOME PRESS\n\nCONTENTS\n\nCHAPTER I. The Door\n\nCHAPTER II. The Key\n\nPREFACE\n\nThis preface tells you about the book and should not be sent at all.\n\n");
+        for (int c = 1; c <= 2; c++) {
+            g.append(c == 1 ? "CHAPTER I.\u2014THE DOOR\n\n" : "CHAPTER II.\u2014THE KEY\n\n");
+            for (int i = 0; i < 8; i++) g.append("\"Mr. Brown,\" she said, \"is it the right door?\" It was--perhaps--the wrong one; nobody knew.[12] They waited... and waited!!\n\n");
+        }
+        g.append("THE END\n\nNOTES\n\n12 A note about the door.\n\n*** END OF THE PROJECT GUTENBERG EBOOK SMALL TALE ***\n\nSection 1. General Terms of Use and Redistributing Project Gutenberg electronic works\n");
+        Script t = Script.parse("small.txt", g.toString());
+        eq("Gutenberg title", t.title, "Small Tale");
+        eq("Gutenberg chapters only", t.episodes.size(), 2);
+        eq("Gutenberg chapter name", t.episodes.get(0).title, "CHAPTER I. THE DOOR");
+        all.setLength(0);
+        for (Script.Line l : t.lines) all.append(l.text).append('\n');
+        a = all.toString();
+        check("no producer, contents, preface, notes or licence", !a.contains("PRODUCED") && !a.contains("CONTENTS") && !a.contains("PREFACE") && !a.contains("NOTE ABOUT") && !a.contains("GENERAL TERMS") && !a.contains("THE END"));
+        check("Mr. does not end a sentence, quotes and dashes go: " + t.lines.get(0).text, t.lines.get(0).text.startsWith("MR. BROWN, SHE SAID, IS IT THE RIGHT DOOR? IT WAS, PERHAPS, THE WRONG ONE, NOBODY KNEW. THEY WAITED. AND WAITED."));
+        check("no bracketed note numbers", !a.contains("12"));
+        // Wolne Lektury: author, title, ISBN at the top; chapters in Polish; their notes after a line of dashes.
+        StringBuilder w = new StringBuilder("Henryk Sienkiewicz\r\n\r\nQuo vadis\r\n\r\nISBN 978-83-288-2832-2\r\n\r\n\r\n");
+        for (int c = 0; c < 3; c++) {
+            w.append(c == 0 ? "Rozdzia\u0142 pierwszy" : c == 1 ? "Rozdzia\u0142 drugi" : "Epilog").append("\r\n\r\n");
+            for (int i = 0; i < 6; i++) w.append("Petroniusz obudzi\u0142 si\u0119 zaledwie ko\u0142o po\u0142udnia i jak zwykle, zm\u0119czony bardzo.\r\n\r\n");
+        }
+        w.append("\r\n-----\r\nTa lektura, podobnie jak tysi\u0105ce innych, dost\u0119pna jest na stronie wolnelektury.pl.\r\n\r\nISBN-978-83-288-2832-2\r\n");
+        Script q = Script.parse("quo.txt", w.toString());
+        eq("Wolne Lektury title from its header", q.title, "Quo vadis");
+        eq("Polish chapters and the epilogue", q.episodes.size(), 3);
+        eq("Polish chapter name", q.episodes.get(1).title, "ROZDZIAL DRUGI");
+        check("first over is the story", q.lines.get(0).text.startsWith("PETRONIUSZ OBUDZIL SIE"));
+        check("nothing after the dashes", !q.lines.get(q.lines.size() - 1).text.contains("LEKTURA") && !q.lines.get(q.lines.size() - 1).text.contains("ISBN"));
+        // A short text without chapters keeps its first line.
+        Script s1 = Script.parse("note.txt", "Hello there.\n\nThis is all.");
+        check("a plain note is kept whole: " + s1.lines.size(), s1.lines.size() == 2 && s1.lines.get(0).text.startsWith("HELLO THERE.") && s1.lines.get(1).text.startsWith("THIS IS ALL."));
+        // The catalogues.
+        String opds = "<feed><entry><id>https://www.gutenberg.org/ebooks/search.opds/?query=x</id><title>No records found.</title></entry>"
+            + "<entry><id>https://www.gutenberg.org/ebooks/2853.opds</id><title>Quo Vadis: A Narrative &amp; More</title><content type=\"text\">Henryk Sienkiewicz</content></entry>"
+            + "<entry><id>https://www.gutenberg.org/ebooks/19926.opds</id><title>Selections</title><content type=\"text\">1580 downloads</content></entry></feed>";
+        java.util.List<Library.Hit> hs = Library.gutenberg(opds);
+        eq("Gutenberg hits", hs.size(), 2);
+        eq("Gutenberg hit", hs.get(0).json(), "{\"src\":\"pg\",\"id\":\"2853\",\"title\":\"Quo Vadis: A Narrative & More\",\"author\":\"Henryk Sienkiewicz\"}");
+        eq("a download count is not an author", hs.get(1).author, "");
+        eq("Gutenberg text address", Library.textUrl("pg", "2853"), "https://www.gutenberg.org/cache/epub/2853/pg2853.txt");
+        check("bad ids get no address", Library.textUrl("pg", "28x") == null && Library.textUrl("wl", "../x") == null && Library.textUrl("zz", "1") == null);
+        eq("search address", Library.gutenbergSearch("pan tadeusz"), "https://www.gutenberg.org/ebooks/search.opds/?query=pan+tadeusz");
+        String wl = "[{\"kind\":\"Epika\",\"title\":\"Pan Tadeusz, czyli ostatni zajazd na Litwie\",\"author\":\"Adam Mickiewicz\",\"slug\":\"pan-tadeusz\",\"liked\":null},"
+            + "{\"title\":\"T\\u0142umacz\\u0105c \\\"Pana Tadeusza\\\"\",\"author\":\"Darek Foks\",\"slug\":\"foks-pan\"},{\"title\":\"\\u0141\\u00f3d\\u017a fabryczna\",\"author\":\"Mieczys\\u0142aw Braun\",\"slug\":\"braun-lodz\"},{\"title\":\"Bad\",\"slug\":\"Bad Slug\"}]";
+        String cat = Library.wlCompact(wl);
+        eq("catalogue lines", cat.split("\n").length, 3);
+        java.util.List<Library.Hit> r1 = Library.wlSearch(cat, "pan tadeusz", 10);
+        eq("the title itself first", r1.get(0).id, "pan-tadeusz");
+        eq("then books about it", r1.size(), 2);
+        eq("without Polish marks", Library.wlSearch(cat, "lodz", 5).get(0).title, "\u0141\u00f3d\u017a fabryczna");
+        eq("by author", Library.wlSearch(cat, "mickiewicz", 5).get(0).id, "pan-tadeusz");
+        eq("escapes worked out", Library.wlSearch(cat, "foks", 5).get(0).title, "T\u0142umacz\u0105c \"Pana Tadeusza\"");
+        eq("a file name from the book", Library.fileName(r1.get(0)), "Mickiewicz - Pan Tadeusz czyli ostatni zajazd na Litwie.txt");
+        eq("Wolne Lektury text address", Library.textUrl("wl", "pan-tadeusz"), "https://wolnelektury.pl/media/book/txt/pan-tadeusz.txt");
+    }
+
+    /** 2.31.0: the filter wheel's width meets the old Narrow, Wide and Very wide, and widens monotonically. */
+    static void filterWheel() {
+        double[][] w = {Rx.edges(Rx.NARROW, 600, 0), Rx.edges(Rx.WIDE, 600, 0), Rx.edges(Rx.VERY_WIDE, 600, 0)};
+        double[][] n = {Rx.edgesBw(250, 600, 0), Rx.edgesBw(1600, 600, 0), Rx.edgesBw(2900, 600, 0)};
+        for (int i = 0; i < 3; i++) check("wheel width meets the old filter " + i + ": " + java.util.Arrays.toString(n[i]) + " vs " + java.util.Arrays.toString(w[i]), Math.abs(n[i][0] - w[i][0]) < 1 && Math.abs(n[i][1] - w[i][1]) < 1);
+        double prev = 0; boolean mono = true, tone = true;
+        for (int bw = Rx.MIN_BW; bw <= Rx.MAX_BW; bw += 50) { double[] e = Rx.edgesBw(bw, 600, 0); if (e[1] - e[0] < prev - 1e-9) mono = false; prev = e[1] - e[0]; if (e[0] > 600 || e[1] < 600) tone = false; }
+        check("wider and wider", mono);
+        check("the tone is always inside", tone);
+        eq("old settings map to widths", Rx.bwOf(Rx.NARROW) + "," + Rx.bwOf(Rx.NORMAL) + "," + Rx.bwOf(Rx.WIDE) + "," + Rx.bwOf(Rx.VERY_WIDE), "250,400,1600,2900");
+    }
 
     static void script() throws Exception {
         String[][] nets = {{"lv426_net.txt", "624", "23"}, {"hail_mary_net.txt", "668", "14"}, {"terminus_net.txt", "472", "30"}, {"endurance_net.txt", "464", "14"}, {"mars_net_pro.txt", "620", "14"}};
@@ -4194,7 +4320,200 @@ public class T {
         eq("keyer sent one dit inside a 0.1 s render at 25 WPM", ups[0], 1L);
     }
 
+    // ---- the emergency net exercise ----
+    static final String[] MILITARY = {"TROOP", "TROOPS", "ARMY", "SOLDIER", "SOLDIERS", "TANK", "TANKS", "MISSILE", "WEAPON", "WEAPONS", "AMMUNITION", "AMMO", "MILITARY", "CONVOY", "ARTILLERY"};
+
+    static Emcomm emNew(int scenario, long seed) {
+        return new Emcomm(new Dsp.Rng(seed), new Qso.Scene(8, 14, 50, 17, false, false), ME, scenario, 14, 30, 8, 15);
+    }
+    static void emClean(String where, String text) {
+        for (String w : text.split("\\s+")) {
+            if (w.isEmpty() || w.matches("<(BT|AR|SK|KN)>")) continue;
+            check("sendable " + where + ": " + w, w.matches("[A-Z0-9/?.,=]+"));
+            for (String m : MILITARY) if (w.equals(m)) check("no military word in " + where + ": " + text, false);
+        }
+    }
+    /** The net's overs until it waits for the user or ends; all go into the transcript. */
+    static String emListen(Emcomm e, StringBuilder log) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < 200; i++) {
+            Qso.Tx t = e.silence(10);
+            if (t == null) { if (i > 0 && !e.done()) { t = e.silence(10); if (t == null) break; } else break; }
+            emLog(e, log, t);
+            b.append(t.text).append('\n');
+        }
+        return b.toString();
+    }
+    static void emLog(Emcomm e, StringBuilder log, Qso.Tx t) {
+        emClean(Emcomm.title(e.scenario()), t.text);
+        log.append(e.ops.get(t.who).call).append(": ").append(t.text).append('\n');
+    }
+    static String emSend(Emcomm e, StringBuilder log, String text) {
+        emClean("user", text);
+        log.append(ME.call).append(" (YOU): ").append(text).append('\n');
+        Qso.Tx t = e.hear(Heard.parse(text, e.expect()), 5, 0, 16);
+        if (t == null) return "";
+        emLog(e, log, t);
+        return t.text;
+    }
+
+    /** One whole exercise driven without a band; returns the transcript. */
+    static String emDirect(int sc, long seed) {
+        Emcomm e = emNew(sc, seed);
+        StringBuilder log = new StringBuilder("=== " + Emcomm.title(sc) + " ===\n" + Emcomm.blurb(sc) + "\nYour place for the exercise: " + e.userPlace() + "\n\n");
+        String nc = e.call(), w = e.ops.get(Emcomm.WEAK).call, got = emListen(e, log);
+        check("opening is marked and names the place: " + got, got.startsWith("QST QST QST DE " + nc) && got.contains("EXERCISE EXERCISE EXERCISE") && got.contains(e.place(Emcomm.NC)) && got.contains("ANY MORE QNI?"));
+        check("the suggested check-in", e.suggest().equals("DE SP0CWN SP0CWN " + e.userPlace() + " QTC 1 K"));
+        check("check-in gets a list number", emSend(e, log, e.suggest()).contains("SP0CWN R UR NR 4 QTC 1 <BT> QRX"));
+        got = emListen(e, log);
+        check("traffic, casualties, weather and position pass", got.contains("CASUALTIES") && got.contains("WX ") && got.contains(" LOC ") && got.matches("(?s).*QTH \\d+ \\d\\d[NS] \\d+ \\d\\d[EW].*"));
+        check("net control asks for the user's traffic", got.endsWith("SP0CWN DE " + nc + " <BT> PSE SEND UR TFC K\n"));
+        check("help on a question mark", emSend(e, log, "?").contains("HEADER"));
+        String msg = e.suggest();
+        Matcher m = Pattern.compile("NR 1 ([PWR]) SP0CWN (\\d+) " + e.userPlace() + " 1430Z SEP 15 <BT> (.+?) <BT> (.+?) <BT> (.+?) <AR> K").matcher(msg);
+        check("radiogram format: " + msg, m.matches());
+        check("check count is right", m.matches() && Emcomm.check(m.group(4)) == Integer.parseInt(m.group(2)));
+        int ck = Emcomm.check(m.group(4));
+        String wrong = msg.replace("SP0CWN " + ck + " ", "SP0CWN " + (ck + 1) + " ");
+        got = emSend(e, log, wrong);
+        check("wrong check is questioned: " + got, got.contains("CK " + (ck + 1) + "? I COUNT " + ck) && !e.messagePassed());
+        got = emSend(e, log, msg.replace(m.group(4), "WATER"));
+        check("missing text asked again: " + got, got.contains("PSE AGN TEXT"));
+        got = emSend(e, log, msg);
+        check("a correct radiogram is receipted: " + got, got.contains("R NR 1 QSL") && e.messagePassed());
+        check("repeat noted", e.summary().contains("passed after a repeat"));
+        // The emergency break.
+        Qso.Tx t = null;
+        for (int i = 0; i < 20 && (t == null || !t.text.startsWith("BREAK BREAK EMERGENCY")); i++) { t = e.silence(10); if (t != null) emLog(e, log, t); }
+        check("emergency break", t != null && t.who == Emcomm.DISTRESS && e.emergency() && e.suggest().isEmpty() && e.hint().contains("do not transmit"));
+        check("stand by while it passes", emSend(e, log, "DE SP0CWN").equals("SP0CWN QRX <BT> EMERGENCY TFC"));
+        got = emListen(e, log);
+        check("emergency radiogram, help assigned: " + got, got.contains("NR 1 EMERGENCY " + e.ops.get(Emcomm.DISTRESS).call) && got.contains("BATT LOW QRX 15 MIN") && got.contains("ASSIGNED ETA 20 MIN") && !e.emergency());
+        check("relay requested: " + got, got.contains("SP0CWN DE " + nc + " <BT> PSE QSP 1 TO " + w) && got.contains("NR 2 "));
+        String relay = e.suggest();
+        check("relay suggestion: " + relay, relay.startsWith(w + " DE SP0CWN QTC 1 <BT> NR 2 "));
+        check("calling only: the weak station says go ahead", emSend(e, log, w + " DE SP0CWN QTC 1 K").equals("SP0CWN DE " + w + " GA K"));
+        check("net control repeats on AGN", emSend(e, log, nc + " DE SP0CWN AGN K").contains("NR 2 "));
+        String[] part = relay.split(" <BT> ");
+        String[] words = part[3].split(" ");
+        String holed = relay.replace(part[3], part[3].substring(0, part[3].lastIndexOf(words[words.length - 2])).trim());
+        got = emSend(e, log, holed);
+        check("missing words asked for: " + got, got.startsWith("WA ") || got.startsWith("AGN TEXT"));
+        got = emSend(e, log, part[3] + " K");
+        check("the relay is receipted: " + got, got.contains("R NR 2 TU") && e.relayDone());
+        check("report suggested", e.suggest().equals(nc + " DE SP0CWN NR 2 QSP OK K"));
+        check("the report is thanked", emSend(e, log, e.suggest()).contains("NR 2 QSP OK"));
+        got = emListen(e, log);
+        check("evacuation confirmed and recovery reported: " + got, got.contains("EVACUATION CONFIRMED") && got.contains("QRU NIL"));
+        check("closes with SK", got.endsWith("NET CLOSED <BT> 73 DE " + nc + " <SK>\n") && e.done() && e.stage() == Partner.DONE);
+        check("summary: " + e.summary(), e.summary().contains("relay passed") && e.summary().contains("transmitted during emergency"));
+        Partner.Contact c = e.result();
+        check("logged with net control as an exercise", c.call.equals(nc) && c.complete && c.overs > 0 && c.ref.startsWith("EMCOMM EXERCISE "));
+        return log.toString();
+    }
+
+    /** The same through a band: the stations are heard, the user's overs reach the net. */
+    static void emBand(int sc) {
+        Band b = new Band(R, 93, 5, null);
+        b.setActivity(0); b.setSpeed(25, 25); b.setPlace(50, 20);
+        Emcomm e = emNew(sc, 100 + sc);
+        check("the exercise starts", b.startEmcomm(Emcomm.KHZ, e) && b.hasLive() && !b.startEmcomm(Emcomm.KHZ, emNew(sc, 1)));
+        double[] off = b.liveOffsets();
+        check("weak station higher, others close", off.length == 5 && off[0] == Emcomm.KHZ && off[4] - Emcomm.KHZ > 0.3 && Math.abs(off[1] - Emcomm.KHZ) < 0.13);
+        check("levels", e.levelDb(Emcomm.NC) == -3 && e.levelDb(Emcomm.WEAK) == -26);
+        check("page state", b.liveJson().contains("\"emcomm\":" + sc + ",\"emPhase\":0"));
+        check("no CQ on the net", !b.clearAt(Emcomm.KHZ + 0.3));
+        StringBuilder all = new StringBuilder();
+        boolean in = false, wrong = false, qrx = false, called = false;
+        int seen = 0, waited = 0;
+        String lastSent = "";
+        for (; waited < 6000 && b.hasLive(); waited++) {
+            run(b, Emcomm.KHZ, 1, Rx.NORMAL, 1);
+            b.tickLive();   // the service does this once a second
+            for (String x : b.liveLines()) if (all.indexOf("\n" + x + "\n") < 0) all.append('\n').append(x).append('\n');
+            String say = "";
+            if (!in && all.indexOf("ANY MORE QNI?") >= 0) { in = true; say = e.suggest(); }
+            else if (e.emergency() && !qrx) { qrx = true; say = "DE SP0CWN"; }
+            else if (!b.liveSending() && !e.emergency()) {
+                String s = e.suggest();
+                if (s.startsWith("NR 1 ") && all.indexOf("PSE SEND UR TFC") >= 0) {
+                    if (!wrong) { wrong = true; say = s.replaceFirst("SP0CWN \\d+ ", "SP0CWN 99 "); }
+                    else if (all.indexOf("I COUNT") >= 0) say = s;
+                } else if (s.startsWith(e.ops.get(Emcomm.WEAK).call) && all.indexOf("HE CANT HR ME") >= 0) say = s;
+                else if (s.endsWith("QSP OK K") && all.indexOf("R NR 2 TU") >= 0) say = s;
+            }
+            if (!say.isEmpty() && !say.equals(lastSent)) { lastSent = say; b.userOver(Heard.parse(say, e.expect()), 5, 16, Emcomm.KHZ); }
+        }
+        String t = all.toString();
+        check("band " + sc + " opening: " + waited, t.contains("EXERCISE EXERCISE EXERCISE") && t.contains(e.place(Emcomm.NC)));
+        check("band " + sc + " check-in numbered", t.contains("SP0CWN R UR NR 4"));
+        check("band " + sc + " wrong check", t.contains("I COUNT"));
+        check("band " + sc + " receipt", t.contains("R NR 1 QSL <BT> EXERCISE TFC RECEIVED") && e.messagePassed());
+        check("band " + sc + " QRX", t.contains("SP0CWN QRX <BT> EMERGENCY TFC"));
+        check("band " + sc + " lines carry the sender", t.contains("\n" + e.ops.get(Emcomm.DISTRESS).call + ": BREAK BREAK") && t.contains("\n" + e.ops.get(Emcomm.WEAK).call + ": SP0CWN DE"));
+        check("band " + sc + " relay", e.relayDone() && t.contains("R TNX JACEK <BT> NR 2 QSP OK"));
+        check("band " + sc + " closed and gone: " + waited, e.done() && !b.hasLive());
+        System.out.println("exercise " + Emcomm.title(sc) + " on the band: " + waited / 60 + " min");
+    }
+
+    static void emcomm() throws Exception {
+        eq("word check", Emcomm.check("WATER RISING X BRIDGE CLOSED X NEED 2 BOATS"), 9);
+        eq("word check skips prosigns", Emcomm.check(" A  <BT> B "), 2);
+        eq("coordinates", Emcomm.coords(50.43, 16.65), "50 26N 16 39E");
+        eq("coordinates west", Emcomm.coords(15.30, -61.38), "15 18N 61 23W");
+        eq("locator", Emcomm.locator(50.43, 16.65), "JO80");
+        eq("four scenarios", Emcomm.COUNT, 4);
+        StringBuilder transcripts = new StringBuilder();
+        for (int sc = 0; sc < Emcomm.COUNT; sc++) {
+            transcripts.append(emDirect(sc, 7 + sc)).append('\n');
+            emBand(sc);
+            // Silence: net control calls again, then moves on; the exercise still closes.
+            Emcomm e = emNew(sc, 3);
+            StringBuilder log = new StringBuilder();
+            emListen(e, log);
+            check("waits for check-ins", e.silence(20) == null && e.silence(41).text.contains("ANY MORE QNI?") && e.silence(41).text.contains("QNI"));
+            check("third silence: NIL", e.silence(41).text.startsWith("NIL SP0CWN"));
+            String got = emListen(e, log);
+            check("closes without the user", e.done() && got.contains("BREAK BREAK EMERGENCY") && got.endsWith("<SK>\n") && !e.messagePassed() && !e.result().complete);
+            e = emNew(sc, 4);
+            emListen(e, log);
+            emSend(e, log, "DE SP0CWN SP0CWN");
+            emListen(e, log);
+            check("calls again for the traffic", e.silence(41).text.contains("PSE SEND UR TFC"));
+            e.silence(41);
+            check("then moves on kindly", e.silence(41).text.equals("NIL SP0CWN <BT> WL CALL U LATER"));
+            got = emListen(e, log);
+            check("relay still offered", got.contains("PSE QSP 1 TO"));
+            e.silence(41); e.silence(41); e.silence(41);
+            got = emListen(e, log);
+            check("closes after an unanswered relay", e.done() && !e.relayDone() && e.summary().contains("your message was not passed; relay not done"));
+            // Every variant is sendable and humanitarian.
+            Set<String> mine = new HashSet<>(), relays = new HashSet<>(), sos = new HashSet<>();
+            for (long seed = 1; seed <= 150; seed++) {
+                Emcomm v = emNew(sc, seed * 7919);
+                StringBuilder all = new StringBuilder();
+                emListen(v, all);
+                emSend(v, all, "DE SP0CWN");
+                emListen(v, all);
+                String s = v.suggest();
+                mine.add(s.split(" <BT> ")[2]);
+                emSend(v, all, s);
+                got = emListen(v, all);
+                relays.add(v.suggest().split(" <BT> ")[3]);
+                Matcher sm = Pattern.compile("NR 1 EMERGENCY .+? <BT> .+? <BT> (.+?) <BT>").matcher(got);
+                if (sm.find()) sos.add(sm.group(1));
+                for (int i = 1; i < v.ops.size(); i++) check("calls are calls", Profile.CALL.matcher(v.ops.get(i).call).matches());
+            }
+            check("variety " + mine.size() + " " + relays.size() + " " + sos.size(), mine.size() >= 4 && relays.size() >= 3 && sos.size() >= 2);
+        }
+        String out = System.getProperty("emcomm.transcripts");
+        if (out != null) java.nio.file.Files.write(java.nio.file.Paths.get(out), transcripts.toString().getBytes("UTF-8"));
+    }
+
     public static void main(String[] a) throws Exception {
+        if (a.length == 1 && a[0].equals("books")) { script(); books(); filterWheel(); System.out.println(ok + " passed, " + bad + " failed"); return; }
+        if (a.length == 1 && a[0].equals("emcomm")) { emcomm(); System.out.println(ok + " passed, " + bad + " failed"); return; }
+        if (a.length == 1 && a[0].equals("net")) { net(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("soak")) { soak(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("spatial")) { spatial(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("skeds")) { skeds(); System.out.println(ok + " passed, " + bad + " failed"); return; }
@@ -4208,7 +4527,7 @@ public class T {
         if (a.length == 1 && a[0].equals("f7")) { sounder(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("f6")) { copyPractice(); hand(); System.out.println(ok + " passed, " + bad + " failed"); return; }
         if (a.length == 1 && a[0].equals("f5")) { pileup(); dx(); crowdOnBand(); System.out.println(ok + " passed, " + bad + " failed"); return; }
-        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); bands(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); paddle(); wx(); regulars(); net(); logbook(); pileup(); dx(); crowdOnBand(); copyPractice(); hand(); sounder(); paddleSpacing(); glass(); offFrequency(); ionosphere(); lessons(); spatial(); skeds(); practice(); place(); ownCq(); readablePartner(); soak(); if (a.length == 0) { audio(); receiver(); noise(); }
+        morse(); timing(); text(); abbrev(); band(); follow(); sideband(); filters(); weather(); spaceWeather(); feeds(); queue(); fists(); propagation(); profile(); heard(); contactsUnchanged(); bandUnchanged(); bands(); storyStation(); partner(); suggestions(); live(); keyear(); keydecoder(); script(); books(); filterWheel(); paddle(); wx(); regulars(); net(); emcomm(); logbook(); pileup(); dx(); crowdOnBand(); copyPractice(); hand(); sounder(); paddleSpacing(); glass(); offFrequency(); ionosphere(); lessons(); spatial(); skeds(); practice(); place(); ownCq(); readablePartner(); soak(); if (a.length == 0) { audio(); receiver(); noise(); }
         if (a.length == 1 && a[0].equals("targets")) learnerTargets();
         if (a.length > 1) { FeedParser.Feed f = FeedParser.parse(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(a[1])), "https://x.example/"); System.out.println("real feed: " + f.title + ", " + f.items.size() + " items, first: " + TextNorm.story(f.title, f.items.get(0).title, f.items.get(0).summary, 1, true)); }
         System.out.println(ok + " passed, " + bad + " failed");

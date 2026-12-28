@@ -34,6 +34,23 @@ final class Rx {
         return sign < 0 ? new double[]{tone - h, tone - l} : new double[]{l - tone, h - tone};
     }
     /** The passband edges {lo, hi} with the passband moved up or down by shift Hz; the lower edge never goes below 100 Hz. */
+    /** The continuous filter (2.31.0): from MIN_BW to MAX_BW Hz wide, as the thumbwheel sets it. */
+    static final int MIN_BW = 200, MAX_BW = 2900;
+    /** The old widths as bandwidths in Hz, for the step from the Filter chip to the wheel. */
+    static int bwOf(int width) { return width == NARROW ? 250 : width == VERY_WIDE ? 2900 : width == NORMAL ? (int) NORMAL_HZ : 1600; }
+    /**
+     * The edges of a filter bw Hz wide: centred on the tone when narrow, reaching further above it as it widens, so that
+     * at 250, 1600 and 2900 Hz it is exactly the old Narrow, Wide and Very wide.
+     */
+    static double[] edgesBw(double bw, double tone, int shift) {
+        double b = Math.max(MIN_BW, Math.min(MAX_BW, bw)), below;
+        if (b <= 250) below = b / 2;
+        else if (b <= NORMAL_HZ) below = 125 + (b - 250) * (NORMAL_HZ / 2 - 125) / (NORMAL_HZ - 250);
+        else if (b <= 1600) below = NORMAL_HZ / 2 + (b - NORMAL_HZ) * (400 - NORMAL_HZ / 2) / (1600 - NORMAL_HZ);
+        else below = 400 + (b - 1600) * 100 / 1300;
+        double l = Math.max(100, tone - below + shift);
+        return new double[]{l, Math.max(l + 50, tone - below + b + shift)};
+    }
     static double[] edges(int width, double tone, int shift) {
         double l = Math.max(100, lo(width, tone) + shift);
         return new double[]{l, Math.max(l + 50, hi(width, tone) + shift)};

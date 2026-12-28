@@ -315,7 +315,7 @@ final class Band {
             // Most stations go where their kind gathers; some do not care, and a full corner spills over.
             double[] z = hf.zone(tries < 12 && rng.chance(0.85) ? zone : Qso.ANYWHERE);
             double f = z[0] + (z[1] - z[0]) * rng.uniform();
-            boolean ok = hf.home() ? Math.abs(f - NEWS) > 0.4 && (st == null || Math.abs(f - STORY) > 0.4) && (wx == null || Math.abs(f - WX) > 0.4) && (netSt == null || Math.abs(f - Net.KHZ) > 0.5) && !inCrowd(f) && !nearElmer(f)
+            boolean ok = hf.home() ? Math.abs(f - NEWS) > 0.4 && (st == null || Math.abs(f - STORY) > 0.4) && (wx == null || Math.abs(f - WX) > 0.4) && (netSt == null || Math.abs(f - Net.KHZ) > 0.5) && !inCrowd(f) && !nearElmer(f) && !nearEmcomm(f)
                 : !inCrowd(f) && !nearBeacon(f);
             for (Station s : slots) if (s.qso != null && Math.abs(s.khz - f) < MIN_GAP_KHZ) ok = false;
             if (ok) return f;
@@ -479,6 +479,16 @@ final class Band {
         Qso.Tx done = s.qso.tx.get(s.next);
         if (s.live == null && done.carrier == 0 && (s.txHeard || inPass(s, lastDial))) { s.heardWho.add(done.who); s.heardText.add(done.text); }
         s.next++;
+        if (s.live instanceof Emcomm) {
+            // Several stations on one frequency: each line under the call of who sent it.
+            s.lines.add(s.qso.call[done.who] + ": " + (s.partial.length() > 0 ? done.text : "(not heard here)"));
+            s.partial.setLength(0);
+            s.idle = 0;
+            if (s.next < s.qso.tx.size()) s.wait = Math.max(1, (int) (s.qso.tx.get(s.next).pause * rate));
+            else if (s.live.done()) { s.live = null; s.qso = null; s.lines.clear(); freeSlot(s); s.wait = (int) ((6 + 34 * rng.uniform()) * rate); }
+            else s.wait = 1 << 30;
+            return;
+        }
         if (s.live != null) {
             // A live contact waits for the user: the station is not replaced, and what it just sent goes into the transcript.
             if (s.partial.length() > 0) { s.lines.add(s.qso.call[0] + ": " + s.qso.tx.get(s.next - 1).text); s.partial.setLength(0); }
@@ -1680,7 +1690,7 @@ final class Band {
 
     /** Whether a regular's home frequency is clear for them. */
     private boolean homeFree(double f, Station self) {
-        if (Math.abs(f - NEWS) <= 0.4 || st != null && Math.abs(f - STORY) <= 0.4 || wx != null && Math.abs(f - WX) <= 0.4 || netSt != null && Math.abs(f - Net.KHZ) <= 0.5 || nearElmer(f)) return false;
+        if (Math.abs(f - NEWS) <= 0.4 || st != null && Math.abs(f - STORY) <= 0.4 || wx != null && Math.abs(f - WX) <= 0.4 || netSt != null && Math.abs(f - Net.KHZ) <= 0.5 || nearElmer(f) || nearEmcomm(f)) return false;
         for (Station s : slots) if (s != self && s.qso != null && Math.abs(s.khz - f) < MIN_GAP_KHZ) return false;
         return true;
     }
@@ -2073,6 +2083,9 @@ final class Band {
         return d;
     }
 
+    /** For the tests: the finished lines of the live contact. */
+    synchronized List<String> liveLines() { Station s = liveStation(); return s == null ? new ArrayList<String>() : new ArrayList<>(s.lines); }
+
     /** For the tests: what his station sends now or sent last, or "". */
     synchronized String elmerText() {
         if (elmSt == null || elmSt.qso == null) return "";
@@ -2106,6 +2119,7 @@ final class Band {
             if (wx != null && Math.abs(khz - WX) <= 0.4) return false;
             if (netSt != null && Math.abs(khz - Net.KHZ) <= 0.5) return false;
             if (nearElmer(khz)) return false;
+            if (nearEmcomm(khz)) return false;
         } else if (nearBeacon(khz)) return false;
         if (inCrowd(khz)) return false;
         for (Station s : slots) if (s.qso != null && Math.abs(s.khz - khz) < MIN_GAP_KHZ) return false;
@@ -2201,6 +2215,48 @@ final class Band {
         return true;
     }
 
+    /**
+     * An emergency net exercise starts on khz: all its stations as one, each at its own offset and strength, at a fixed
+     * speed. Others close by are moved away. Returns false if a contact is already running.
+     */
+    synchronized boolean startEmcomm(double khz, Emcomm e) {
+        if (liveStation() != null) return false;
+        Station s = null;
+        for (Station x : slots) if (x.qso == null) { s = x; break; }
+        if (s == null) for (Station x : slots) { s = x; break; }
+        if (s == null) return false;
+        for (Station x : slots) if (x != s && x.qso != null && x.live == null && Math.abs(x.khz - khz) <= 0.7) { x.qso = null; x.key = null; x.wait = 5 * rate; }
+        Qso q = Qso.group(e.ops);
+        s.qso = q; s.khz = khz; s.live = e;
+        s.next = 0; s.who = 0; s.key = null; s.log.setLength(0); s.lines.clear(); s.partial.setLength(0); s.idle = 0;
+        s.heardWho.clear(); s.heardText.clear();
+        Dsp.Rng r = new Dsp.Rng(q.call[0].hashCode() * 0x9E3779B97F4A7C15L + 7);
+        s.own = r; s.fixedWpm = Emcomm.WPM; s.fixedEff = Emcomm.WPM;   // so that QRS can widen the spacing s.beacon = false; s.hold = false; s.stopRun = Integer.MAX_VALUE;
+        s.op = new Op[e.ops.size()];
+        for (int i = 0; i < s.op.length; i++) {
+            Op o = new Op();
+            o.offsetKhz = e.offsetKhz(i);
+            o.strength = PEAK * Math.pow(10, e.levelDb(i) / 20);
+            o.depthDb = i == 0 ? 1 : i == Emcomm.WEAK ? 5 : 3;
+            o.p1 = 2 * Math.PI * r.uniform(); o.p2 = 2 * Math.PI * r.uniform();
+            o.w1 = 2 * Math.PI / (15 + 30 * r.uniform()); o.w2 = 2 * Math.PI / (4 + 8 * r.uniform());
+            o.wander = o.wanderTarget = r.uniform();
+            o.g0 = o.g1 = gain(o);
+            o.fist = Fist.of(q.key[i], false, r);
+            s.op[i] = o;
+        }
+        s.wait = 1 << 30;   // the first over comes through tickLive, like every later one
+        return true;
+    }
+
+    /** A slot an exercise used goes back to following the band. */
+    private static void freeSlot(Station s) { s.own = null; s.fixedWpm = 0; s.fixedEff = 0; }
+
+    private boolean nearEmcomm(double f) {
+        for (Station s : slots) if (s.live instanceof Emcomm && f >= s.khz - 0.6 && f <= s.khz + 0.9) return true;
+        return false;
+    }
+
     /** The user's over has ended: the live partner hears it and queues its reply after a natural pause. */
     synchronized void userOver(Heard h, double seconds, double wpm, double txKhz) { userOver(h, seconds, wpm, txKhz, 0); }
 
@@ -2252,6 +2308,7 @@ final class Band {
             else endCrowd();
             return;
         }
+        if (s.live instanceof Emcomm) freeSlot(s);
         s.live = null; s.qso = null; s.key = null; s.lines.clear(); s.partial.setLength(0);
         s.wait = (int) ((6 + 34 * rng.uniform()) * rate);
     }
@@ -2279,6 +2336,9 @@ final class Band {
             // A lesson of words: Morse only like a sked, and what is sent goes as it is (no calls around it).
             Elmer.Practice w = (Elmer.Practice) p;
             extra = ",\"words\":" + w.p + ",\"wordsTitle\":" + quote(w.title()) + ",\"skedGot\":" + w.gotCount() + ",\"skedAll\":" + w.allCount() + ",\"meaning\":" + quote(w.meaning());
+        } else if (p instanceof Emcomm) {
+            Emcomm m = (Emcomm) p;
+            extra = ",\"emcomm\":" + m.scenario() + ",\"emPhase\":" + m.phase() + ",\"emTitle\":" + quote(Emcomm.title(m.scenario())) + ",\"emergency\":" + m.emergency();
         } else if (p instanceof Lesson) {
             Lesson n = (Lesson) p;
             extra = ",\"lesson\":" + n.kind + ",\"item\":" + n.at() + ",\"items\":" + n.size();
